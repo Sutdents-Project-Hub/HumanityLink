@@ -59,8 +59,16 @@ describe('where help can be sent', () => {
     'We can ship overseas once the forms are done', 'We can ship abroad, but only if it is under 3 kg', 'We ship worldwide, but customs in Malawi is always trouble', '國外要先詢價才能寄', '海外也行，但戰區不要',
   ])('ticks nothing when the limit names no country we know: %s', words => expect(reach(words, ['COL'])).toBe(''))
 
+  // The word "not" belongs to the limit, not to the offer.
+  test.each([
+    'Willing to ship anywhere as long as it is not under sanctions. 15 laptops, Toronto.', 'We can ship to any country that is not under sanctions', 'Happy to post worldwide unless customs refuse it',
+    'We ship anywhere not affected by war', 'If it is not a war zone we can ship abroad', '只要不是戰區，國外都可以寄', '任何沒有被制裁的國家都能寄', '國外也能寄，除非海關不收',
+  ])('hears no refusal in a limit, and no plain yes either: %s', words => { expect(saysAbroad(words)).toBeUndefined(); expect(reach(words)).toBe('') })
+  test.each(['Anywhere abroad is not possible', 'Not able to send overseas at all', '海外都不行'])('still hears a refusal: %s', words => expect(saysAbroad(words)).toBe(false))
+
   test.each([
     'We can ship internationally within 5 days', 'No problem to ship abroad, no extra cost', 'We can ship from Taiwan to other countries', 'We can ship anywhere in the world', 'We can ship overseas, for example to Kenya', 'We can ship abroad, but not to the US',
+    'If needed, we can ship abroad', '如果有需要，國外也可以寄',
     '可以寄到國外，三天內寄出', '國外也能寄，沒問題', '可寄送海外，但不能寄液體', '可以從台灣寄到海外', '國內外都可以寄',
   ])('takes a plain yes as a yes: %s', words => { expect(saysAbroad(words)).toBe(true); expect(reach(words)).toBe(all.join()) })
 })
