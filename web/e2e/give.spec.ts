@@ -202,3 +202,29 @@ test('refusing shipping or online teaching leaves those options off on the confi
     else await expect(online).not.toBeChecked()
   }
 })
+
+test('a plug the words deny is never chosen, and a country they rule out is not ticked', async ({ page }) => {
+  await page.goto('/give')
+  await words(page).fill('We have 12 laptops in Taipei ready today. They do not have type A plugs. Input 100-240V. We can ship overseas but not to Colombia.')
+  await page.getByRole('button', { name: 'Fill it in for me' }).click()
+  await expect(page.locator('.confirm')).toBeVisible()
+  await expect(page.getByRole('group', { name: /Voltage/ }).locator('[aria-pressed="true"]')).toContainText('100–240 V')
+  await expect(page.getByRole('button', { name: /^Plug type/, pressed: true })).toHaveCount(0)
+  const reach = page.locator('.reach')
+  await expect(reach.getByRole('button', { name: 'Colombia' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(reach.locator('[aria-pressed="true"]')).not.toHaveCount(0)
+  // Nothing is offered until somebody has looked at the plug.
+  const before = (await savedState(page)).run.world.offers.length
+  await page.getByRole('button', { name: 'Offer this' }).click()
+  await expect(page.locator('.confirm')).toBeVisible()
+  expect((await savedState(page)).run.world.offers).toHaveLength(before)
+  await page.getByRole('button', { name: 'Plug type G' }).click()
+  await page.getByRole('button', { name: 'Offer this' }).click()
+  // The group in Bogotá waits for laptops, and these cannot go there.
+  await expect(page.locator('.misfit')).toContainText('It has to reach Bogotá')
+  await page.getByRole('button', { name: 'Keep it on the list anyway' }).click()
+  await expect.poll(async () => (await savedState(page)).run.world.offers.length).toBe(before + 1)
+  const { reach: countries, electrical } = (await savedState(page)).run.world.offers.at(-1)!
+  expect(electrical?.plug).toBe('G')
+  expect(countries).not.toContain('COL')
+})

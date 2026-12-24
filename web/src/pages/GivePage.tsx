@@ -6,7 +6,7 @@ import { needTitle } from '../app/copy'
 import { writeAsk } from '../app/ask'
 import type { OfferDetails, SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
-import { chargerIn, clearHandedOver, handedOver, saysAbroad, saysOnline, ships, single, speaks } from '../app/give-draft'
+import { chargerIn, clearHandedOver, handedOver, mayReach, saysOnline, ships, single, speaks } from '../app/give-draft'
 import { notAnOffer, questionText, type OpenBox } from '../app/offer-questions'
 import { modelLabel, readOfferText, type ReadBy } from '../app/reader'
 import { renderLine } from '../app/render'
@@ -154,9 +154,7 @@ export default function GivePage() {
         if (from && socket) setAdapter({ plug: from, socket: socket.split(',')[0] })
         if (volts && to) setConverter({ from: volts, to })
       }
-      // "Abroad" names no country, so the ones waiting for exactly this are chosen in plain sight.
-      const waiting = waitingFor(what, waitingNow)
-      setReach((saysAbroad(words) ? waiting.length ? waiting : everyCountry : []).filter(code => code !== country))
+      setReach(mayReach(words, everyCountry, waitingFor(what, waitingNow), country))
       setOnline(what === 'teaching' && saysOnline(words) ? [9, 21] : undefined)
       setTimeout(() => confirm.current?.scrollIntoView({ block: 'nearest' }), 60)
     } catch (error) {
