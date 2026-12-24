@@ -9,8 +9,12 @@ export function renderLine(i18n: I18n, line: Line): string {
   const str = (name: string) => String(source[name] ?? '')
   if (source.city !== undefined && source.cc !== undefined) { p.city = fmt.city(str('city'), str('cc')); p.place = p.city }
   if (source.org !== undefined) p.org = fmt.org(str('org'))
-  if (source.orgShort !== undefined) p.orgShort = fmt.orgShort(str('orgShort'))
   if (source.cap !== undefined) p.cap = cap(str('cap'))
+  // Several kinds of piece arrive as one comma-separated value and leave as a list in the reader's language.
+  for (const name of ['caps', 'held']) if (source[name] !== undefined) p[name] = fmt.list(str(name).split(',').map(cap))
+  if (source.langs !== undefined) p.langs = fmt.list(str('langs').split(',').map(fmt.language))
+  if (source.partners !== undefined) p.partners = t('unit.partners', { n: Number(source.partners) })
+  if (source.days !== undefined) p.days = t('unit.days', { n: Number(source.days) })
   if (source.at !== undefined) {
     const at = Number(source.at)
     p.siteTime = fmt.time(at, str('siteZone'))

@@ -6,10 +6,19 @@ import type { Feature, FeatureCollection, Geometry } from 'geojson'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { Arc } from '../../app/view'
 import { useI18n } from '../../i18n'
-import { factsFor } from '../geo/places'
+import { locate } from '../geo/places'
 
-export interface GlobePin { id: string; country: string; kind: 'need' | 'done'; label: string }
+export interface Spot { country: string; city: string }
+export interface GlobePin { id: string; place: Spot; kind: 'need' | 'done' | 'own'; label: string }
+/** Offers of help in one country, drawn at the country's reference city. */
 export interface GlobeDot { country: string; count: number }
+
+/** Needs in the same town would cover each other, so they stand side by side. */
+function sideBySide(pins: readonly GlobePin[]): Map<string, number> {
+  const groups = new Map<string, string[]>()
+  for (const pin of pins) { const { lat, lon } = locate(pin.place); const key = `${lat},${lon}`; groups.set(key, [...(groups.get(key) ?? []), pin.id]) }
+  return new Map([...groups.values()].flatMap(ids => ids.map((id, index) => [id, (index - (ids.length - 1) / 2) * 20] as const)))
+}
 
 /** ISO 3166-1 numeric codes, which is how the boundary file names countries. */
 const numeric: Record<string, string> = {
@@ -40,8 +49,8 @@ export interface GlobeProps {
   pins?: GlobePin[]
   dots?: GlobeDot[]
   arcs?: Arc[]
-  /** Country to turn towards. Changing it turns the globe. */
-  focus?: string
+  /** Place to turn towards. Changing it turns the globe. */
+  focus?: Spot
   label: string
   className?: string
   onPin?: (id: string) => void
@@ -58,7 +67,7 @@ export function Globe({ pins = [], dots = [], arcs = [], focus, label, className
   const [turning, setTurning] = useState(spin && typeof window !== 'undefined' && !reducedMotion())
   const rotation = useRef<[number, number]>([-20, -18])
   const frame = useRef(0)
-  const dragging = useRef<{ x: number; y: number; id: number } | undefined>(undefined)
+  const dragging = useRef<{ x: number; y: number; id: number; far: boolean } | undefined>(undefined)
   const projection = useRef<GeoProjection>(geoOrthographic().scale(RADIUS).translate([SIZE / 2, SIZE / 2]).clipAngle(90).precision(0.7))
   const nodes = useRef({ land: null as SVGPathElement | null, engaged: null as SVGPathElement | null, grid: null as SVGPathElement | null,
     pins: new Map<string, SVGGElement>(), dots: new Map<string, SVGGElement>(), arcs: new Map<string, SVGPathElement>() })
@@ -69,7 +78,7 @@ export function Globe({ pins = [], dots = [], arcs = [], focus, label, className
 
   const engaged = useMemo(() => {
     if (!topo) return undefined
-    const ids = new Set([...pins.map(pin => numeric[pin.country]), ...dots.map(dot => numeric[dot.country])].filter(Boolean))
+    const ids = new Set([...pins.map(pin => numeric[pin.place.country]), ...dots.map(dot => numeric[dot.country])].filter(Boolean))
     return { type: 'FeatureCollection' as const, features: topo.countries.features.filter(item => ids.has(String(item.id).padStart(3, '0'))) }
   }, [topo, pins, dots])
 
@@ -82,17 +91,18 @@ export function Globe({ pins = [], dots = [], arcs = [], focus, label, className
     if (n.engaged && engaged) n.engaged.setAttribute('d', path(engaged) ?? '')
     if (n.grid) n.grid.setAttribute('d', path(graticule) ?? '')
     const center: [number, number] = [-rotation.current[0], -rotation.current[1]]
-    const place = (element: SVGGElement | undefined, country: string) => {
+    const put = (element: SVGGElement | undefined, spot: Spot, shift = 0) => {
       if (!element) return
-      const facts = factsFor(country)
-      const visible = geoDistance(center, [facts.lon, facts.lat]) < Math.PI / 2 - 0.05
-      const point = view([facts.lon, facts.lat])
+      const { lat, lon } = locate(spot)
+      const visible = geoDistance(center, [lon, lat]) < Math.PI / 2 - 0.05
+      const point = view([lon, lat])
       if (!visible || !point) { element.setAttribute('visibility', 'hidden'); return }
       element.setAttribute('visibility', 'visible')
-      element.setAttribute('transform', `translate(${point[0].toFixed(1)} ${point[1].toFixed(1)})`)
+      element.setAttribute('transform', `translate(${(point[0] + shift).toFixed(1)} ${point[1].toFixed(1)})`)
     }
-    for (const pin of pins) place(n.pins.get(pin.id), pin.country)
-    for (const dot of dots) place(n.dots.get(dot.country), dot.country)
+    const shifts = sideBySide(pins)
+    for (const pin of pins) put(n.pins.get(pin.id), pin.place, shifts.get(pin.id))
+    for (const dot of dots) put(n.dots.get(dot.country), { country: dot.country, city: '' })
     for (const arc of arcs) n.arcs.get(arc.id)?.setAttribute('d', path({ type: 'LineString', coordinates: [arc.from, arc.to] }) ?? '')
   }, [topo, engaged, pins, dots, arcs])
 
@@ -115,10 +125,11 @@ export function Globe({ pins = [], dots = [], arcs = [], focus, label, className
   }, [turning])
 
   // Turn towards the focus country, easing over 700 ms. With reduced motion it jumps.
+  const aim = focus && locate(focus)
+  const [aimLat, aimLon] = [aim?.lat, aim?.lon]
   useEffect(() => {
-    if (!focus) return
-    const facts = factsFor(focus)
-    const target: [number, number] = [-facts.lon, Math.max(-55, Math.min(55, -facts.lat * 0.8))]
+    if (aimLat === undefined || aimLon === undefined) return
+    const target: [number, number] = [-aimLon, Math.max(-55, Math.min(55, -aimLat * 0.8))]
     if (reducedMotion()) { rotation.current = target; drawRef.current(); return }
     const from = rotation.current
     let delta = target[0] - from[0]
@@ -134,22 +145,27 @@ export function Globe({ pins = [], dots = [], arcs = [], focus, label, className
     }
     handle = requestAnimationFrame(step)
     return () => cancelAnimationFrame(handle)
-  }, [focus, rotateKey])
+  }, [aimLat, aimLon, rotateKey])
 
   const nudge = (degrees: number) => { rotation.current = [rotation.current[0] + degrees, rotation.current[1]]; setTurning(false); drawRef.current() }
 
   const down = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
-    dragging.current = { x: event.clientX, y: event.clientY, id: event.pointerId }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    dragging.current = { x: event.clientX, y: event.clientY, id: event.pointerId, far: false }
     setTurning(false)
   }
   const move = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragging.current
     if (!drag || drag.id !== event.pointerId) return
+    if (event.buttons === 0) { dragging.current = undefined; return }
+    // Taking the pointer at once would swallow the click on a pin, so a press only becomes a drag after a few pixels.
+    if (!drag.far) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= 4) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
     const scale = SIZE / event.currentTarget.getBoundingClientRect().width * 0.32
     rotation.current = [rotation.current[0] + (event.clientX - drag.x) * scale, Math.max(-70, Math.min(70, rotation.current[1] - (event.clientY - drag.y) * scale))]
-    dragging.current = { ...drag, x: event.clientX, y: event.clientY }
+    dragging.current = { x: event.clientX, y: event.clientY, id: drag.id, far: true }
     drawRef.current()
   }
   const up = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -173,13 +189,13 @@ export function Globe({ pins = [], dots = [], arcs = [], focus, label, className
           {arcs.map(arc => (
             <path key={arc.id} ref={element => { if (element) nodes.current.arcs.set(arc.id, element); else nodes.current.arcs.delete(arc.id) }}
               className="globe-arc" pathLength={1} fill="none" strokeWidth="3.5" strokeLinecap="round"
-              stroke={arc.state === 'filled' ? '#2A5FC4' : '#2A5FC4'} strokeDasharray={arc.state === 'filled' ? undefined : '0.04 0.03'} />
+              stroke="#2A5FC4" strokeDasharray={arc.state === 'filled' ? undefined : '0.04 0.03'} />
           ))}
           {pins.map(pin => (
             <g key={pin.id} ref={element => { if (element) nodes.current.pins.set(pin.id, element); else nodes.current.pins.delete(pin.id) }}
-              className="globe-pin" onClick={onPin ? () => onPin(pin.id) : undefined} style={{ cursor: onPin ? 'pointer' : undefined }}>
-              <circle r="24" fill="transparent" />
-              <path d="M0 0C-9 -12 -11 -19 -11 -24a11 11 0 1 1 22 0C11 -19 9 -12 0 0Z" transform="translate(0 -1)" fill={pin.kind === 'done' ? '#2E7D5B' : '#D9472B'} stroke="#FFFFFF" strokeWidth="2.5" strokeLinejoin="round" />
+              className="globe-pin" data-pin={pin.id} onClick={onPin ? () => onPin(pin.id) : undefined} style={{ cursor: onPin ? 'pointer' : undefined }}>
+              <circle cy="-18" r="24" fill="transparent" />
+              <path d="M0 0C-9 -12 -11 -19 -11 -24a11 11 0 1 1 22 0C11 -19 9 -12 0 0Z" transform="translate(0 -1)" fill={pin.kind === 'done' ? '#2E7D5B' : '#D9472B'} stroke={pin.kind === 'own' ? '#17233C' : '#FFFFFF'} strokeWidth="2.5" strokeLinejoin="round" />
               <circle cy="-25" r="4.2" fill="#FFFFFF" />
             </g>
           ))}

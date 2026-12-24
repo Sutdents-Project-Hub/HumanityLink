@@ -71,6 +71,20 @@ function Bolt({ x, y, scale = 1, fill = '#F6B73C' }: { x: number; y: number; sca
   return <path transform={`translate(${x} ${y}) scale(${scale})`} d="M4 -20L-11 4H-1L-5 20L11 -5H1Z" fill={fill} />
 }
 
+/** The wall on the left, the laptop on the right, and the box that makes one safe for the other. */
+const converter = (from: number, to: number) => (
+  <>
+    <Table x={40} width={220} height={58} />
+    <path d="M8 128H70M230 128H292" fill="none" stroke="#3A4766" strokeWidth="9" strokeLinecap="round" />
+    <rect x="66" y="66" width="168" height="112" rx="16" fill="#2A5FC4" /><rect x="80" y="82" width="140" height="62" rx="9" fill={paper} />
+    <text x="108" y="122" textAnchor="middle" fontSize="26" fontWeight="800" fill="#B53A20" fontFamily="var(--font-head)">{from}</text>
+    <path d="M140 113h16M150 106l8 7l-8 7" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    <text x="193" y="122" textAnchor="middle" fontSize="26" fontWeight="800" fill="#1F5E43" fontFamily="var(--font-head)">{to}</text>
+    <circle cx="96" cy="161" r="6" fill="#F6B73C" /><circle cx="116" cy="161" r="6" fill="#7FD6A9" /><path d="M140 161h64" stroke="#17398B" strokeWidth="6" strokeLinecap="round" />
+    <Bolt x={34} y={90} scale={1.4} fill="#D9472B" /><Bolt x={264} y={96} scale={0.85} fill="#2E7D5B" />
+  </>
+)
+
 const capabilityScenes: Record<Capability, { room: Room; art: ReactNode }> = {
   laptop: {
     room: { wall: '#CFE3FA', floor: '#B9D2EE' },
@@ -123,16 +137,7 @@ const capabilityScenes: Record<Capability, { room: Room; art: ReactNode }> = {
   },
   'voltage-converter': {
     room: { wall: '#E3E9F3', floor: '#C5D0E1' },
-    art: <>
-      <Table x={52} width={196} height={70} />
-      <path d="M22 120C40 120 30 150 78 146" fill="none" stroke="#D9472B" strokeWidth="8" strokeLinecap="round" />
-      <path d="M222 146C262 146 246 116 280 116" fill="none" stroke="#2E7D5B" strokeWidth="8" strokeLinecap="round" />
-      <rect x="78" y="86" width="144" height="80" rx="14" fill="#2A5FC4" /><path d="M96 86V74H204V86" fill="none" stroke="#17233C" strokeWidth="8" strokeLinejoin="round" />
-      <path d="M112 142a38 38 0 0 1 76 0Z" fill={paper} /><path d="M122 138a28 28 0 0 1 14 -20" fill="none" stroke="#D9472B" strokeWidth="5" /><path d="M164 118a28 28 0 0 1 14 20" fill="none" stroke="#2E7D5B" strokeWidth="5" />
-      <path d="M150 141L166 120" stroke={INK} strokeWidth="5" strokeLinecap="round" /><circle cx="150" cy="141" r="5" fill={INK} />
-      <Bolt x={98} y={112} scale={0.7} /><circle cx="204" cy="108" r="6" fill="#7FD6A9" /><circle cx="204" cy="128" r="6" fill="#F6B73C" />
-      <Bolt x={48} y={74} scale={1.3} fill="#D9472B" /><Bolt x={256} y={76} scale={0.8} fill="#2E7D5B" />
-    </>,
+    art: converter(230, 120),
   },
   power: {
     room: { wall: '#CBE7F8', floor: '#C4694B', outdoors: true },
@@ -140,7 +145,7 @@ const capabilityScenes: Record<Capability, { room: Room; art: ReactNode }> = {
       <circle cx="246" cy="58" r="22" fill="#F6B73C" /><path d="M246 24V16M246 100V92M212 58H204M288 58H280M222 34L216 28M270 82L276 88M270 34L276 28M222 82L216 88" stroke="#F6B73C" strokeWidth="6" strokeLinecap="round" />
       <Cloud x={62} y={50} scale={0.9} />
       <path d="M52 236V196M168 236V160" stroke="#5C6B8E" strokeWidth="9" />
-      <path d="M22 206L66 128H206L162 206Z" fill="#1F4C9E" /><path d="M66 128L22 206M112.700 128L68.700 206M159.300 128L115.300 206M206 128L162 206M51 154H191M37 180H177" stroke="#8DB7EE" strokeWidth="4" />
+      <path d="M22 206L66 128H206L162 206Z" fill="#1F4C9E" /><path d="M66 128L22 206M112.7 128L68.7 206M159.3 128L115.3 206M206 128L162 206M51 154H191M37 180H177" stroke="#8DB7EE" strokeWidth="4" />
       <Person x={234} y={236} skin="tan" hairStyle="cap" hair="#F6B73C" top="#2E7D5B" bottom="#33415F" look={-2} back={[-38, -88, -52, -72]} front={[8, -70, -26, -62]} />
     </>,
   },
@@ -261,7 +266,7 @@ const audienceScenes: Record<Audience, { room: Room; art: ReactNode }> = {
   general: {
     room: { wall: '#D6EBDD', floor: '#BFA27E' },
     art: <>
-      <rect x="36" y="40" width="120" height="76" rx="8" fill={wood} /><path d="M60 58V86M60 58h-9M60 58h9M88 58q-10 8 0 16V98M116 56V100M108 56h16M138 60a8 8 0 1 1 -1 0M137 76V98" fill="none" stroke={paper} strokeWidth="6" strokeLinecap="round" />
+      <rect x="36" y="40" width="120" height="76" rx="8" fill={wood} /><path d="M50 54h26v32H50Z" fill={paper} /><path d="M84 52h28v22H84Z" fill="#F6B73C" /><path d="M120 56h24v36H120Z" fill="#CFE3FB" /><path d="M84 82h28v20H84Z" fill="#9DD0B5" /><path d="M56 64h14M56 73h10M126 66h12M126 75h12" stroke="#5C6B8E" strokeWidth="3" strokeLinecap="round" />
       <Window x={282} y={42} width={80} height={62} />
       <Person x={104} y={236} skin="brown" hairStyle="curly" top="#F6B73C" bottom="#33415F" look={2} back={[-26, -80, -12, -64]} front={[32, -84, 52, -72]} />
       <Person x={202} y={236} skin="light" hairStyle="short" hair="#C9893A" top="#2A5FC4" back={[-34, -84, -42, -68]} front={[34, -84, 42, -68]} />
@@ -272,5 +277,9 @@ const audienceScenes: Record<Audience, { room: Room; art: ReactNode }> = {
   },
 }
 
-export const sceneFor = (capability: Capability) => capabilityScenes[capability]
+/** `volts` puts the real numbers on a converter. */
+export const sceneFor = (capability: Capability, volts?: readonly [number, number]) =>
+  volts && capability === 'voltage-converter' ? { ...capabilityScenes[capability], art: converter(...volts) } : capabilityScenes[capability]
+/** The yellow room of a piece nobody asked for. */
+export const foundRoom: Room = { wall: '#FBD27A', floor: '#EDB13F' }
 export const audienceSceneFor = (audience: Audience) => audienceScenes[audience]

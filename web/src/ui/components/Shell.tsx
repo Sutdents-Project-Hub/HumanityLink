@@ -1,6 +1,7 @@
-import { ChartColumn, Globe as GlobeIcon, HandHeart, Info, Puzzle, X } from 'lucide-react'
+import { ChartColumn, Globe as GlobeIcon, HandHeart, Info, Puzzle, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, matchRoute, useFocusOnRoute, useLocation } from '../../app/router'
+import { Link, matchRoute, navigate, useFocusOnRoute, useLocation } from '../../app/router'
+import { reset, understood, useStore } from '../../app/store'
 import { useI18n } from '../../i18n'
 
 export function Logo({ className }: { className?: string }) {
@@ -27,6 +28,9 @@ function LangSwitch() {
 function SimBadge() {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  // Starting over also deletes requests, so it takes a second press.
+  const [sure, setSure] = useState(false)
+  useEffect(() => { if (!open) setSure(false) }, [open])
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -47,7 +51,12 @@ function SimBadge() {
         <div id="sim-note" className="sim-note" role="region" aria-label={t('sim.title')}>
           <strong>{t('sim.title')}</strong>
           <p>{t('sim.body')}</p>
-          <button type="button" className="btn btn-quiet" onClick={() => setOpen(false)}><X aria-hidden="true" /> {t('sim.close')}</button>
+          {sure && <p role="status">{t('sim.reset.sure')}</p>}
+          <div className="actions">
+            {sure ? <button type="button" className="btn btn-small btn-danger-solid" onClick={() => { setOpen(false); void reset().then(() => navigate('/')) }}>{t('sim.reset.yes')}</button>
+              : <button type="button" className="btn btn-small btn-secondary" onClick={() => setSure(true)}><RotateCcw aria-hidden="true" /> {t('sim.reset')}</button>}
+            <button type="button" className="btn btn-small btn-quiet" onClick={() => setOpen(false)}><X aria-hidden="true" /> {t('sim.close')}</button>
+          </div>
         </div>
       )}
     </div>
@@ -56,6 +65,7 @@ function SimBadge() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useI18n()
+  const discarded = useStore(state => state.discarded)
   const location = useLocation()
   const route = matchRoute(location.path)
   useFocusOnRoute(location.path)
@@ -78,8 +88,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="tools"><SimBadge /><LangSwitch /></div>
       </header>
+      {discarded && (
+        <div className="fresh-start" role="status">
+          <p>{t('fresh.body')}</p>
+          <button type="button" className="btn btn-small btn-quiet" onClick={understood}>{t('fresh.ok')}</button>
+        </div>
+      )}
       <main id="main">{children}</main>
-      <footer className="footer"><p>{t('footer.note')}</p></footer>
+      <footer className="footer"><p>{t('footer.note')} <a href="/third-party-licenses.txt" target="_blank" rel="noreferrer">{t('footer.licences')}</a></p></footer>
     </div>
   )
 }

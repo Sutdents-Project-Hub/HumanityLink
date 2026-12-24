@@ -5,6 +5,7 @@ export const scenarioAt = Date.UTC(2026, 11, 24, 12)
 export const fictionalNotice = 'Simulated. All organizations, offers, needs, replies and deliveries in this world are fictional.'
 
 // Every partner is invented and works in one city. The name says where it is and what it does. See web/README.md for the name check.
+// Mzuzu is in the north of Malawi, where many people speak Tumbuka. Chichewa is the national language.
 const school: Place = { ...places.MWI, siteId: 'mwi-mzuzu-district', city: 'Mzuzu district', power: false, internet: false }
 const family: Place = { ...places.TWN, power: true, internet: true }
 const elder: Place = { ...places.PHL, power: true, internet: true }
@@ -17,7 +18,7 @@ function slot(place: Place, id: string, capability: Capability, quantity = 1, da
 const featured: Need[] = [
   { id: 'school', story: 'A school near Mzuzu is planning its first practical computer classes. One hundred students can rotate through the room in groups of up to 24.',
     place: school, people: 100, urgency: 4, waitingDays: 25, audience: 'children', hours: [13, 17],
-    slots: [slot(school, 'devices', 'laptop', 24), slot(school, 'room', 'room'), slot(school, 'classes', 'teaching', 100, 18, ['ny'])] },
+    slots: [slot(school, 'devices', 'laptop', 24), slot(school, 'room', 'room'), slot(school, 'classes', 'teaching', 100, 18, ['tum'])] },
   { id: 'family', story: 'A Taipei family is setting up a shared study space. They have home internet and asked for one computer and a hands-on introduction in Mandarin.',
     place: family, people: 3, urgency: 3, waitingDays: 10, audience: 'family', hours: [9, 17],
     slots: [slot(family, 'devices', 'laptop', 1, 7), slot(family, 'orientation', 'teaching', 3, 10, ['zh'])] },
@@ -52,12 +53,12 @@ const schoolOffers = [
   offer('mzuzu-converters', mzuzu.parcels, 'voltage-converter', school, { quantity: 12, conversion: { from: 230, to: 120 }, reliability: 100, cost: 3 }),
   offer('mzuzu-power', mzuzu.power, 'power', school, { readyInDays: 2, cost: 22 }),
   offer('mzuzu-internet', mzuzu.power, 'internet', school, { readyInDays: 3 }),
-  offer('mzuzu-interpreter', mzuzu.language, 'interpreter', school, { languages: ['en', 'ny'] }),
-  offer('mzuzu-companion', mzuzu.companions, 'local-companion', school, { vetted: true, languages: ['ny', 'en'] }),
+  offer('mzuzu-interpreter', mzuzu.language, 'interpreter', school, { languages: ['en', 'tum', 'ny'] }),
+  offer('mzuzu-companion', mzuzu.companions, 'local-companion', school, { vetted: true, languages: ['tum', 'ny', 'en'] }),
   // Others who could step in. Nobody else in Mzuzu can be the companion.
   offer('mzuzu-room-spare', mzuzu.reading, 'room', school, { reliability: 90 }),
   offer('mzuzu-screen-spare', mzuzu.reading, 'screen', school, { reliability: 91, ...wideInput('G') }),
-  offer('mzuzu-interpreter-spare', mzuzu.reading, 'interpreter', school, { languages: ['en', 'ny'], reliability: 91 }),
+  offer('mzuzu-interpreter-spare', mzuzu.reading, 'interpreter', school, { languages: ['en', 'tum', 'ny'], reliability: 91 }),
   offer('mzuzu-receiver-spare', mzuzu.tools, 'receiver', school, { reliability: 90 }),
   offer('mzuzu-adapters-spare', mzuzu.tools, 'plug-adapter', school, { quantity: 12, conversion: { plug: 'A', socket: 'G' }, cost: 3, reliability: 90 }),
   offer('mzuzu-converters-spare', mzuzu.tools, 'voltage-converter', school, { quantity: 12, conversion: { from: 230, to: 120 }, cost: 5, reliability: 91 }),
@@ -148,3 +149,34 @@ const otherOffers = otherCountries.flatMap((country, index) => {
 
 export const featuredIds = featured.map(need => need.id)
 export const fictionalWorld = worldSchema.parse({ at: scenarioAt, needs: [...featured, ...otherNeeds], offers: [...schoolOffers, ...householdOffers, ...otherOffers, ...askedOffers] })
+
+/**
+ * Partners with something to spare, so that a request somebody types meets real choices and shows its hidden gaps: a plug that
+ * does not fit, nobody to receive a parcel, no vetted adult. The built-in stories do not need them. Goods do not go to the
+ * three countries whose stories turn on what is missing, and online lessons keep to hours that do not touch the school's.
+ * fictional.test.ts checks that no built-in plan changes.
+ */
+const spareReach = countryCodes.filter(country => !['MWI', 'COL', 'KEN'].includes(country))
+const spare = (id: string, capability: Capability, country: keyof typeof places, quantity: number, details: Partial<Offer>) =>
+  offer(`spare-${id}`, hosts[country], capability, places[country], { quantity, reliability: 87, readyInDays: 3, cost: 6, ...details })
+const goods = (country: string) => ({ reach: spareReach.filter(code => code !== country) })
+const lessons = (languages: string[], hours: [number, number]) => ({ remote: true, languages, hours })
+const spareOffers = [
+  spare('laptops-seoul', 'laptop', 'KOR', 30, { ...goods('KOR'), ...wideInput('C'), reliability: 89 }),
+  spare('laptops-guadalajara', 'laptop', 'MEX', 20, { ...goods('MEX'), ...wideInput('A') }),
+  spare('laptops-sydney', 'laptop', 'AUS', 15, { ...goods('AUS'), ...wideInput('I') }),
+  spare('laptops-boston', 'laptop', 'USA', 40, { ...goods('USA'), electrical: { plug: 'A', input: [100, 120] }, reliability: 86 }),
+  spare('screens-toronto', 'screen', 'CAN', 4, { ...goods('CAN'), ...wideInput('A') }),
+  spare('screens-paris', 'screen', 'FRA', 4, { ...goods('FRA'), ...wideInput('C') }),
+  ...[['A', 'G'], ['A', 'I'], ['A', 'C'], ['C', 'A'], ['C', 'I'], ['C', 'G'], ['I', 'A'], ['I', 'C'], ['I', 'G']].map(([plug, socket]) =>
+    spare(`adapters-${plug}-${socket}`.toLowerCase(), 'plug-adapter', 'SGP', 60, { ...goods('SGP'), conversion: { plug, socket }, cost: 2 })),
+  ...[220, 230].map(from => spare(`converters-${from}`, 'voltage-converter', 'NLD', 40, { ...goods('NLD'), conversion: { from, to: 120 }, cost: 3 })),
+  spare('lessons-wellington', 'teaching', 'NZL', 60, lessons(['en', 'mi'], [8, 20])),
+  spare('lessons-osaka', 'teaching', 'JPN', 60, lessons(['ja', 'en'], [9, 19])),
+  spare('lessons-bengaluru', 'teaching', 'IND', 60, lessons(['en', 'hi', 'kn', 'ta'], [8, 16])),
+  spare('lessons-berlin', 'teaching', 'DEU', 60, lessons(['de', 'en'], [8, 12])),
+  spare('lessons-madrid', 'teaching', 'ESP', 60, lessons(['es', 'en'], [16, 22])),
+  spare('lessons-sao-paulo', 'teaching', 'BRA', 60, lessons(['pt', 'es', 'en'], [13, 21])),
+]
+/** What the app starts with: the stories above and the partners with something to spare. */
+export const demoWorld = worldSchema.parse({ ...fictionalWorld, offers: [...fictionalWorld.offers, ...spareOffers] })

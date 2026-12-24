@@ -8,6 +8,7 @@ import { Shell } from './ui/components/Shell'
 import WorldPage from './pages/WorldPage'
 
 const NeedsPage = lazy(() => import('./pages/NeedsPage'))
+const AskPage = lazy(() => import('./pages/AskPage'))
 const NeedPage = lazy(() => import('./pages/NeedPage'))
 const PlanPage = lazy(() => import('./pages/PlanPage'))
 const PartnerPage = lazy(() => import('./pages/PartnerPage'))
@@ -31,6 +32,7 @@ export default function App() {
   switch (route.name) {
     case 'world': page = <WorldPage />; break
     case 'needs': page = <NeedsPage />; break
+    case 'ask': page = <AskPage />; break
     case 'need': page = <NeedPage id={route.id} />; break
     case 'plan': page = <PlanPage id={route.id} />; break
     case 'partner': page = <PartnerPage />; break

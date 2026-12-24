@@ -2,8 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/((?!api/|assets/|data/|favicon\\.svg|og\\.png).*)", "destination": "/index.html" }],
-  "functions": { "api/read-offer.ts": { "maxDuration": 20 } },
+  "rewrites": [{ "source": "/((?!api/|assets/|data/|favicon\\.svg|og\\.png|third-party-licenses\\.txt).*)", "destination": "/index.html" }],
+  "functions": { "api/read-offer.ts": { "maxDuration": 20 }, "api/read-need.ts": { "maxDuration": 20 } },
   "headers": [
     {
       "source": "/(.*)",

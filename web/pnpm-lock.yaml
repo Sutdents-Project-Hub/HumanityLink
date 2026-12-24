@@ -17,6 +17,9 @@ importers:
       '@noble/hashes':
         specifier: latest
         version: 2.5.1
+      country-flag-icons:
+        specifier: ^1.6.20
+        version: 1.6.20
       d3-geo:
         specifier: ^3.1.2
         version: 3.1.2
@@ -741,6 +744,9 @@ packages:
 
   commander@2.20.3:
     resolution: {integrity: sha512-GpVkmM8vF2vQUkj2LvZmD35JxeJOLCwJ9cUkugyk2nuhbv3+mJvpLYYt+0+USMxE+oj+ey/lJEnhZw75x/OMcQ==}
+
+  country-flag-icons@1.6.20:
+    resolution: {integrity: sha512-py8JiEKzjhYw6HPJ0L7SxLgCYim36UPRTZX43/kqGueUCZLSvnrqAiwW8HtQibur7mdkFQUkjOgdK+o/9FBtaw==}
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
@@ -1804,6 +1810,8 @@ snapshots:
   chai@6.3.0: {}
 
   commander@2.20.3: {}
+
+  country-flag-icons@1.6.20: {}
 
   cross-spawn@7.1.2:
     dependencies:

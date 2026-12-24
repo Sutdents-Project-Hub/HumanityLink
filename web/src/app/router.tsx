@@ -34,12 +34,13 @@ export function useLocation(): Location {
 
 export type Route =
   | { name: 'world' } | { name: 'needs' } | { name: 'need'; id: string } | { name: 'plan'; id: string }
-  | { name: 'partner' } | { name: 'give' } | { name: 'results' } | { name: 'missing' }
+  | { name: 'ask' } | { name: 'partner' } | { name: 'give' } | { name: 'results' } | { name: 'missing' }
 
 export function matchRoute(path: string): Route {
   const clean = path.replace(/\/+$/, '') || '/'
   if (clean === '/') return { name: 'world' }
   if (clean === '/needs') return { name: 'needs' }
+  if (clean === '/ask') return { name: 'ask' }
   if (clean === '/give') return { name: 'give' }
   if (clean === '/results') return { name: 'results' }
   if (clean === '/partner') return { name: 'partner' }

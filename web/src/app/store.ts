@@ -1,26 +1,38 @@
 import { useSyncExternalStore } from 'react'
-import type { Event, OfferForm, Plan, Run } from '../engine'
+import type { Event, NeedForm, OfferForm, Plan, Run } from '../engine'
 import { buildFrames, firstLayout, repairFrames, type Epoch, type Frame } from './director'
 import type { Decision, OfferDetails, Report } from './engine-api'
 import { engine } from './engine-client'
-import { partnersOf, planFor, planSlots } from './view'
+import { currentInvites, type Invites } from './links'
+import { isOwn, needById, nextLayout, ownPrefix, partnersOf, planFor, planSlots } from './view'
 
 /**
  * Everything the app remembers: the planned run, which needs have been built, who was asked and which replay is showing.
  * Language is stored separately, so switching language never touches progress.
  */
 
-const storageKey = 'humanitylink.state.v2'
+/** The number goes up when an older saved run can no longer be continued. The page then says that it starts fresh. */
+export const storageKey = 'humanitylink.state.v3'
+const oldKeys = ['humanitylink.state.v1', 'humanitylink.state.v2']
 const secretKey = 'humanitylink.coordinator.v1'
 export const inboxKey = 'humanitylink.inbox.v1'
 
 export interface Saved {
-  v: 2
+  v: 3
   run: Run
   built: Record<string, boolean>
   epochs: Record<string, Epoch[]>
   layout: Record<string, string[]>
-  invites: Record<string, Record<string, string>>
+  invites: Invites
+  /** Requests people wrote here, in their own words. The words stay in this browser and never enter the run. */
+  asks?: Record<string, Ask>
+}
+export interface Ask {
+  text: string
+  readBy?: string
+  /** The card as it was confirmed, so a request can be changed without starting over. */
+  form?: NeedForm
+  weekends?: boolean
 }
 
 export interface Playing { needId: string; frames: Frame[]; kind: Epoch['kind'] }
@@ -31,11 +43,19 @@ export interface State {
   saved?: Saved
   playing?: Playing
   busy: boolean
-  /** Set when saved progress existed but could not be read. */
+  /** Set when saved progress existed but could not be opened, until the person has seen the message. */
   discarded: boolean
   planningMs?: number
-  notice?: { kind: 'reply'; org: string; decision: 'accepted' | 'declined' } | { kind: 'error'; reason: string }
+  notice?: News
 }
+/** The last thing that happened, for the page it happened on. */
+export type News =
+  | { kind: 'reply'; org: string; decision: 'accepted' | 'declined' }
+  | { kind: 'dates'; count: number }
+  /** The plan was worked out again. `asking` means the person had just pressed "ask", so nobody has been asked yet. */
+  | { kind: 'replanned'; needId: string; complete: boolean; asking?: boolean }
+  | { kind: 'readmitted'; org: string }
+  | { kind: 'error'; reason: string; needId?: string }
 
 let state: State = { phase: 'loading', busy: false, discarded: false }
 const listeners = new Set<() => void>()
@@ -47,21 +67,37 @@ export function useStore<T>(select: (state: State) => T): T {
 
 const now = (run?: Run) => Math.max(Date.now(), run?.world.at ?? 0)
 
+/** Used when the browser does not let the page store anything. Links then work until the page closes. */
+let sessionSecret: string | undefined
 function coordinatorSecret() {
-  const existing = localStorage.getItem(secretKey)
-  if (existing && /^[a-f0-9]{64}$/.test(existing)) return existing
-  const secret = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-  localStorage.setItem(secretKey, secret)
-  return secret
+  try {
+    const existing = localStorage.getItem(secretKey)
+    if (existing && /^[a-f0-9]{64}$/.test(existing)) return existing
+  } catch { /* storage blocked */ }
+  sessionSecret ??= [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  try { localStorage.setItem(secretKey, sessionSecret) } catch { /* storage blocked */ }
+  return sessionSecret
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | undefined
+/** What this tab last wrote or read. Anything else in storage comes from another tab. */
+let stored: string | undefined
 function persist() {
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    if (!state.saved) return
-    try { localStorage.setItem(storageKey, JSON.stringify(state.saved)) } catch { /* storage full or blocked: the demo still works in memory */ }
-  }, 150)
+  if (!state.saved) return
+  stored = JSON.stringify(state.saved)
+  try { localStorage.setItem(storageKey, stored) } catch { /* storage full or blocked: the demo still works in memory */ }
+}
+
+/** Takes over what another tab saved, for example after a partner answered there. */
+function adopt() {
+  if (!state.saved) return
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw || raw === stored) return
+    const parsed = JSON.parse(raw) as Partial<Saved>
+    if (!isSaved(parsed)) return
+    stored = raw
+    emit({ saved: parsed })
+  } catch { /* storage blocked or written by something else: keep what this tab has */ }
 }
 
 function fresh(run: Run): Saved {
@@ -70,21 +106,33 @@ function fresh(run: Run): Saved {
     const seqs = run.events.filter(event => event.taskId === need.id).map(event => event.seq)
     epochs[need.id] = seqs.length ? [{ kind: 'build', from: Math.min(...seqs), to: Math.max(...seqs) }] : []
   }
-  return { v: 2, run, built: {}, epochs, layout: {}, invites: {} }
+  return { v: 3, run, built: {}, epochs, layout: {}, invites: {} }
 }
 
 const isStringArrays = (value: unknown): value is Record<string, string[]> =>
   typeof value === 'object' && value !== null && Object.values(value).every(item => Array.isArray(item) && item.every(entry => typeof entry === 'string'))
 
+const isSaved = (value: Partial<Saved>): value is Saved =>
+  value.v === 3 && !!value.epochs && !!value.built && isStringArrays(value.layout) && !!value.invites && !!value.run
+
+/** A demo from an earlier day that nobody has touched starts again from today, so its dates lie ahead. */
+const untouched = ({ run, built, asks }: Saved) => !Object.keys(built).length && !Object.keys(asks ?? {}).length
+  && run.events.every(event => event.at === run.world.at) && new Date(run.world.at).toDateString() !== new Date().toDateString()
+
 async function readSaved(): Promise<Saved | undefined> {
   let raw: string | null
-  try { raw = localStorage.getItem(storageKey) } catch { return undefined }
+  try {
+    for (const key of oldKeys) if (localStorage.getItem(key)) { localStorage.removeItem(key); localStorage.removeItem(inboxKey); emit({ discarded: true }) }
+    raw = localStorage.getItem(storageKey)
+  } catch { return undefined }
   if (!raw) return undefined
   try {
     const parsed = JSON.parse(raw) as Partial<Saved>
-    if (parsed.v !== 2 || !parsed.epochs || !parsed.built || !isStringArrays(parsed.layout) || !parsed.invites) throw new Error('shape')
+    if (!isSaved(parsed)) throw new Error('shape')
     const run = await engine.load(parsed.run)
-    return { ...(parsed as Saved), run }
+    if (untouched({ ...parsed, run })) return undefined
+    stored = raw
+    return { ...parsed, run, invites: currentInvites(run, parsed.invites, Date.now()) }
   } catch {
     try { localStorage.removeItem(storageKey) } catch { /* nothing to clear */ }
     emit({ discarded: true })
@@ -116,16 +164,24 @@ export function retry() { started = undefined; emit({ phase: 'loading', error: u
 
 function update(next: Partial<Saved>) {
   if (!state.saved) return
-  emit({ saved: { ...state.saved, ...next } })
+  const saved = { ...state.saved, ...next }
+  // A link that the planner would refuse is not worth showing. The partner gets a new one.
+  emit({ saved: { ...saved, invites: currentInvites(saved.run, saved.invites, Date.now()) } })
   persist()
 }
 
+export const understood = () => emit({ discarded: false })
+
+/** Back to the first day of the demo. Requests written here go too. */
 export async function reset() {
-  clearTimeout(saveTimer)
   try { localStorage.removeItem(storageKey); localStorage.removeItem(inboxKey) } catch { /* nothing to clear */ }
+  await reopen()
+}
+function reopen() {
   started = undefined
-  emit({ phase: 'loading', saved: undefined, playing: undefined, discarded: false })
-  await start()
+  stored = undefined
+  emit({ phase: 'loading', saved: undefined, playing: undefined, notice: undefined, discarded: false })
+  return start()
 }
 
 export const eventsOf = (run: Run, needId: string, from = 0, to = Infinity): Event[] =>
@@ -162,6 +218,15 @@ export function replay(needId: string) {
   }
 }
 
+/** Shows how a need gets solved. Somebody who presses before the planner is ready still gets the replay, a moment later. */
+export function watch(needId: string) {
+  if (!state.saved) { void start().then(() => { if (state.saved) watch(needId) }); return }
+  if (state.saved.built[needId]) replay(needId)
+  else build(needId)
+}
+
+export function clearNotice() { if (state.notice) emit({ notice: undefined }) }
+
 export function stop() { emit({ playing: undefined }) }
 
 /** Compares two runs and records a repair epoch for every need the change touched. */
@@ -186,89 +251,210 @@ function recordChanges(previous: Saved, run: Run, cause: { offerOrg?: string }, 
   return { epochs, layout, playing }
 }
 
-async function guarded<T>(task: () => Promise<T>): Promise<T | undefined> {
-  if (state.busy) return undefined
-  emit({ busy: true, notice: undefined })
-  try { return await task() } catch (error) {
-    emit({ notice: { kind: 'error', reason: error instanceof Error ? error.message : 'The operation failed.' } })
-    return undefined
-  } finally { emit({ busy: false }) }
+let queue: Promise<unknown> = Promise.resolve()
+/** One tab at a time, where the browser can arrange that. */
+const alone = <T>(task: () => Promise<T>): Promise<T> => navigator.locks ? navigator.locks.request('humanitylink', task) as Promise<T> : task()
+
+/**
+ * One change at a time. A button that is pressed twice counts once. Replies and new dates wait for their turn, so none gets lost.
+ * `quiet` work leaves the last message where it is.
+ */
+function guarded<T>(task: () => Promise<T>, { waits = false, quiet = false, needId }: { waits?: boolean; quiet?: boolean; needId?: string } = {}): Promise<T | undefined> {
+  if (state.busy && !waits) return Promise.resolve(undefined)
+  const turn = queue.then(async () => {
+    emit(quiet ? { busy: true } : { busy: true, notice: undefined })
+    try { return await alone(() => { adopt(); return task() }) } catch (error) {
+      emit({ notice: { kind: 'error', reason: error instanceof Error ? error.message : 'The operation failed.', needId } })
+      return undefined
+    } finally { emit({ busy: false }) }
+  })
+  queue = turn
+  return turn
 }
 
-/** Creates one private link per partner whose pieces are still only proposed. */
+/** Keeps the new run, remembers what changed for the replay, and starts that replay on the page of `show`. */
+function commit(saved: Saved, run: Run, cause: { offerOrg?: string } = {}, show?: string, more: Partial<Saved> = {}) {
+  const { epochs, layout, playing } = recordChanges(saved, run, cause, show)
+  update({ run, epochs, layout, ...more })
+  if (playing) emit({ playing })
+}
+
+const team = (run: Run, needId: string) => planFor(run, needId)?.pieces.map(piece => `${piece.slotId}|${piece.offerId}|${piece.quantity}`).sort().join()
+
+/**
+ * Creates one private link per partner whose pieces are still only proposed. Dates are counted from today first. If that
+ * leaves a gap or brings in somebody else, the person sees the new plan before anybody is asked.
+ */
 export function ask(needId: string) {
   return guarded(async () => {
     const saved = state.saved
-    if (!saved) return
-    let current = saved.run
-    const invites = { ...(saved.invites[needId] ?? {}) }
-    const plan = planFor(current, needId)
-    if (!plan) return
+    if (!saved || !planFor(saved.run, needId)) return
+    const at = now(saved.run)
+    let current = await engine.refresh(saved.run, needId, at)
+    const again = current.events.length !== saved.run.events.length
+    if (again) {
+      commit(saved, current)
+      const complete = !!planFor(current, needId)?.complete
+      if (!complete || team(current, needId) !== team(saved.run, needId)) { emit({ notice: { kind: 'replanned', needId, complete, asking: true } }); return }
+    }
+    const invites = { ...(state.saved!.invites[needId] ?? {}) }
     const secret = coordinatorSecret()
-    for (const partner of partnersOf(current, plan)) {
-      if (partner.status !== 'proposed') continue
-      const issued = await engine.invite(current, needId, partner.org, now(current), secret)
+    for (const partner of partnersOf(current, planFor(current, needId)!)) {
+      if (partner.status !== 'proposed' || invites[partner.org]) continue
+      const issued = await engine.invite(current, needId, partner.org, at, secret)
       current = issued.run
       invites[partner.org] = issued.fragment
     }
-    update({ run: current, invites: { ...saved.invites, [needId]: invites } })
-  })
+    update({ run: current, invites: { ...state.saved!.invites, [needId]: invites } })
+  }, { needId })
 }
 
-export function applyReply(text: string) {
+const dayAt = (at: number, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(at)
+
+/**
+ * Getting ready starts when a partner is asked, so a date that was worked out yesterday no longer holds. Somebody who comes
+ * back on another day gets new dates. The planner leaves pieces alone while their partner still has an open link.
+ */
+export function refreshDates(needId: string) {
+  const saved = state.saved
+  const plan = saved && planFor(saved.run, needId)
+  const zone = saved && needById(saved.run, needId)?.place.zone
+  if (!plan || !zone || !plan.pieces.some(piece => piece.status === 'proposed' && dayAt(piece.plannedAt, zone) !== dayAt(Date.now(), zone))) return
+  void guarded(async () => {
+    const saved = state.saved
+    if (!saved) return
+    const next = await engine.refresh(saved.run, needId, now(saved.run))
+    if (next.events.length === saved.run.events.length) { update({}); return }
+    const count = next.events.slice(saved.run.events.length).find(event => event.type === 'replanned' && event.taskId === needId)?.data.redatedCount ?? 0
+    commit(saved, next)
+    const complete = !!planFor(next, needId)?.complete
+    if (!complete) emit({ notice: { kind: 'replanned', needId, complete } })
+    else if (count) emit({ notice: { kind: 'dates', count } })
+  }, { waits: true, quiet: true, needId })
+}
+
+/** Works the plan out again on request, for example after the planner refused to ask or to accept. */
+export function planAgain(needId: string) {
   return guarded(async () => {
     const saved = state.saved
     if (!saved) return
-    const fragment = text.includes('#reply=') ? text.slice(text.indexOf('#reply=')) : text.trim().startsWith('reply=') ? `#${text.trim()}` : text.trim()
-    const next = await engine.apply(saved.run, fragment, now(saved.run), coordinatorSecret())
-    const added = next.events.slice(saved.run.events.length)
-    const event = added.find(item => item.type === 'accepted' || item.type === 'declined')
-    const needId = event?.taskId
-    const changes = recordChanges(saved, next, {}, needId)
-    update({ run: next, epochs: changes.epochs, layout: changes.layout })
-    if (changes.playing) emit({ playing: changes.playing })
-    if (event) emit({ notice: { kind: 'reply', org: event.data.partner ?? '', decision: event.type === 'accepted' ? 'accepted' : 'declined' } })
-    return needId
-  })
+    const next = await engine.repair(saved.run, needId, now(saved.run))
+    commit(saved, next, {}, needId)
+    const complete = !!planFor(next, needId)?.complete
+    emit({ notice: { kind: 'replanned', needId, complete } })
+    return complete
+  }, { needId })
 }
+
+/** Lets a partner who said no or dropped out be asked again. */
+export function readmit(needId: string, org: string) {
+  return guarded(async () => {
+    const saved = state.saved
+    if (!saved) return
+    const wasOpen = !planFor(saved.run, needId)?.complete
+    const next = await engine.readmit(saved.run, needId, org, now(saved.run))
+    commit(saved, next, {}, needId)
+    const back = wasOpen && !!planFor(next, needId)?.complete
+    if (!back) emit({ notice: { kind: 'readmitted', org } })
+    return back
+  }, { needId })
+}
+
+async function take(text: string) {
+  const saved = state.saved
+  if (!saved) return
+  const fragment = text.includes('#reply=') ? text.slice(text.indexOf('#reply=')) : text.trim().startsWith('reply=') ? `#${text.trim()}` : text.trim()
+  const next = await engine.apply(saved.run, fragment, now(saved.run), coordinatorSecret())
+  const event = next.events.slice(saved.run.events.length).find(item => item.type === 'accepted' || item.type === 'declined')
+  commit(saved, next, {}, event?.taskId)
+  if (event) emit({ notice: { kind: 'reply', org: event.data.partner ?? '', decision: event.type === 'accepted' ? 'accepted' : 'declined' } })
+  return event?.taskId
+}
+
+export const applyReply = (text: string, needId?: string) => guarded(() => take(text), { waits: true, needId })
 
 export function report(needId: string, org: string, action: Report) {
   return guarded(async () => {
     const saved = state.saved
     if (!saved) return
-    const next = await engine.report(saved.run, needId, org, action, now(saved.run))
-    const changes = recordChanges(saved, next, {}, needId)
-    update({ run: next, epochs: changes.epochs, layout: changes.layout })
-    if (changes.playing) emit({ playing: changes.playing })
+    commit(saved, await engine.report(saved.run, needId, org, action, now(saved.run)), {}, needId)
     return true
-  })
+  }, { needId })
 }
 
-export function offer(form: OfferForm, details: OfferDetails, forNeed?: string) {
+export function offer(form: OfferForm, details: OfferDetails) {
   return guarded(async () => {
     const saved = state.saved
     if (!saved) return
     const next = await engine.addOffer(saved.run, form, details, now(saved.run))
-    const changes = recordChanges(saved, next, { offerOrg: details.org }, forNeed)
-    update({ run: next, epochs: changes.epochs, layout: changes.layout })
-    if (changes.playing) emit({ playing: changes.playing })
+    // Somebody who just finished a plan has seen it, so it opens as a plan and not as a request.
+    const finished = next.plans.filter(plan => plan.complete && !planFor(saved.run, plan.needId)?.complete).map(plan => plan.needId)
+    commit(saved, next, { offerOrg: details.org }, undefined, { built: { ...saved.built, ...Object.fromEntries(finished.map(id => [id, true])) } })
     return { before: saved.run, after: next }
   })
 }
 
-export async function readReplies() { return processInbox() }
+const without = <T>(record: Record<string, T>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id))
+const forgotten = (saved: Saved, needId: string) => ({
+  built: without(saved.built, needId), epochs: without(saved.epochs, needId), layout: without(saved.layout, needId),
+  invites: without(saved.invites, needId), asks: without(saved.asks ?? {}, needId),
+})
 
-/** Partner pages in this browser leave replies here; the planner picks them up. */
+/**
+ * Adds a request the person has confirmed and plans it. Other plans stay as they are. Resolves to the new need's id.
+ * A changed request takes the place of the old one, whose help is free again before the search starts.
+ */
+export function addOwnNeed(form: NeedForm, ask: Ask, weekends = false, replaces?: string) {
+  return guarded(async () => {
+    const saved = state.saved
+    if (!saved) return undefined
+    const id = `${ownPrefix}${Date.now().toString(36)}`
+    const old = replaces && needById(saved.run, replaces) ? replaces : undefined
+    const base: Saved = old ? { ...saved, ...forgotten(saved, old), run: await engine.removeNeed(saved.run, old) } : saved
+    const run = await engine.addNeed(base.run, form, id, now(base.run), weekends)
+    const changes = recordChanges(base, run, {})
+    const seqs = run.events.filter(event => event.taskId === id).map(event => event.seq)
+    if (old && state.playing?.needId === old) emit({ playing: undefined })
+    update({
+      ...base, run, layout: changes.layout, asks: { ...base.asks, [id]: { ...ask, form, weekends } },
+      epochs: { ...changes.epochs, [id]: [{ kind: 'build', from: Math.min(...seqs), to: Math.max(...seqs) }] },
+    })
+    return id
+  })
+}
+
+/** Takes back a request written here, with its plan, its links and the words. */
+export function deleteOwnNeed(needId: string) {
+  return guarded(async () => {
+    const saved = state.saved
+    if (!saved || !isOwn(needId)) return undefined
+    const run = await engine.removeNeed(saved.run, needId)
+    if (state.playing?.needId === needId) emit({ playing: undefined })
+    update({ run, ...forgotten(saved, needId) })
+    return true
+  })
+}
+
+/** Partner pages in this browser leave replies here; the planner picks them up. Each reply is taken once, whichever tab gets there first. */
 async function processInbox() {
-  let items: string[]
-  try { items = JSON.parse(localStorage.getItem(inboxKey) ?? '[]') as string[] } catch { items = [] }
-  if (!items.length || !state.saved) return
-  try { localStorage.removeItem(inboxKey) } catch { /* keep going */ }
-  for (const reply of items) await applyReply(reply)
+  const waiting = () => { try { return JSON.parse(localStorage.getItem(inboxKey) ?? '[]') as string[] } catch { return [] } }
+  if (!waiting().length || !state.saved) return
+  await guarded(async () => {
+    const replies = waiting()
+    try { localStorage.removeItem(inboxKey) } catch { /* keep going */ }
+    let refused: unknown
+    for (const reply of replies) try { await take(reply) } catch (error) { refused = error }
+    if (refused) throw refused
+  }, { waits: true })
 }
 
 export function watchInbox() {
-  const handler = (event: StorageEvent) => { if (event.key === inboxKey && event.newValue) void processInbox() }
+  const handler = (event: StorageEvent) => {
+    if (event.key === inboxKey && event.newValue) void processInbox()
+    // Another tab went on with the same demo, or started it over.
+    if (event.key === storageKey && event.newValue) void guarded(async () => undefined, { waits: true, quiet: true })
+    if (event.key === storageKey && !event.newValue && state.saved) void reopen()
+  }
   window.addEventListener('storage', handler)
   void started?.then(processInbox)
   return () => window.removeEventListener('storage', handler)
@@ -284,8 +470,11 @@ export function restSlots(saved: Saved, needId: string) {
     return planSlots(saved.run, asked, firstLayout(plan))
   }
   const lost = repaired ? new Set(plan.missing.map(slot => slot.id)) : new Set<string>()
-  return planSlots(saved.run, plan, saved.layout[needId] ?? firstLayout(plan), lost)
+  return planSlots(saved.run, plan, nextLayout(saved.layout[needId] ?? firstLayout(plan), plan), lost)
 }
+
+/** The whole plan as a picture, whether or not the person has watched it being built. */
+export const planPicture = (saved: Saved, needId: string) => restSlots(saved.built[needId] ? saved : { ...saved, built: { ...saved.built, [needId]: true } }, needId)
 
 export const orgsIn = (saved: Saved, needId: string) => {
   const plan = planFor(saved.run, needId)

@@ -1,14 +1,17 @@
 import type { ReactNode } from 'react'
 import type { Capability } from '../../engine'
 import { Person, type PersonProps } from './people'
-import { audienceSceneFor, sceneFor, type Audience } from './scenes'
+import { audienceSceneFor, foundRoom, sceneFor, type Audience } from './scenes'
 
 /** Pictures that sit beside the puzzle: scene tiles, faces, clocks, flags and empty-state illustrations. Same flat style. */
 
 const INK = '#17233C'
 
-export function SceneTile({ capability, audience, className, label }: { capability?: Capability; audience?: Audience; className?: string; label?: string }) {
-  const scene = capability ? sceneFor(capability) : audienceSceneFor(audience ?? 'general')
+export function SceneTile({ capability, audience, volts, found, className, label }: {
+  capability?: Capability; audience?: Audience; volts?: readonly [number, number]; found?: boolean; className?: string; label?: string
+}) {
+  const drawn = capability ? sceneFor(capability, volts) : audienceSceneFor(audience ?? 'general')
+  const scene = found ? { ...drawn, room: { ...drawn.room, ...foundRoom } } : drawn
   const width = capability ? 300 : 400
   return (
     <svg className={className} viewBox={`0 0 ${width} 280`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} preserveAspectRatio="xMidYMid slice">
@@ -48,14 +51,6 @@ export function Face({ look, ground = '#E6EEFB', className }: { look: number; gr
       <circle cx="0" cy="-128" r="33" fill={ground} />
       <g clipPath={`url(#face-${look})`}><Person x={0} y={0} {...chosen} look={look % 3 - 1} /></g>
     </svg>
-  )
-}
-
-export function Flag({ colors, className }: { colors: readonly [string, string, string]; className?: string }) {
-  return (
-    <span className={className ?? 'flag'} aria-hidden="true">
-      {colors.map((color, index) => <i key={index} style={{ background: color }} />)}
-    </span>
   )
 }
 

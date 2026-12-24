@@ -1,121 +1,219 @@
-import { ArrowRight, Check, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { Capability, OfferForm, Place } from '../engine'
+import { ArrowRight, ShieldAlert, X } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Capability, Need, OfferForm, Place, Slot } from '../engine'
 import { needTitle } from '../app/copy'
+import { writeAsk } from '../app/ask'
+import type { OfferDetails, SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
-import { modelLabel, modelStatus, readWithModel, type ModelStatus, type ReadBy } from '../app/offer-reader'
+import { clearHandedOver, handedOver, saysAbroad, saysOnline, ships, single, speaks } from '../app/give-draft'
+import { notAnOffer, questionText, type OpenBox } from '../app/offer-questions'
+import { modelLabel, readOfferText, type ReadBy } from '../app/reader'
+import { renderLine } from '../app/render'
+import { standingOf } from '../app/standing'
+import { whyNot } from '../app/why-not'
 import { Link, navigate, useLocation } from '../app/router'
-import { offer, replay, restSlots, useStore } from '../app/store'
-import { planFor } from '../app/view'
-import { useI18n } from '../i18n'
+import { getState, offer, planPicture, replay, start, useStore, type Saved } from '../app/store'
+import { planFor, type Line, type ViewSlot } from '../app/view'
+import { useI18n, type TKey } from '../i18n'
 import { PuzzlePicture } from '../ui/art/PuzzlePicture'
-import { PieceSpinner, SceneTile } from '../ui/art/extras'
+import { PieceSpinner, SceneTile, Illustration } from '../ui/art/extras'
 import { Chip } from '../ui/components/Blocks'
+import { ChargerEditor, type InputRange } from '../ui/components/ChargerEditor'
+import { useModel } from '../ui/components/Composer'
+import { quantityText } from '../ui/components/Pieces'
+import { everyCountry, ReachPicker } from '../ui/components/ReachPicker'
 import { PageTitle, useDocumentTitle } from '../ui/components/Shell'
-import { placeFacts } from '../ui/geo/places'
+import { StandingQuestion } from '../ui/components/StandingQuestion'
+import { countryLanguages, factsFor, namesTown, placeFacts } from '../ui/geo/places'
 
 const allCapabilities: Capability[] = ['laptop', 'teaching', 'room', 'screen', 'power', 'internet', 'interpreter', 'receiver', 'local-companion', 'home-help', 'plug-adapter', 'voltage-converter']
-const languageChoices = [['en', 'English'], ['zh', '中文'], ['ny', 'Chichewa'], ['ceb', 'Cebuano']] as const
 const examples = [
-  { id: 'laptops', capability: 'laptop' as const },
-  { id: 'teaching', capability: 'teaching' as const },
-  { id: 'companion', capability: 'local-companion' as const },
-]
+  { id: 'laptops', capability: 'laptop' },
+  { id: 'teaching', capability: 'teaching' },
+  { id: 'companion', capability: 'local-companion' },
+] as const
+const limit = 1500
 
-interface Result { before: number; unlocked: string[]; added: string }
+/** The language to start from: what the people at that place understand, or else the country's first one. Shown and easy to change. */
+const languagesAt = (country: string | null, site?: Need) =>
+  country ? (site?.slots.flatMap(slot => slot.languages ?? []) ?? []).concat(countryLanguages[country] ?? 'en').slice(0, 1) : []
+
+/** An interpreter stands between the learners and the teacher, so both sides count. */
+const bothSides = (saved: Saved, slot: Slot) => [...new Set([
+  ...(slot.learnerLanguages ?? []).slice(0, 1), ...(saved.run.world.offers.find(offer => offer.id === slot.trigger)?.languages ?? []).slice(0, 1)])]
+
+interface Gap { need: Need; capability: Capability; quantity: number }
+/** Every piece somebody is still waiting for, straight from the plans. */
+function openGaps(saved: Saved): Gap[] {
+  return saved.run.world.needs.flatMap(need => {
+    const plan = planFor(saved.run, need.id)
+    if (!plan || plan.complete) return []
+    const wanted = new Map<Capability, number>()
+    for (const slot of plan.missing) if (slot.required) wanted.set(slot.capability, Math.max(slot.quantity, wanted.get(slot.capability) ?? 0))
+    return [...wanted].map(([capability, quantity]) => ({ need, capability, quantity }))
+  })
+}
+
+/** One sentence for exactly the piece the plan waits for, ready to be read and changed. */
+const sentenceFor = ({ t, fmt }: ReturnType<typeof useI18n>, { need, capability, quantity }: Gap) =>
+  t(`give.aim.${capability}` as TKey, { n: quantity, city: fmt.city(need.place.city, need.place.country) })
+
+interface Result { offerId: string; capability: Capability; quantity: number; before: Saved; used: string[] }
 
 export default function GivePage() {
   const i18n = useI18n()
-  const { t, cap, fmt, lang } = i18n
+  const { t, cap, capTitle, fmt, lang } = i18n
   useDocumentTitle(t('give.title'))
   const location = useLocation()
   const saved = useStore(state => state.saved)
   const busy = useStore(state => state.busy)
   const notice = useStore(state => state.notice)
   const query = new URLSearchParams(location.search)
-  const contextNeed = saved?.run.world.needs.find(need => need.id === query.get('need'))
-  const contextSlot = contextNeed && planFor(saved!.run, contextNeed.id)?.slots.find(slot => slot.id === query.get('slot'))
+  const gaps = useMemo(() => saved ? openGaps(saved) : [], [saved])
+  const contextIn = (open: Gap[]) => { const mine = open.filter(gap => gap.need.id === query.get('need')); return mine.find(gap => gap.capability === query.get('cap')) ?? mine[0] }
+  const context = contextIn(gaps)
 
-  const [text, setText] = useState('')
+  const [text, setText] = useState(handedOver)
+  useEffect(clearHandedOver, [])
   const [fields, setFields] = useState<OfferForm | undefined>()
+  const [questions, setQuestions] = useState<OpenBox[]>([])
+  const [personal, setPersonal] = useState(false)
+  const [plug, setPlug] = useState<string | undefined>()
+  const [range, setRange] = useState<InputRange | undefined>()
+  const [site, setSite] = useState<{ country: string; facts: SiteFacts } | undefined>()
   const [org, setOrg] = useState('')
-  const [languages, setLanguages] = useState<string[]>(['en'])
-  const [reach, setReach] = useState(false)
+  const [languages, setLanguages] = useState<string[]>([])
+  const [reach, setReach] = useState<string[]>([])
+  const [online, setOnline] = useState<[number, number] | undefined>()
   const [vetted, setVetted] = useState(false)
-  const [site, setSite] = useState<'city' | 'need'>(contextNeed ? 'need' : 'city')
+  /** The place of an open need. Help that cannot travel only counts there, not somewhere in the same country. */
+  const [near, setNear] = useState<Need | undefined>()
   const [adapter, setAdapter] = useState({ plug: 'A', socket: 'G' })
   const [converter, setConverter] = useState({ from: 230, to: 120 })
   const [reading, setReading] = useState(false)
-  const [model, setModel] = useState<ModelStatus | undefined>()
   const [readBy, setReadBy] = useState<ReadBy | undefined>()
-  const controller = useRef<AbortController | undefined>(undefined)
-  useEffect(() => { let live = true; void modelStatus().then(value => { if (live) setModel(value) }); return () => { live = false } }, [])
   const [result, setResult] = useState<Result | undefined>()
   const [problem, setProblem] = useState('')
+  const [tried, setTried] = useState(false)
+  /** Set when the planner tried this help and the gap stayed open. The person can change it or put it on the list anyway. */
+  const [misfit, setMisfit] = useState<Line | undefined>()
+  const controller = useRef<AbortController | undefined>(undefined)
+  const confirm = useRef<HTMLElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const model = useModel('/api/read-offer')
   const ids = useId()
 
   const countries = useMemo(() => Object.keys(placeFacts).sort((a, b) => fmt.country(a).localeCompare(fmt.country(b), fmt.locale)), [fmt])
+  const capability = fields?.capability ?? null
+  const country = fields?.country ?? null
+  const electrical = capability === 'laptop' || capability === 'screen'
+  const facts = site && site.country === country ? site.facts : undefined
+  // The usual plug where the equipment is now, chosen in plain sight. The voltage stays open until somebody reads the label.
+  const chosenPlug = plug ?? facts?.plugs[0]
+  useEffect(() => {
+    if (!country) return
+    let live = true
+    void engine.siteFacts(country).then(found => { if (live) setSite({ country, facts: found }) })
+    return () => { live = false }
+  }, [country])
   const complete = !!fields && fields.capability !== null && fields.quantity !== null && fields.country !== null && fields.readyInDays !== null
+    && (!speaks(capability) || languages.length > 0) && (!electrical || (!!chosenPlug && !!range))
 
-  const read = async () => {
-    if (!text.trim()) return
-    setReading(true); setProblem(''); setReadBy(undefined)
+  const waitingFor = (what: Capability | null, open = gaps) => [...new Set(open.filter(gap => gap.capability === what).map(gap => gap.need.place.country as string))]
+  const read = async (words = text) => {
+    if (!words.trim() || reading) return
+    setReading(true); setProblem(''); setReadBy(undefined); setPersonal(false); setMisfit(undefined)
     const own = new AbortController()
     controller.current = own
     try {
-      let form: OfferForm | undefined
-      let by: ReadBy = { kind: 'rules', fellBack: false }
-      if (model?.enabled) {
-        const result = await readWithModel(text.trim(), own.signal)
-        if (result) { form = result.form; by = { kind: 'model', model: result.model } } else by = { kind: 'rules', fellBack: true }
+      const { draft: { form, questions: doubts, personal: contact }, by } = await readOfferText(words.trim(), model ?? null, own.signal)
+      if (contact) { setPersonal(true); return }
+      // Somebody quick can be done writing before the plans are ready.
+      await start()
+      const waitingNow = getState().saved ? openGaps(getState().saved!) : []
+      const context = contextIn(waitingNow)
+      // What the page already knows fills a blank. The person still checks every line.
+      const what = form.capability ?? context?.capability ?? null
+      const country = form.country ?? (context && (!ships(what) || namesTown(words, context.need.place)) ? context.need.place.country as OfferForm['country'] : null)
+      setReadBy(by); setQuestions(doubts); setPlug(undefined); setRange(undefined); setTried(false)
+      setFields({ ...form, capability: what, country, quantity: form.quantity ?? (single(what) ? 1 : null) })
+      const named = ships(what) ? undefined : waitingNow.find(gap => gap.capability === what && gap.need.place.country === country && namesTown(words, gap.need.place))
+      const spot = context && context.need.place.country === country ? context.need : named?.need
+      setNear(spot)
+      const open = context && what === context.capability ? planFor(getState().saved!.run, context.need.id)?.missing.find(slot => slot.capability === what) : undefined
+      setLanguages(open?.learnerLanguages ? bothSides(getState().saved!, open) : languagesAt(country, spot))
+      // A converter or adapter is only useful for one pair, and the plan knows which.
+      if (open?.conversion) {
+        const { plug: from, socket, from: volts, to } = open.conversion
+        if (from && socket) setAdapter({ plug: from, socket: socket.split(',')[0] })
+        if (volts && to) setConverter({ from: volts, to })
       }
-      form ??= await engine.readOffer(text)
-      setReadBy(by)
-      setFields({
-        ...form,
-        capability: form.capability ?? (contextSlot?.capability ?? null),
-        country: form.country ?? (contextNeed ? (contextNeed.place.country as OfferForm['country']) : null),
-      })
+      // "Abroad" names no country, so the ones waiting for exactly this are chosen in plain sight.
+      const waiting = waitingFor(what, waitingNow)
+      setReach([...new Set([...(context ? [context.need.place.country] : []), ...(saysAbroad(words) ? waiting.length ? waiting : everyCountry : [])])].filter(code => code !== country))
+      setOnline(what === 'teaching' && saysOnline(words) ? [9, 21] : undefined)
+      setTimeout(() => confirm.current?.scrollIntoView({ block: 'nearest' }), 60)
     } catch (error) {
       if (!own.signal.aborted) setProblem(error instanceof Error ? error.message : '')
     } finally { setReading(false) }
   }
-  const cancel = () => controller.current?.abort()
-
-  const useExample = (id: string) => {
-    setText(t(`give.example.${id}` as 'give.example.laptops'))
-    setFields(undefined); setResult(undefined)
+  const useWords = (words: string) => {
+    setText(words); setFields(undefined); setPersonal(false)
+    // With a language model, sending words out waits for the button, so the notice above it is read first.
+    if (!model) void read(words)
   }
-
   const set = <K extends keyof OfferForm>(key: K, value: OfferForm[K]) => setFields(current => current && { ...current, [key]: value })
   const numberOrNull = (raw: string) => raw === '' ? null : Number(raw)
 
-  const submit = async () => {
-    if (!fields || !complete || !saved) return
-    setProblem('')
-    const country = fields.country!
-    const place: Place | undefined = site === 'need' && contextNeed && contextNeed.place.country === country ? contextNeed.place : undefined
-    const sendsAbroad = reach ? Object.keys(placeFacts) : contextNeed && contextNeed.place.country !== country ? [contextNeed.place.country] : []
-    const details = {
-      id: `give-${Date.now().toString(36)}`, org: org.trim() || t('give.field.org.default'), languages: languages.length ? languages : ['en'],
-      site: place, reach: sendsAbroad, vetted,
-      ...(fields.capability === 'plug-adapter' ? { adapterPlug: adapter.plug, adapterSocket: adapter.socket } : {}),
-      ...(fields.capability === 'voltage-converter' ? { sourceVoltage: converter.from, targetVoltage: converter.to } : {}),
+  const submit = async (anyway = false) => {
+    if (!fields || !saved) return
+    setProblem(''); setTried(true); setMisfit(undefined)
+    if (!complete) {
+      setTimeout(() => confirm.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus(), 0)
+      return
     }
-    const done = await offer(fields, details, contextNeed?.id)
+    const place: Place | undefined = near?.place.country === country ? near?.place : undefined
+    const id = `give-${Date.now().toString(36)}`
+    const details: OfferDetails = {
+      id, org: org.trim() || t('give.field.org.default'), languages: languages.length ? languages : ['en'], site: place, vetted,
+      reach: ships(capability) ? reach : [],
+      ...(electrical && chosenPlug && range ? { plug: chosenPlug, minVoltage: range[0], maxVoltage: range[1] } : {}),
+      ...(online && capability === 'teaching' ? { online } : {}),
+      ...(capability === 'plug-adapter' ? { adapterPlug: adapter.plug, adapterSocket: adapter.socket } : {}),
+      ...(capability === 'voltage-converter' ? { sourceVoltage: converter.from, targetVoltage: converter.to } : {}),
+    }
+    const aim = context ?? gaps.find(gap => gap.capability === capability && (!near || gap.need.id === near.id))
+    if (aim && !anyway) {
+      try {
+        const at = Math.max(Date.now(), saved.run.world.at)
+        const trial = await engine.addOffer(saved.run, fields, details, at)
+        if (!trial.plans.some(plan => plan.pieces.some(piece => piece.offerId === id))) {
+          setMisfit(whyNot({ need: aim.need, plan: planFor(saved.run, aim.need.id)!, wanted: aim.capability, capability: fields.capability!, country: fields.country!, readyInDays: fields.readyInDays!, details, at }))
+          return
+        }
+      } catch (error) { setProblem(error instanceof Error ? error.message : ''); return }
+    }
+    const done = await offer(fields, details)
     if (!done) return
-    const unlocked = done.after.world.needs.filter(need => {
-      const before = planFor(done.before, need.id)
-      const after = planFor(done.after, need.id)
-      return !!before && !!after && !before.complete && (after.complete || after.pieces.some(piece => piece.offerId === details.id))
-    }).map(need => need.id)
-    setResult({ before: done.before.world.offers.length, unlocked, added: details.org })
+    const used = done.after.plans.filter(plan => plan.pieces.some(piece => piece.offerId === id)).map(plan => plan.needId)
+      .sort((a, b) => Number(b === aim?.need.id) - Number(a === aim?.need.id))
+    setResult({ offerId: id, capability: fields.capability!, quantity: fields.quantity!, before: saved, used })
+    window.scrollTo({ top: 0 })
   }
 
-  const again = () => { setResult(undefined); setFields(undefined); setText(''); setVetted(false) }
-  const unlockedNeeds = saved && result ? saved.run.world.needs.filter(need => result.unlocked.includes(need.id)) : []
-  const error = notice?.kind === 'error' ? notice.reason : problem
+  const clear = () => { setResult(undefined); setFields(undefined); setText(''); setVetted(false); setOrg(''); setMisfit(undefined); setTried(false) }
+  const error = tried && notice?.kind === 'error' ? notice.reason : problem
 
+  if (result && saved) return <GiveResult result={result} saved={saved} gaps={gaps} onClear={clear} />
+  const where = near ? near.id : fields?.country ?? ''
+  const sites = [context?.need, near?.id === context?.need.id ? undefined : near].filter(need => need !== undefined)
+  const asks = questions.some(question => question.code === notAnOffer)
+  const doubt = questions.find(question => standingOf(question.code))
+  const reword = () => { setFields(undefined); setPersonal(false); box.current?.focus() }
+  /** A blank box says why it is blank. The answer goes right there. */
+  const note = (field: OpenBox['field']): ReactNode => fields?.[field] === null
+    ? <span id={`${ids}-${field}`} className={tried ? 'field-note error-text' : 'field-note'}>{questionText(i18n, questions.find(question => question.field === field && question.code !== notAnOffer) ?? { field }, capability)}</span> : null
+  const state = (field: OpenBox['field']) => fields?.[field] === null ? { 'aria-invalid': true, 'aria-describedby': `${ids}-${field}` } : {}
   return (
     <div className="page give">
       <header className="page-head">
@@ -123,140 +221,244 @@ export default function GivePage() {
         <p className="lead">{t('give.lead')}</p>
       </header>
 
-      {contextNeed && contextSlot && !result && (
+      {context && (
         <div className="context-banner">
-          <span>{t('give.context', { cap: cap(contextSlot.capability), place: needTitle(i18n, contextNeed) })}</span>
+          <SceneTile capability={context.capability} className="piece-thumb" />
+          <p><strong>{quantityText(i18n, context.capability, context.quantity)}</strong> <span>{needTitle(i18n, context.need)}</span></p>
           <button type="button" className="btn btn-quiet" onClick={() => navigate('/give')}><X aria-hidden="true" /> {t('give.context.clear')}</button>
         </div>
       )}
 
-      {result ? (
-        <section className="card result" aria-labelledby="result-title" role="status">
-          <h2 id="result-title"><Check aria-hidden="true" /> {t('give.result.title')}</h2>
-          {unlockedNeeds.length > 0 ? (
-            <>
-              <p><strong>{t('give.result.unlocked', { n: unlockedNeeds.length })}</strong></p>
-              <ul className="unlocked">
-                {unlockedNeeds.map(need => (
-                  <li key={need.id}>
-                    <span className="unlocked-art"><PuzzlePicture slots={restSlots(saved!, need.id)} audience={need.audience} /></span>
-                    <span><strong>{needTitle(i18n, need)}</strong><span className="muted">{t('give.result.piece', { need: needTitle(i18n, need) })}</span></span>
-                    <button type="button" className="btn btn-primary" onClick={() => { replay(need.id); navigate(`/need/${need.id}`) }}>{t('give.result.see')} <ArrowRight aria-hidden="true" /></button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <>
-              <p><strong>{t('give.result.none')}</strong></p>
-              <p className="muted">{t('give.result.none.body')}</p>
-              <Link to="/needs" className="btn btn-secondary">{t('give.result.needs')}</Link>
-            </>
-          )}
-          <button type="button" className="btn btn-quiet" onClick={again}>{t('give.again')}</button>
-        </section>
-      ) : (
-        <div className="give-grid">
-          <section className="card" aria-labelledby={`${ids}-label`}>
-            <label id={`${ids}-label`} htmlFor={`${ids}-text`} className="field-label">{t('give.label')}</label>
-            <textarea id={`${ids}-text`} rows={5} maxLength={1500} value={text} placeholder={t('give.placeholder')}
-              onChange={event => { setText(event.target.value); setFields(undefined) }} aria-describedby={`${ids}-count`} lang={lang === 'zh' ? 'zh-Hant' : 'en'} />
-            {model?.enabled && <p id={`${ids}-notice`} className="notice muted">{t('give.model.notice', { model: modelLabel(model.model ?? '') })}</p>}
-            <div className="field-foot">
-              <span id={`${ids}-count`} className="muted">{t('give.length', { n: text.length, max: 1500 })}</span>
-              {reading && model?.enabled ? (
-                <button type="button" className="btn btn-secondary" onClick={cancel}>{t('common.cancel')}</button>
-              ) : (
-                <button type="button" className="btn btn-primary" disabled={!text.trim() || reading} aria-describedby={model?.enabled ? `${ids}-notice` : undefined} onClick={() => void read()}>{reading ? t('give.reading') : t('give.read')}</button>
-              )}
-            </div>
-            {reading && model?.enabled && (
-              <p className="reading" role="status"><PieceSpinner className="reading-spinner" /> {t('give.reading.model', { model: modelLabel(model.model ?? '') })}</p>
+      <div className="give-grid">
+        <section className="card" aria-labelledby={`${ids}-label`}>
+          <label id={`${ids}-label`} htmlFor={`${ids}-text`} className="field-label">{t('give.label')}</label>
+          <textarea ref={box} id={`${ids}-text`} rows={4} maxLength={limit} value={text} placeholder={context ? sentenceFor(i18n, context) : t('give.placeholder')}
+            onChange={event => { setText(event.target.value); setFields(undefined); setPersonal(false) }} aria-describedby={model ? `${ids}-notice` : undefined} lang={lang === 'zh' ? 'zh-Hant' : 'en'} />
+          {model && <p id={`${ids}-notice`} className="notice">{t('give.model.notice', { model: modelLabel(model) })}</p>}
+          <div className="actions">
+            {reading && model ? (
+              <button type="button" className="btn btn-secondary" onClick={() => controller.current?.abort()}>{t('common.cancel')}</button>
+            ) : (
+              <button type="button" className="btn btn-primary" data-primary disabled={!text.trim() || reading} onClick={() => void read()}>{reading ? t('give.reading') : t('give.read')}</button>
             )}
-            <h2 className="small-title">{t('give.examples')}</h2>
-            <ul className="examples">
-              {examples.map(example => (
-                <li key={example.id}>
-                  <button type="button" className="example" onClick={() => useExample(example.id)}>
-                    <SceneTile capability={example.capability} className="example-art" />
-                    <span><strong>{t(`give.example.${example.id}.title` as 'give.example.laptops.title')}</strong><span className="muted">{t(`give.example.${example.id}` as 'give.example.laptops')}</span></span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          </div>
+          {reading && model && <p className="reading" role="status"><PieceSpinner className="reading-spinner" /> {t('give.reading.model', { model: modelLabel(model) })}</p>}
+          {problem && !fields && <p className="error-text" role="alert">{t('give.error', { reason: problem })}</p>}
+          <h2 className="small-title">{t('give.examples')}</h2>
+          <ul className="examples">
+            {context && (
+              <li>
+                <button type="button" className="example" data-aim onClick={() => useWords(sentenceFor(i18n, context))}>
+                  <SceneTile capability={context.capability} className="example-art" />
+                  <span><strong>{capTitle(context.capability)}</strong><span className="muted">{sentenceFor(i18n, context)}</span></span>
+                  <Chip tone="coral">{t('give.aim')}</Chip>
+                </button>
+              </li>
+            )}
+            {examples.filter(example => example.capability !== context?.capability).map(example => (
+              <li key={example.id}>
+                <button type="button" className="example" onClick={() => useWords(t(`give.example.${example.id}` as TKey))}>
+                  <SceneTile capability={example.capability} className="example-art" />
+                  <span><strong>{t(`give.example.${example.id}.title` as TKey)}</strong><span className="muted">{t(`give.example.${example.id}` as TKey)}</span></span>
+                  {gaps.some(gap => gap.capability === example.capability) && <Chip tone="coral">{t('give.wanted')}</Chip>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-          {fields && (
-            <section className="card confirm" aria-labelledby={`${ids}-confirm`}>
-              <h2 id={`${ids}-confirm`}>{t('give.confirm.title')}</h2>
-              <p className="muted">{t('give.confirm.lead')}</p>
-              {readBy && (
-                <p className="read-by">
-                  <Chip tone={readBy.kind === 'model' ? 'sea' : 'plain'}>{readBy.kind === 'model' ? t('give.readBy.model', { model: modelLabel(readBy.model) }) : t('give.readBy.rules')}</Chip>
-                  {readBy.kind === 'rules' && readBy.fellBack && <span className="muted"> {t('give.readBy.fallback')}</span>}
-                </p>
-              )}
-              <div className="form-grid">
-                <label>{t('give.field.org')}
-                  <input value={org} onChange={event => setOrg(event.target.value)} placeholder={t('give.field.org.default')} maxLength={80} />
-                </label>
-                <label>{t('give.field.cap')}
-                  <select value={fields.capability ?? ''} onChange={event => set('capability', (event.target.value || null) as Capability | null)} aria-invalid={fields.capability === null}>
-                    <option value="">{t('give.unsure')}</option>
-                    {allCapabilities.map(capability => <option key={capability} value={capability}>{cap(capability)}</option>)}
-                  </select>
-                </label>
-                <label>{t('give.field.qty')}
-                  <input type="number" min={1} max={1000} inputMode="numeric" value={fields.quantity ?? ''} onChange={event => set('quantity', numberOrNull(event.target.value))} aria-invalid={fields.quantity === null} />
-                </label>
-                <label>{t('give.field.country')}
-                  <select value={fields.country ?? ''} onChange={event => set('country', (event.target.value || null) as OfferForm['country'])} aria-invalid={fields.country === null}>
-                    <option value="">{t('give.unsure')}</option>
-                    {countries.map(code => <option key={code} value={code}>{fmt.country(code)}</option>)}
-                  </select>
-                </label>
-                <label>{t('give.field.days')}
-                  <input type="number" min={0} max={180} inputMode="numeric" value={fields.readyInDays ?? ''} onChange={event => set('readyInDays', numberOrNull(event.target.value))} aria-invalid={fields.readyInDays === null} />
-                </label>
-                {contextNeed && fields.country === contextNeed.place.country && (
-                  <label>{t('give.field.site')}
-                    <select value={site} onChange={event => setSite(event.target.value as 'city' | 'need')}>
-                      <option value="need">{t('give.field.site.need', { place: fmt.city(contextNeed.place.city, contextNeed.place.country) })}</option>
-                      <option value="city">{t('give.field.site.city', { country: fmt.country(fields.country) })}</option>
-                    </select>
-                  </label>
-                )}
-                {fields.capability === 'plug-adapter' && (
-                  <>
-                    <label>{t('give.field.plug')}<input value={adapter.plug} maxLength={3} onChange={event => setAdapter({ ...adapter, plug: event.target.value.toUpperCase() })} /></label>
-                    <label>{t('give.field.socket')}<input value={adapter.socket} maxLength={3} onChange={event => setAdapter({ ...adapter, socket: event.target.value.toUpperCase() })} /></label>
-                  </>
-                )}
-                {fields.capability === 'voltage-converter' && (
-                  <>
-                    <label>{t('give.field.from')}<input type="number" value={converter.from} onChange={event => setConverter({ ...converter, from: Number(event.target.value) })} /></label>
-                    <label>{t('give.field.to')}<input type="number" value={converter.to} onChange={event => setConverter({ ...converter, to: Number(event.target.value) })} /></label>
-                  </>
+        {personal ? (
+          <section className="card ask-panel" data-kind="stop" role="alert" aria-labelledby={`${ids}-stop`}>
+            <h2 id={`${ids}-stop`}><ShieldAlert aria-hidden="true" /> {t('ask.personal.title')}</h2>
+            <p>{t('ask.personal.offer')}</p>
+            <button type="button" className="btn btn-primary" onClick={reword}>{t('ask.reword')}</button>
+          </section>
+        ) : fields && doubt ? (
+          <section className="card ask-panel" ref={confirm} aria-labelledby={`${ids}-doubt`}>
+            <StandingQuestion id={`${ids}-doubt`} about="offer" standing={standingOf(doubt.code)!} found={doubt.found} onReword={reword}
+              onYes={() => { setQuestions(questions.filter(question => !standingOf(question.code))); setTimeout(() => confirm.current?.querySelector('select')?.focus(), 0) }} />
+          </section>
+        ) : fields ? (
+          <section className="card confirm" ref={confirm} aria-labelledby={`${ids}-confirm`}>
+            <div className="confirm-head">
+              {capability ? <SceneTile capability={capability} className="confirm-art" /> : <span className="confirm-art confirm-blank" aria-hidden="true">?</span>}
+              <div>
+                <h2 id={`${ids}-confirm`}>{t('give.confirm.title')}</h2>
+                {readBy && (
+                  <p className="read-by">
+                    <Chip tone={readBy.kind === 'model' ? 'sea' : 'plain'}>{readBy.kind === 'model' ? t('give.readBy.model', { model: modelLabel(readBy.model) }) : t('give.readBy.rules')}</Chip>
+                    {readBy.kind === 'rules' && readBy.fellBack && <span className="muted"> {t('give.readBy.fallback')}</span>}
+                  </p>
                 )}
               </div>
+            </div>
+            {asks && (
+              <div className="swap-side">
+                <p>{t('give.ask.notOffer')}</p>
+                <button type="button" className="btn btn-secondary btn-small" onClick={() => { writeAsk(text); navigate('/ask') }}>{t('give.ask.notOffer.go')} <ArrowRight aria-hidden="true" /></button>
+              </div>
+            )}
+            <div className="form-grid">
+              <label>{t('give.field.cap')}
+                <select value={capability ?? ''} onChange={event => { const next = (event.target.value || null) as Capability | null; setFields({ ...fields, capability: next, quantity: fields.quantity ?? (single(next) ? 1 : null) }) }} {...state('capability')}>
+                  <option value="">{t('give.unsure')}</option>
+                  {allCapabilities.map(item => <option key={item} value={item}>{capTitle(item)}</option>)}
+                </select>
+                {note('capability')}
+              </label>
+              <label>{t(capability === 'teaching' ? 'give.field.places' : 'give.field.qty')}
+                <input type="number" min={1} max={1000} inputMode="numeric" value={fields.quantity ?? ''} onChange={event => set('quantity', numberOrNull(event.target.value))} {...state('quantity')} />
+                {note('quantity')}
+              </label>
+              <label>{t('give.field.country')}
+                <select value={where} {...state('country')} onChange={event => {
+                  const value = event.target.value
+                  const site = sites.find(need => need.id === value)
+                  setNear(site)
+                  const next = (site ? site.place.country : value || null) as OfferForm['country']
+                  set('country', next)
+                  setLanguages(languagesAt(next, site))
+                }}>
+                  <option value="">{t('give.unsure')}</option>
+                  {sites.map(({ id, place }) => <option key={id} value={id}>{fmt.place(fmt.city(place.city, place.country), place.country)}</option>)}
+                  {countries.map(code => <option key={code} value={code}>{fmt.place(fmt.city(factsFor(code).cities[0][0], code), code)}</option>)}
+                </select>
+                {note('country')}
+              </label>
+              <label>{t('give.field.days')}
+                <input type="number" min={0} max={180} inputMode="numeric" value={fields.readyInDays ?? ''} onChange={event => set('readyInDays', numberOrNull(event.target.value))} {...state('readyInDays')} />
+                {note('readyInDays')}
+              </label>
+              {capability === 'plug-adapter' && (
+                <>
+                  <label>{t('give.field.plug')}<input value={adapter.plug} maxLength={3} onChange={event => setAdapter({ ...adapter, plug: event.target.value.toUpperCase() })} /></label>
+                  <label>{t('give.field.socket')}<input value={adapter.socket} maxLength={3} onChange={event => setAdapter({ ...adapter, socket: event.target.value.toUpperCase() })} /></label>
+                </>
+              )}
+              {capability === 'voltage-converter' && (
+                <>
+                  <label>{t('give.field.from')}<input type="number" value={converter.from} onChange={event => setConverter({ ...converter, from: Number(event.target.value) })} /></label>
+                  <label>{t('give.field.to')}<input type="number" value={converter.to} onChange={event => setConverter({ ...converter, to: Number(event.target.value) })} /></label>
+                </>
+              )}
+              {online && capability === 'teaching' && (['from', 'until'] as const).map((key, index) => (
+                <label key={key}>{t(`give.field.online.${key}`)}
+                  <select value={online[index]} onChange={event => { const hour = Number(event.target.value); setOnline(index === 0 ? [hour, Math.max(hour + 1, online[1])] : [Math.min(hour - 1, online[0]), hour]) }}>
+                    {Array.from({ length: 24 }, (_, hour) => hour + index).map(hour => <option key={hour} value={hour}>{`${String(hour).padStart(2, '0')}:00`}</option>)}
+                  </select>
+                </label>
+              ))}
+              <label>{t('give.field.org')}
+                <input value={org} onChange={event => setOrg(event.target.value)} placeholder={t('give.field.org.default')} maxLength={80} />
+              </label>
+            </div>
+            {electrical && <ChargerEditor capability={capability!} local={facts?.plugs ?? []} plug={chosenPlug} range={range} missing={tried} onPlug={setPlug} onRange={setRange} />}
+            {ships(capability) && <ReachPicker from={country} waiting={waitingFor(capability)} reach={reach} onReach={setReach} />}
+            {speaks(capability) && (
               <fieldset className="checks">
                 <legend>{t('give.field.languages')}</legend>
-                {languageChoices.map(([code, name]) => (
-                  <label key={code} className="check"><input type="checkbox" checked={languages.includes(code)} onChange={event => setLanguages(current => event.target.checked ? [...current, code] : current.filter(item => item !== code))} /> {name}</label>
+                {[...new Set([...(fields.country ? countryLanguages[fields.country] ?? [] : []), 'en', ...(context?.need.slots.flatMap(slot => slot.languages ?? []) ?? []), ...languages])].map(code => (
+                  <label key={code} className="check"><input type="checkbox" checked={languages.includes(code)} onChange={event => setLanguages(current => event.target.checked ? [...current, code] : current.filter(item => item !== code))} /> {fmt.language(code)}</label>
                 ))}
               </fieldset>
-              <label className="check"><input type="checkbox" checked={reach} onChange={event => setReach(event.target.checked)} /> {t('give.field.reach')}</label>
+            )}
+            {capability === 'teaching' && <label className="check"><input type="checkbox" checked={!!online} onChange={event => setOnline(event.target.checked ? [9, 21] : undefined)} /> {t('give.field.online')}</label>}
+            {capability === 'local-companion' && (
               <div className="vetted">
                 <label className="check"><input type="checkbox" checked={vetted} onChange={event => setVetted(event.target.checked)} aria-describedby={`${ids}-vet`} /> {t('give.vetted')}</label>
                 <p id={`${ids}-vet`} className="muted">{t('give.vetted.why')}</p>
               </div>
-              {!complete && <Chip tone="sun">{t('give.unsure')}</Chip>}
-              {error && <p className="error-text" role="alert">{t('give.error', { reason: error })}</p>}
-              <button type="button" className="btn btn-primary btn-lg" disabled={!complete || busy} onClick={() => void submit()}>{busy ? t('give.submitting') : t('give.submit')}</button>
-            </section>
-          )}
+            )}
+            {error && <p className="error-text" role="alert">{t('give.error', { reason: error })}</p>}
+            {misfit && (
+              <div className="swap-side misfit" role="alert">
+                <p><strong>{t('give.misfit.title')}</strong>{lang === 'zh' ? '' : ' '}{renderLine(i18n, misfit)}</p>
+                <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void submit(true)}>{t('give.misfit.anyway')}</button>
+              </div>
+            )}
+            <div className="actions">
+              <button type="button" className="btn btn-primary btn-lg" data-primary disabled={busy} onClick={() => void submit()}>{busy ? t('give.submitting') : t('give.submit')}</button>
+              {tried && !complete && <span className="error-text" role="alert">{t('give.incomplete')}</span>}
+            </div>
+          </section>
+        ) : (
+          <section className="card wanted" aria-labelledby={`${ids}-wanted`}>
+            <h2 id={`${ids}-wanted`}>{t('give.gaps')}</h2>
+            {gaps.length ? <GapList gaps={gaps} /> : <><Illustration kind="link" className="give-idle" /><p className="muted">{t('give.gaps.none')}</p></>}
+            {gaps.length > 0 && <p className="muted small">{t('give.gaps.note', { what: cap(gaps[0].capability) })}</p>}
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function GapList({ gaps, onPick }: { gaps: Gap[]; onPick?: () => void }) {
+  const i18n = useI18n()
+  return (
+    <ul className="wanted-list">
+      {gaps.map(({ need, capability, quantity }) => (
+        <li key={`${need.id}${capability}`}>
+          <Link to={`/give?need=${encodeURIComponent(need.id)}&cap=${encodeURIComponent(capability)}`} className="wanted-row" onClick={onPick}>
+            <SceneTile capability={capability} className="piece-thumb" />
+            <span><strong>{quantityText(i18n, capability, quantity)}</strong><span className="muted">{needTitle(i18n, need)}</span></span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The picture before the offer, then the same picture with the new piece in it. */
+function GiveResult({ result, saved, gaps, onClear }: { result: Result; saved: Saved; gaps: Gap[]; onClear: () => void }) {
+  const again = () => { onClear(); navigate('/give') }
+  const i18n = useI18n()
+  const { t, capTitle } = i18n
+  const need = saved.run.world.needs.find(item => item.id === result.used[0])
+  const plan = need && planFor(saved.run, need.id)
+  const [landed, setLanded] = useState(false)
+  useEffect(() => { const timer = setTimeout(() => setLanded(true), 650); return () => clearTimeout(timer) }, [])
+  useEffect(() => { document.querySelector<HTMLElement>('[data-page-title]')?.focus({ preventScroll: true }) }, [])
+  const mine = new Set(plan?.pieces.filter(piece => piece.offerId === result.offerId).map(piece => piece.slotId))
+  const slots = useMemo<ViewSlot[]>(() => need ? planPicture(landed ? saved : result.before, need.id) : [], [need, landed, saved, result.before])
+  const title = !need ? t('give.result.none') : t('give.result.title')
+  const rest = gaps.filter(gap => gap.need.id === need?.id)
+
+  if (!need || !plan) return (
+    <div className="page give">
+      <section className="card result" aria-labelledby="result-title">
+        <SceneTile capability={result.capability} className="result-tile" />
+        <div>
+          <PageTitle><span id="result-title">{title}</span></PageTitle>
+          <p className="lead">{t('give.result.none.body', { what: quantityText(i18n, result.capability, result.quantity) })}</p>
+          {gaps.length > 0 && <><h2>{t('give.gaps')}</h2><GapList gaps={gaps} onPick={onClear} /></>}
+          <div className="actions">
+            <Link to="/needs" className="btn btn-secondary">{t('give.result.needs')}</Link>
+            <button type="button" className="btn btn-quiet" onClick={again}>{t('give.again')}</button>
+          </div>
         </div>
-      )}
+      </section>
+    </div>
+  )
+  return (
+    <div className="page give">
+      <div className="give-done">
+        <div className="stage-card" data-moment={landed && plan.complete ? 'repaired' : undefined}>
+          <PuzzlePicture slots={slots} audience={need.audience} className="puzzle-svg" focus={landed ? [...mine][0] : undefined} />
+        </div>
+        <section aria-labelledby="result-title">
+          <PageTitle className="display"><span id="result-title">{title}</span></PageTitle>
+          <p className="lead" role="status">{plan.complete
+            ? t('give.result.complete', { need: needTitle(i18n, need), what: capTitle(result.capability) })
+            : t('give.result.part', { need: needTitle(i18n, need), n: plan.missing.filter(slot => slot.required).length })}</p>
+          <div className="actions">
+            <button type="button" className="btn btn-primary" data-primary onClick={() => { replay(need.id); navigate(`/need/${need.id}`) }}>{t('give.result.see')} <ArrowRight aria-hidden="true" /></button>
+            <button type="button" className="btn btn-quiet" onClick={again}>{t('give.again')}</button>
+          </div>
+          {rest.length > 0 && <><h2 className="small-title">{t('give.result.next')}</h2><GapList gaps={rest} onPick={onClear} /></>}
+        </section>
+      </div>
     </div>
   )
 }

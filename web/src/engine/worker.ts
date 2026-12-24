@@ -1,15 +1,15 @@
-import { fictionalWorld } from '../data/fictional'
+import { demoWorld } from '../data/fictional'
 import type { Api, Reply, Request } from '../app/engine-api'
 import {
-  addOffer, applyReply, confirmedOffer, createReply, DAY, formSchema, issueInvitation, places, readInvitation, readOffer, reportPartner, runSchema, startRun,
-  type World,
+  addNeed, addOffer, applyReply, confirmedNeed, confirmedOffer, createReply, DAY, formSchema, issueInvitation, keystone, needFormSchema, needIssuesSchema, needQuestions,
+  needQuotes, personalDetails, readInvitation, readmitPartner, readNeed, readOfferDetails, recheckRun, refreshPlan, removeNeed, repairPlan, reportPartner, siteFacts, startRun, type World,
 } from './index'
 
 /** The demo world with every deadline moved so the scenario starts at `at`. */
 function rebase(at: number): World {
-  const offset = at - fictionalWorld.at
+  const offset = at - demoWorld.at
   return {
-    ...fictionalWorld, at, needs: fictionalWorld.needs.map(need => ({
+    ...demoWorld, at, needs: demoWorld.needs.map(need => ({
       ...need, slots: need.slots.map(slot => ({ ...slot, by: slot.by + offset })),
     })),
   }
@@ -21,28 +21,47 @@ const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K
     const run = startRun(rebase(at))
     return { run, elapsedMs: performance.now() - began }
   },
-  load: saved => runSchema.parse(saved),
+  load: saved => recheckRun(saved, Date.now()),
   invite: (run, needId, partner, at, secret) => issueInvitation(run, needId, partner, at, at + 3 * DAY, secret),
   readInvite: (fragment, at) => {
     const body = readInvitation(fragment, at)
     const origins = Object.fromEntries(body.assignments.flatMap(item => {
-      const offer = fictionalWorld.offers.find(entry => entry.id === item.offerId)
+      const offer = demoWorld.offers.find(entry => entry.id === item.offerId)
       return offer ? [[item.offerId, { zone: offer.from.zone, country: offer.from.country, city: offer.from.city }]] : []
     }))
     return { ...body, origins }
   },
   reply: (fragment, decision, at) => createReply(fragment, decision, at),
   apply: (run, reply, at, secret) => applyReply(run, reply, at, secret),
+  refresh: (run, needId, at) => refreshPlan(run, needId, at),
+  repair: (run, needId, at) => repairPlan(run, needId, at),
+  readmit: (run, needId, partner, at) => readmitPartner(run, needId, partner, at),
   report: (run, needId, partner, action, at) => reportPartner(run, needId, partner, action, at),
-  readOffer: text => readOffer(text),
+  readOffer: text => { const { form, questions } = readOfferDetails(text); return { form, questions, personal: personalDetails(text).length > 0 } },
   // A model's answer is data. The engine's own schema decides whether it is usable.
   checkForm: form => formSchema.parse(form),
   addOffer: (run, form, details, at) => {
-    // Laptops need electrical specifications. Unless the giver stated them, assume the country's usual plug and a wide input range.
-    const home = form.country ? places[form.country] : undefined
-    const filled = { ...details, plug: details.plug ?? home?.plugs[0], minVoltage: details.minVoltage ?? 100, maxVoltage: details.maxVoltage ?? 240 }
-    return addOffer(run, confirmedOffer(form, filled), at)
+    const { online, ...stated } = details
+    // The engine refuses equipment without a plug and a voltage range. A guess here would hide the very gap this product looks for.
+    const offer = confirmedOffer(form, stated)
+    return addOffer(run, offer.capability === 'teaching' && online ? { ...offer, remote: true, hours: online } : offer, at)
   },
+  readNeed: (text, today) => {
+    const reading = readNeed(text, { today })
+    return { form: reading.form, issues: reading.issues, quotes: reading.quotes ?? needQuotes(text, reading, today) }
+  },
+  acceptNeed: (reading, text) => {
+    const found = reading as { form?: unknown; issues?: unknown; quotes?: unknown } | null
+    const plain = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+    // A quote is only shown when the person really wrote it.
+    const quotes = Object.entries(found?.quotes ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && plain(text).includes(plain(entry[1])))
+    return { form: needFormSchema.parse(found?.form), issues: needIssuesSchema.parse(found?.issues), quotes: Object.fromEntries(quotes) }
+  },
+  checkNeed: (form, issues, today) => ({ questions: needQuestions(form, issues, today), site: form.country ? siteFacts(form.country) : undefined }),
+  siteFacts: country => siteFacts(country as Parameters<typeof siteFacts>[0]),
+  addNeed: (run, form, id, at, weekends) => addNeed(run, confirmedNeed(form, run.world, { id, at, weekends }), at),
+  removeNeed: (run, needId) => removeNeed(run, needId),
+  keystone: (run, needId, at) => keystone(run, needId, at),
 }
 
 self.addEventListener('message', (event: MessageEvent<Request>) => {

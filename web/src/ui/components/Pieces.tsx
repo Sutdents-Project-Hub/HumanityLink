@@ -1,13 +1,15 @@
 import { Ban, Check, CircleDashed, Send, Sparkles, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Need, Plan, Run } from '../../engine'
+import { gapOfSlot } from '../../app/gaps'
 import { Link } from '../../app/router'
 import { renderLine } from '../../app/render'
-import { offerById, whyLine, type ViewSlot } from '../../app/view'
-import { useI18n, type TKey } from '../../i18n'
-import { factsFor } from '../geo/places'
-import { Flag, SceneTile } from '../art/extras'
+import { offerById, pieceKey, whyLine, type Town, type ViewSlot } from '../../app/view'
+import { useI18n, type I18n, type TKey } from '../../i18n'
+import { SceneTile } from '../art/extras'
+import { GapPicture } from '../art/gaps'
 import { Chip } from './Blocks'
+import { Flag } from './Flag'
 import { Sheet } from './Sheet'
 
 type Tone = 'plain' | 'sea' | 'coral' | 'sun' | 'leaf' | 'ink'
@@ -27,44 +29,52 @@ export function pieceStatus(slot: ViewSlot, asked: boolean, delivered: boolean):
   }
 }
 
-export function PartnerName({ org, country, city, showPlace = true }: { org: string; country: string; city: string; showPlace?: boolean }) {
+/** A town with its country's flag. The flag's text alternative names the country. */
+export function TownName({ place }: { place: Town }) {
   const { fmt } = useI18n()
+  return <span className="town"><Flag country={place.country} /> {fmt.city(place.city, place.country)}</span>
+}
+
+export const quantityText = ({ capTitle, fmt }: I18n, capability: string, quantity: number) => quantity > 1 ? `${capTitle(capability)} ×${fmt.n(quantity)}` : capTitle(capability)
+
+interface ListProps { slots: ViewSlot[]; run: Run; need: Need; askedOrgs: ReadonlySet<string>; delivered: ReadonlySet<string>; onSelect: (id: string) => void }
+
+/** The picture in words: what was asked for, then what the helpers found and why each piece is there. */
+export function PiecesList({ slots, ...rest }: ListProps) {
+  const { t, fmt } = useI18n()
+  const groups = [
+    { id: 'asked', title: t('piece.askedTag'), slots: slots.filter(slot => !slot.found) },
+    { id: 'found', title: t('piece.hiddenTag'), slots: slots.filter(slot => slot.found) },
+  ].filter(group => group.slots.length)
   return (
-    <span className="partner-name">
-      <Flag colors={factsFor(country).flag} />
-      <span>{fmt.org(org)}{showPlace && <span className="muted"> · {fmt.city(city, country)}</span>}</span>
-    </span>
+    <div className="piece-groups">
+      {groups.map(group => (
+        <section key={group.id} data-group={group.id} aria-labelledby={`pieces-${group.id}`}>
+          <h3 id={`pieces-${group.id}`}>{group.title} <span className="count">{fmt.n(group.slots.length)}</span></h3>
+          <ul className="pieces">{group.slots.map(slot => <PieceRow key={slot.id} slot={slot} {...rest} />)}</ul>
+        </section>
+      ))}
+    </div>
   )
 }
 
-export function quantityText(slot: ViewSlot, cap: (value: string) => string, n: (value: number) => string) {
-  return slot.slot.quantity > 1 ? `${cap(slot.capability)} ×${n(slot.slot.quantity)}` : cap(slot.capability)
-}
-
-/** The picture in words: one row per piece, in the same order as the picture. */
-export function PiecesList({ slots, askedOrgs, delivered, onSelect }: {
-  slots: ViewSlot[]; askedOrgs: ReadonlySet<string>; delivered: ReadonlySet<string>; onSelect: (id: string) => void
-}) {
-  const { t, cap, fmt } = useI18n()
+function PieceRow({ slot, run, need, askedOrgs, delivered, onSelect }: Omit<ListProps, 'slots'> & { slot: ViewSlot }) {
+  const i18n = useI18n()
+  const { t, fmt } = i18n
+  const status = pieceStatus(slot, slot.partners.some(org => askedOrgs.has(org)), delivered.has(slot.id))
+  const towns = [...new Set((slot.places ?? []).map(place => fmt.town(place.city, place.country)))]
   return (
-    <ol className="pieces">
-      {slots.map(slot => {
-        const asked = slot.partners.some(org => askedOrgs.has(org))
-        const status = pieceStatus(slot, asked, delivered.has(slot.id))
-        return (
-          <li key={slot.id}>
-            <button type="button" className="piece-row" data-state={slot.state} onClick={() => onSelect(slot.id)}>
-              <SceneTile capability={slot.capability} className="piece-thumb" />
-              <span className="piece-text">
-                <strong>{quantityText(slot, cap, fmt.n)}</strong>
-                <span className="piece-sub">{slot.partners.length ? slot.partners.map(org => fmt.org(org)).join(', ') : slot.slot.origin === 'hidden' ? t('piece.hiddenTag') : t('piece.askedTag')}</span>
-                <Chip tone={status.tone} icon={status.icon}>{t(status.label)}</Chip>
-              </span>
-            </button>
-          </li>
-        )
-      })}
-    </ol>
+    <li>
+      <button type="button" className="piece-row" data-state={slot.state} onClick={() => onSelect(slot.id)}>
+        <SceneTile capability={slot.capability} volts={slot.volts} found={slot.found} className="piece-thumb" />
+        <span className="piece-text">
+          <strong>{quantityText(i18n, slot.capability, slot.slot.quantity)}</strong>
+          {slot.found && <span className="piece-why">{renderLine(i18n, whyLine(slot.slot, need, run))}</span>}
+          {towns.length > 0 && <span className="piece-sub">{t('piece.from', { place: towns.join(' + ') })}</span>}
+          <Chip tone={status.tone} icon={status.icon}>{t(status.label)}</Chip>
+        </span>
+      </button>
+    </li>
   )
 }
 
@@ -72,23 +82,24 @@ export function PieceSheet({ run, plan, need, slot, askedOrgs, delivered, onClos
   run: Run; plan: Plan; need: Need; slot: ViewSlot | undefined; askedOrgs: ReadonlySet<string>; delivered: ReadonlySet<string>; onClose: () => void
 }) {
   const i18n = useI18n()
-  const { t, cap, fmt } = i18n
+  const { t, fmt } = i18n
   const offers = offerById(run)
   const pieces = slot ? plan.pieces.filter(piece => piece.slotId === slot.id) : []
   const status = slot ? pieceStatus(slot, slot.partners.some(org => askedOrgs.has(org)), delivered.has(slot.id)) : undefined
   const missing = slot && (slot.state === 'lost' || slot.state === 'empty' || slot.state === 'hidden') && plan.missing.some(item => item.id === slot.id)
+  const gap = slot?.found ? gapOfSlot(slot.slot, run, need) : undefined
   return (
-    <Sheet open={!!slot} onClose={onClose} title={slot ? quantityText(slot, cap, fmt.n) : ''} wide>
+    <Sheet open={!!slot} onClose={onClose} title={slot ? quantityText(i18n, slot.capability, slot.slot.quantity) : ''} wide>
       {slot && status && (
         <div className="piece-sheet">
-          <SceneTile capability={slot.capability} className="piece-big" />
+          <SceneTile capability={slot.capability} volts={slot.volts} found={slot.found} className="piece-big" />
           <div className="piece-detail">
             <Chip tone={status.tone} icon={status.icon}>{t(status.label)}</Chip>
-            {slot.slot.origin === 'hidden' && (
-              <>
-                <h3>{t('piece.why')}</h3>
-                <p>{renderLine(i18n, whyLine(slot.slot, need))}</p>
-              </>
+            {gap && (
+              <div className="piece-because">
+                <GapPicture kind={gap.kind} detail={gap.detail} />
+                <div><h3>{t('piece.why')}</h3><p>{renderLine(i18n, whyLine(slot.slot, need, run))}</p></div>
+              </div>
             )}
             {pieces.length > 0 && slot.state !== 'unneeded' && (
               <ul className="piece-partners">
@@ -96,9 +107,10 @@ export function PieceSheet({ run, plan, need, slot, askedOrgs, delivered, onClos
                   const offer = offers.get(piece.offerId)
                   if (!offer) return null
                   return (
-                    <li key={piece.offerId}>
-                      <PartnerName org={offer.org} country={offer.from.country} city={offer.from.city} />
-                      <span className="muted">{fmt.n(piece.quantity)} · {piece.session !== undefined
+                    <li key={pieceKey(piece)}>
+                      <strong>{fmt.org(offer.org)}</strong>
+                      <TownName place={offer.from} />
+                      <span className="muted">{t('piece.count', { n: piece.quantity })} · {piece.session !== undefined
                         ? t('piece.class', { date: fmt.dateTime(piece.session, need.place.zone) })
                         : t('piece.arrives', { date: fmt.date(piece.arrives, need.place.zone) })}</span>
                     </li>
@@ -107,7 +119,7 @@ export function PieceSheet({ run, plan, need, slot, askedOrgs, delivered, onClos
               </ul>
             )}
             {missing && (
-              <Link to={`/give?need=${encodeURIComponent(need.id)}&slot=${encodeURIComponent(slot.id)}`} className="btn btn-primary">{t('need.missing.cta')}</Link>
+              <Link to={`/give?need=${encodeURIComponent(need.id)}&cap=${encodeURIComponent(slot.capability)}`} className="btn btn-primary">{t('need.missing.cta')}</Link>
             )}
           </div>
         </div>

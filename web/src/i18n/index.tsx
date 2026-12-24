@@ -40,6 +40,8 @@ export interface I18n {
   t: (key: TKey, params?: Params) => string
   /** Capability name in the current language. */
   cap: (capability: string) => string
+  /** The same name as a title, with a capital letter where the language has them. */
+  capTitle: (capability: string) => string
 }
 const Context = createContext<I18n | undefined>(undefined)
 
@@ -62,11 +64,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // Until the Chinese file arrives the page keeps the English text, so no key ever shows through.
   const active: Lang = loaded === lang ? lang : loaded
   const fmt = useMemo(() => makeFormat(active), [active])
-  const value = useMemo<I18n>(() => ({
-    lang, setLang, fmt,
-    t: (key, params) => translate(table, fmt, key, params),
-    cap: capability => translate(table, fmt, `cap.${capability}`),
-  }), [lang, setLang, fmt, table])
+  const value = useMemo<I18n>(() => {
+    const cap = (capability: string) => translate(table, fmt, `cap.${capability}`)
+    return {
+      lang, setLang, fmt, cap,
+      t: (key, params) => translate(table, fmt, key, params),
+      capTitle: capability => { const name = cap(capability); return name.charAt(0).toUpperCase() + name.slice(1) },
+    }
+  }, [lang, setLang, fmt, table])
   return <Context value={value}>{children}</Context>
 }
 

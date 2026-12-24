@@ -1,14 +1,17 @@
-import { ArrowLeft, Check, Copy, ExternalLink, Send, UserMinus } from 'lucide-react'
+import { ArrowLeft, Check, Copy, ExternalLink, PackageX, Send, UserMinus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { needTitle } from '../app/copy'
 import { Link, navigate, useLocation } from '../app/router'
-import { applyReply, ask, report, start, useStore } from '../app/store'
-import { DAY, activePieces, offerById, partnersOf, planFor, type PartnerView } from '../app/view'
+import { applyReply, ask, refreshDates, report, restSlots, start, useStore } from '../app/store'
+import { activePieces, borderDays, offerById, partnersOf, pieceKey, planFor, type PartnerView } from '../app/view'
 import { useI18n } from '../i18n'
-import { Clock, Face, isDaylight, lookFor, SceneTile } from '../ui/art/extras'
+import { Clock, isDaylight, SceneTile } from '../ui/art/extras'
+import { PuzzlePicture } from '../ui/art/PuzzlePicture'
 import { Chip, EmptyBlock, LoadingBlock } from '../ui/components/Blocks'
 import { DropSheet } from '../ui/components/DropSheet'
-import { PartnerName } from '../ui/components/Pieces'
+import { Notice } from '../ui/components/Notice'
+import { PartnerLine } from '../ui/components/Partner'
+import { Refused } from '../ui/components/Refused'
 import { PageTitle, useDocumentTitle } from '../ui/components/Shell'
 
 export default function PlanPage({ id }: { id: string }) {
@@ -32,61 +35,57 @@ function copyText(text: string) {
   return navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false)
 }
 
-function PartnerCard({ partner, link, needId, busy }: { partner: PartnerView; link?: string; needId: string; busy: boolean }) {
-  const { t, cap, fmt } = useI18n()
+function PartnerRow({ partner, link, needId, busy }: { partner: PartnerView; link?: string; needId: string; busy: boolean }) {
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
+  const [asking, setAsking] = useState(false)
   const status = partner.status === 'delivered' ? { label: t('plan.status.delivered'), tone: 'leaf' as const, icon: <Check aria-hidden="true" /> }
     : partner.status === 'accepted' ? { label: t('plan.status.accepted'), tone: 'leaf' as const, icon: <Check aria-hidden="true" /> }
     : link ? { label: t('plan.status.asked'), tone: 'sea' as const, icon: <Send aria-hidden="true" /> }
     : { label: t('plan.status.proposed'), tone: 'plain' as const, icon: null }
   const url = link ? `${window.location.origin}/partner${link}` : undefined
   return (
-    <li className="partner-card" data-status={partner.status}>
-      <Face look={lookFor(partner.org)} className="partner-face" />
-      <div className="partner-body">
-        <PartnerName org={partner.org} country={partner.country} city={partner.city} showPlace={false} />
-        <span className="muted">{fmt.city(partner.city, partner.country)}, {fmt.country(partner.country)}</span>
-        <div className="partner-brings">
-          {partner.capabilities.slice(0, 4).map(capability => (
-            <span key={capability} className="bring"><SceneTile capability={capability} className="bring-thumb" /><span>{cap(capability)}</span></span>
-          ))}
-        </div>
+    <li className="partner-row" data-status={partner.status}>
+      <PartnerLine partner={partner} />
+      <span className="partner-side">
         <Chip tone={status.tone} icon={status.icon}>{status.label}</Chip>
         {url && partner.status === 'proposed' && (
-          <div className="partner-actions">
-            <a className="btn btn-secondary" href={url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" /> {t('plan.link.open')}</a>
-            <button type="button" className="btn btn-quiet" onClick={() => { void copyText(url).then(ok => { setCopied(ok); setTimeout(() => setCopied(false), 1800) }) }}>
-              <Copy aria-hidden="true" /> {copied ? t('plan.link.copied') : t('plan.link.copy')}
+          <span className="partner-links">
+            <a className="btn btn-small btn-secondary" href={url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" /> {t('plan.link.open')}</a>
+            <button type="button" className="icon-btn" aria-label={copied ? t('plan.link.copied') : t('plan.link.copy')} title={t('plan.link.copy')} onClick={() => { void copyText(url).then(ok => { setCopied(ok); setTimeout(() => setCopied(false), 1800) }) }}>
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
             </button>
-          </div>
+          </span>
         )}
-        {partner.status === 'accepted' && (
-          <div className="partner-actions">
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => { void report(needId, partner.org, 'delivered') }}><Check aria-hidden="true" /> {t('plan.deliver')}</button>
-          </div>
-        )}
-      </div>
+        {partner.status === 'accepted' && <button type="button" className="btn btn-small btn-quiet" aria-expanded={asking} onClick={() => setAsking(value => !value)}>{t('plan.how')}</button>}
+      </span>
+      {partner.status === 'accepted' && asking && (
+        <span className="partner-actions">
+          <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => { void report(needId, partner.org, 'delivered') }}><Check aria-hidden="true" /> {t('plan.deliver')}</button>
+          <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => { void report(needId, partner.org, 'delivery-failed').then(done => { if (done) navigate(`/need/${needId}`) }) }}><PackageX aria-hidden="true" /> {t('plan.deliverFailed')}</button>
+        </span>
+      )}
     </li>
   )
 }
 
 function PlanView({ id }: { id: string }) {
   const i18n = useI18n()
-  const { t, cap, fmt } = i18n
+  const { t, capTitle, fmt } = i18n
   const saved = useStore(state => state.saved)!
   const busy = useStore(state => state.busy)
-  const notice = useStore(state => state.notice)
   const location = useLocation()
   const [dropping, setDropping] = useState(false)
   const need = saved.run.world.needs.find(item => item.id === id)!
   const plan = planFor(saved.run, id)!
-  const title = needTitle(i18n, need)
   const partners = useMemo(() => partnersOf(saved.run, plan), [saved.run, plan])
+  const slots = useMemo(() => restSlots(saved, id), [saved, id])
   const links = saved.invites[id] ?? {}
-  const offers = offerById(saved.run)
+  const offers = useMemo(() => offerById(saved.run), [saved.run])
   const waiting = partners.filter(partner => partner.status === 'proposed')
   const needLinks = waiting.filter(partner => !links[partner.org])
-  const everyoneYes = partners.length > 0 && waiting.length === 0
+  const said = partners.length - waiting.length
+  const everyoneYes = plan.complete && partners.length > 0 && waiting.length === 0
   const [pasted, setPasted] = useState('')
 
   // A reply link opened in this browser is applied once, then the address is cleaned.
@@ -94,96 +93,114 @@ function PlanView({ id }: { id: string }) {
     if (!location.hash.startsWith('#reply=')) return
     const reply = location.hash
     navigate(location.path, { replace: true })
-    void applyReply(reply)
-  }, [location.hash, location.path])
+    void applyReply(reply, id)
+  }, [location.hash, location.path, id])
 
-  const steps = useMemo(() => activePieces(plan).map(piece => {
-    const offer = offers.get(piece.offerId)!
-    const at = piece.session ?? piece.arrives
-    return { key: `${piece.slotId}|${piece.offerId}`, capability: offer.capability, org: offer.org, at, day: Math.max(0, Math.ceil((at - piece.plannedAt) / DAY)), remote: piece.session !== undefined }
-  }).sort((a, b) => a.day - b.day || a.org.localeCompare(b.org, 'en')), [plan, offers])
-  const maxDay = Math.max(1, ...steps.map(step => step.day))
-  const clocks = plan.schedule.map(entry => ({ entry, offer: offers.get(entry.offerId)! })).filter(item => item.offer)
+  useEffect(() => { refreshDates(id) }, [id])
+
+  const steps = useMemo(() => activePieces(plan).flatMap(piece => {
+    const offer = offers.get(piece.offerId)
+    return offer ? [{ key: pieceKey(piece), capability: offer.capability, org: offer.org, at: piece.session ?? piece.arrives, from: piece.plannedAt, session: piece.session !== undefined }] : []
+  }).sort((a, b) => a.at - b.at || a.org.localeCompare(b.org, 'en')), [plan, offers])
+  const first = Math.min(...steps.map(step => step.from))
+  const last = Math.max(...steps.map(step => step.at))
+  const share = (at: number) => `${Math.max(4, last > first ? (at - first) / (last - first) * 100 : 100)}%`
+  const clocks = plan.schedule.flatMap(entry => { const offer = offers.get(entry.offerId); return offer ? [{ entry, offer }] : [] })
+  const transit = useMemo(() => borderDays(saved.run, plan, need), [saved.run, plan, need])
+  // Every class has an hour, also when the teacher is there in person. Only a class from afar needs a second clock.
+  const classes = steps.filter(step => step.session).map(step => step.at)
+  const lesson = classes.length ? Math.min(...classes) : undefined
+  const zone = need.place.zone
+  const done = everyoneYes && (lesson !== undefined ? t('plan.allYes.class', { at: fmt.dateTime(lesson, zone) }) : t('plan.allYes.ready', { date: fmt.date(last, zone) }))
+
+  const timeline = (
+    <section className="card plan-fill" aria-labelledby="timeline-title">
+      <h2 id="timeline-title">{t('plan.timeline')}</h2>
+      <ol className="timeline">
+        {steps.map(step => (
+          <li key={step.key}>
+            <SceneTile capability={step.capability} className="tl-icon" />
+            <span className="tl-name"><strong>{capTitle(step.capability)}</strong><span className="muted">{fmt.org(step.org)}</span></span>
+            <span className="tl-bar" aria-hidden="true"><i style={{ width: share(step.at) }} data-session={step.session || undefined} /></span>
+            <span className="tl-day">{step.session ? fmt.dateTime(step.at, zone) : fmt.date(step.at, zone)}</span>
+          </li>
+        ))}
+      </ol>
+      {transit !== undefined && <p className="muted small">{t('plan.transit', { days: t('unit.days', { n: transit }) })}</p>}
+    </section>
+  )
+  const clockCard = (
+    <section className="card clocks-card plan-fill" aria-labelledby="clocks-title">
+      <h2 id="clocks-title">{t('plan.clocks')}</h2>
+      {clocks.map(({ entry, offer }) => (
+        <div key={`${entry.slotId}${entry.offerId}`} className="clocks">
+          <figure className="clock">
+            <Clock at={entry.at} zone={zone} />
+            <figcaption><strong>{fmt.time(entry.at, zone)}</strong><span>{fmt.city(need.place.city, need.place.country)}</span><span className="muted">{fmt.date(entry.at, zone)}</span></figcaption>
+          </figure>
+          <span className="clock-link" aria-hidden="true" />
+          <figure className="clock">
+            <Clock at={entry.at} zone={offer.from.zone} />
+            <figcaption><strong>{fmt.time(entry.at, offer.from.zone)}</strong><span>{fmt.city(offer.from.city, offer.from.country)}</span><span className="muted">{fmt.date(entry.at, offer.from.zone)}</span></figcaption>
+          </figure>
+          {isDaylight(entry.at, zone) && isDaylight(entry.at, offer.from.zone) && <p className="muted clock-note">{t('plan.clocks.note')}</p>}
+        </div>
+      ))}
+    </section>
+  )
 
   return (
     <div className="page plan">
-      <div className="crumb"><Link to={`/need/${id}`}><ArrowLeft aria-hidden="true" /> {title}</Link></div>
       <header className="need-head">
+        <Link to={`/need/${id}`} className="back" aria-label={t('plan.back')}><ArrowLeft aria-hidden="true" /></Link>
         <div>
-          <PageTitle>{t('plan.title')}</PageTitle>
-          <p className="lead">{plan.complete ? t('plan.lead', { p: partners.length, d: plan.days }) : t('plan.lead.open', { n: plan.missing.length })}</p>
-        </div>
-        <div className="actions">
-          {plan.complete && needLinks.length > 0 && (
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void ask(id) }}>{busy ? t('plan.asking') : t('plan.ask')}</button>
-          )}
-          {plan.complete && partners.length > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => setDropping(true)}><UserMinus aria-hidden="true" /> {t('need.dropped')}</button>
-          )}
+          <PageTitle>{needTitle(i18n, need)}</PageTitle>
+          <p className="lead">{plan.complete ? t('plan.lead', { partners: t('unit.partners', { n: partners.length }), days: t('unit.days', { n: plan.days }) }) : t('plan.lead.open', { n: plan.missing.length })}</p>
         </div>
       </header>
 
-      <p className="status-line" role="status">
-        {notice?.kind === 'reply' && (notice.decision === 'accepted' ? t('plan.reply.applied', { org: i18n.fmt.org(notice.org) }) : t('plan.reply.declined', { org: i18n.fmt.org(notice.org) }))}
-        {notice?.kind === 'error' && (notice.reason.includes('already') ? t('plan.reply.stale') : t('plan.reply.error', { reason: notice.reason }))}
-        {!notice && everyoneYes && t('plan.allYes')}
-      </p>
-
-      {!plan.complete && (
-        <section className="card card-coral">
-          <h2>{t('plan.blocked.title')}</h2>
-          <p>{t('plan.blocked.body')}</p>
-          <Link to={`/need/${id}`} className="btn btn-primary">{t('need.back')}</Link>
-        </section>
-      )}
-
-      <section aria-labelledby="partners-title">
-        <h2 id="partners-title">{t('plan.partners')}</h2>
-        {Object.keys(links).length > 0 && waiting.length > 0 && <p className="muted">{t('plan.asked.note')}</p>}
-        <ul className="partner-grid">
-          {partners.map(partner => <PartnerCard key={partner.org} partner={partner} link={links[partner.org]} needId={id} busy={busy} />)}
-        </ul>
-      </section>
-
-      <div className="plan-cols">
-        <section className="card" aria-labelledby="timeline-title">
-          <h2 id="timeline-title">{t('plan.timeline')}</h2>
-          <ol className="timeline">
-            {steps.map(step => (
-              <li key={step.key}>
-                <SceneTile capability={step.capability} className="tl-icon" />
-                <span className="tl-name"><strong>{cap(step.capability)}</strong><span className="muted">{fmt.org(step.org)}</span></span>
-                <span className="tl-bar" aria-hidden="true"><span style={{ width: `${Math.max(6, (step.day / maxDay) * 100)}%` }} data-remote={step.remote || undefined} /></span>
-                <span className="tl-day">{t('plan.day', { n: step.day })}<span className="muted">{fmt.date(step.at, need.place.zone)}</span></span>
-              </li>
-            ))}
-          </ol>
+      {/* On a wide screen the last card fills the shorter side: under the picture when the list of partners is long, under the partners when it is short. */}
+      <div className="plan-grid" data-long={partners.length > 4 || undefined}>
+        <section className="plan-stage" aria-labelledby="picture-title">
+          <h2 id="picture-title" className="sr-only">{t('plan.picture')}</h2>
+          <div className="stage-card" data-moment={everyoneYes ? 'repaired' : undefined}>
+            <PuzzlePicture slots={slots} audience={need.audience} className="puzzle-svg" />
+          </div>
+          <div className="said" data-done={everyoneYes || undefined}>
+            <span className="said-dots" aria-hidden="true">{partners.map((partner, index) => <i key={partner.org} data-on={index < said || undefined} />)}</span>
+            <p role="status">{done || t('plan.said', { n: said, total: partners.length })}</p>
+          </div>
         </section>
 
-        {clocks.length > 0 && (
-          <section className="card" aria-labelledby="clocks-title">
-            <h2 id="clocks-title">{t('plan.clocks')}</h2>
-            {clocks.map(({ entry, offer }) => (
-              <div key={entry.slotId} className="clocks">
-                <figure className="clock">
-                  <Clock at={entry.at} zone={need.place.zone} />
-                  <figcaption><strong>{fmt.time(entry.at, need.place.zone)}</strong><span>{fmt.city(need.place.city, need.place.country)}</span><span className="muted">{fmt.date(entry.at, need.place.zone)}</span></figcaption>
-                </figure>
-                <span className="clock-link" aria-hidden="true" />
-                <figure className="clock">
-                  <Clock at={entry.at} zone={offer.from.zone} />
-                  <figcaption><strong>{fmt.time(entry.at, offer.from.zone)}</strong><span>{fmt.city(offer.from.city, offer.from.country)}</span><span className="muted">{fmt.date(entry.at, offer.from.zone)}</span></figcaption>
-                </figure>
-                {isDaylight(entry.at, need.place.zone) && isDaylight(entry.at, offer.from.zone) && <p className="muted clock-note">{t('plan.clocks.note')}</p>}
-              </div>
-            ))}
-          </section>
-        )}
+        <section className="plan-side" aria-labelledby="partners-title">
+          <h2 id="partners-title">{t('plan.partners')}</h2>
+          <Notice />
+          {!plan.complete ? (
+            <div className="card card-coral">
+              <h3>{t('plan.blocked.title')}</h3>
+              <p>{t('plan.blocked.body')}</p>
+              <Link to={`/need/${id}`} className="btn btn-primary">{t('plan.back')}</Link>
+            </div>
+          ) : (
+            <div className="actions">
+              {needLinks.length > 0 && <button type="button" className="btn btn-primary" data-primary disabled={busy} onClick={() => { void ask(id) }}><Send aria-hidden="true" /> {busy ? t('plan.asking') : t('plan.ask')}</button>}
+              {partners.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => setDropping(true)}><UserMinus aria-hidden="true" /> {t('need.dropped')}</button>}
+            </div>
+          )}
+          {waiting.some(partner => links[partner.org]) && <p className="muted small">{t('plan.asked.note')}</p>}
+          <ul className="partner-list">
+            {partners.map(partner => <PartnerRow key={partner.org} partner={partner} link={links[partner.org]} needId={id} busy={busy} />)}
+          </ul>
+          <Refused needId={id} onBack={() => navigate(`/need/${id}`)} />
+        </section>
+        {clocks.length > 0 ? clockCard : timeline}
       </div>
+
+      {clocks.length > 0 && timeline}
 
       <details className="fold">
         <summary>{t('plan.reply.title')}</summary>
-        <form className="reply-form" onSubmit={event => { event.preventDefault(); if (pasted.trim()) { void applyReply(pasted).then(() => setPasted('')) } }}>
+        <form className="reply-form" onSubmit={event => { event.preventDefault(); if (pasted.trim()) { void applyReply(pasted, id).then(done => { if (done) setPasted('') }) } }}>
           <label htmlFor="reply-box">{t('plan.reply.label')}</label>
           <p className="muted" id="reply-help">{t('plan.reply.body')}</p>
           <textarea id="reply-box" rows={3} value={pasted} onChange={event => setPasted(event.target.value)} aria-describedby="reply-help" />
