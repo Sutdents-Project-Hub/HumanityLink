@@ -2,13 +2,10 @@ import { z } from 'zod'
 import { countryCodes, places } from '../knowledge/countries.js'
 import { cityKey, hasSeveralZones, isoRegion } from '../knowledge/gazetteer.js'
 import { DAY, needSchema, placeSchema, type Need, type Place, type World } from '../model.js'
+import { askable, needUnits } from './need-units.js'
+import { standings } from './standing.js'
 
-/** What a person can ask for. Adapters, converters, interpreters, receivers and companions follow from the plan. */
-export const askable = ['laptop', 'teaching', 'room', 'screen', 'power', 'internet', 'home-help'] as const
-/** What one unit means. The capability decides it, so neither a reader nor a person can mix units. */
-export const needUnits = {
-  laptop: 'laptops', teaching: 'learner places', room: 'rooms', screen: 'screens', power: 'site supply', internet: 'site connection', 'home-help': 'homes',
-} as const satisfies Record<(typeof askable)[number], string>
+export { askable, needUnits }
 
 export const needTextLimit = 1000
 export const needTextSchema = z.string().trim().min(1).max(needTextLimit)
@@ -50,9 +47,19 @@ export const emptyNeedForm = (): NeedForm => ({
 })
 export const needItem = (capability: NeedItem['capability'], quantity: number | null): NeedItem => ({ capability, quantity, unit: needUnits[capability] })
 
-export type NeedIssueCode = 'missing' | 'several' | 'approximate' | 'unclear' | 'unsupported' | 'out-of-range' | 'quantity' | 'offer' | 'personal'
-/** Why a field was left empty, or a problem with the text as a whole. `found` repeats short pieces of the text. */
+export const needIssueCodes = ['missing', 'several', 'approximate', 'unclear', 'unsupported', 'origin', 'out-of-range', 'quantity', 'offer', 'personal', ...standings] as const
+export type NeedIssueCode = (typeof needIssueCodes)[number]
+/**
+ * Why a field was left empty, or a problem with the text as a whole. `found` repeats short pieces of the text.
+ * `origin` means the only place named is where help comes from. On `items`, `not-current`, `not-own` and `not-real` mean the text holds no request to plan for.
+ */
 export interface NeedIssue { field: NeedField | 'text'; code: NeedIssueCode; capability?: NeedItem['capability']; found?: string[] }
+/** Checks issues that arrive from outside, such as a server's answer. */
+export const needIssuesSchema: z.ZodType<NeedIssue[]> = z.array(z.object({
+  field: z.enum(['text', ...needFields]),
+  code: z.enum(needIssueCodes),
+  capability: z.enum(askable).optional(), found: z.array(z.string().max(200)).max(20).optional(),
+})).max(40)
 export interface NeedQuestion extends NeedIssue { required: boolean; text: { en: string; zh: string } }
 
 /** Calendar date at an instant, in the person's own zone when known. */
@@ -98,6 +105,7 @@ function wording({ field, code, capability, found = [] }: NeedIssue): NeedQuesti
     case 'country':
       if (code === 'unsupported') return { en: `We cannot plan for ${seen || 'this country'} yet, because we have no checked power, plug and time-zone data for it. Supported: ${list.map(item => item.en).join(', ')}.`,
         zh: `目前還不能規劃${seenZh || '這個國家'}，因為沒有核對過的電壓、插頭與時區資料。支援的國家：${list.map(item => item.zh).join('、')}。` }
+      if (code === 'origin') return { en: `Help seems to come from ${seen}. In which country is it needed?`, zh: `${seenZh}看起來是東西或人的出發地。需要幫忙的地點在哪一個國家？` }
       if (code === 'several') return { en: `The text mentions ${seen}. Which country is the help for?`, zh: `內容提到${seenZh}。需要幫忙的地點在哪一國？` }
       return { en: 'Which country is the help needed in?', zh: '需要幫忙的地點在哪一個國家？' }
     case 'city': return code === 'several' ? { en: `Which town is it: ${seen}?`, zh: `是哪一個城鎮：${seenZh}？` } : { en: 'Which town or city is it in or nearest to? A street address is not needed.', zh: '在哪個城鎮，或離哪個城鎮最近？不需要地址。' }
@@ -120,6 +128,11 @@ function wording({ field, code, capability, found = [] }: NeedIssue): NeedQuesti
     case 'internet': return code === 'missing' ? { en: 'Is there an internet connection at the site? If you do not know, a remote class will need one added.', zh: '現場有網路嗎？不確定的話，遠距課程會另外找網路。' } : { en: `You wrote “${seen}”. Is the connection good enough for a video call?`, zh: `你寫的是「${seenZh}」。網路夠不夠用來視訊？` }
     default: {
       if (capability && code === 'quantity') return quantityQuestions[capability]
+      if (code === 'not-current') return { en: `This reads as if nothing is needed right now (“${seen}”). If help is still needed, what would help?`, zh: `這段話看起來像是現在不需要了（「${seenZh}」）。如果還需要，請選擇需要什麼。` }
+      if (code === 'not-own') return { en: `This repeats what somebody else said (“${seen}”). If you know the need is real, what would help?`, zh: `這段話看起來是轉述別人的說法（「${seenZh}」）。如果確定真的需要，請選擇需要什麼。` }
+      if (code === 'not-real') return { en: `This looks like a test or an example (“${seen}”). If it is a real request, what would help?`, zh: `這段話看起來是測試或舉例（「${seenZh}」）。如果是真的需求，請選擇需要什麼。` }
+      if (code === 'unsupported') return { en: `We cannot plan for ${seen}. Is something else needed: laptops, teaching, a room, a screen, power, internet or help at home?`, zh: `目前還不能規劃${seenZh}。是否需要其他幫忙：筆電、教學、場地、螢幕、供電、網路，或居家協助？` }
+      if (code === 'unclear') return { en: `We are not sure what “${seen}” asks for. What would help?`, zh: `我們不確定「${seenZh}」是需要什麼。請選擇需要的幫忙。` }
       return { en: 'What would help: laptops, teaching, a room, a screen, power, internet or help at home?', zh: '需要什麼幫忙：筆電、教學、場地、螢幕、供電、網路，還是居家協助？' }
     }
   }
@@ -139,8 +152,12 @@ export function needQuestions(form: NeedForm, issues: NeedIssue[] = [], today?: 
   const reason = (field: NeedField, capability?: NeedItem['capability']) => issues.find(issue => issue.field === field && issue.capability === capability)
   const empty = (field: NeedField) => ask(reason(field) ?? { field, code: 'missing' })
   for (const issue of issues) if (issue.field === 'text') ask(issue)
+  const why = reason('items')
+  // Whether anything is needed at all comes before where and when.
+  const first = !form.items.length && standings.some(code => code === why?.code)
+  if (first) ask(why!)
   if (!form.country) empty('country')
-  if (!form.items.length) ask({ field: 'items', code: 'missing' })
+  if (!form.items.length && !first) ask(why ?? { field: 'items', code: 'missing' })
   for (const { capability, quantity } of form.items) if (quantity === null) ask({ ...reason('items', capability), field: 'items', code: 'quantity', capability })
   if (form.people === null) empty('people')
   if (!form.audience) empty('audience')
@@ -149,6 +166,8 @@ export function needQuestions(form: NeedForm, issues: NeedIssue[] = [], today?: 
   if (!form.city) empty('city')
   if (conversational(form) && !form.languages.length) empty('languages')
   if (taught(form) && !form.hours) empty('hours')
+  // Without a class the hours do not matter, unless the text gave some that cannot be used.
+  else if (reason('hours') && !form.hours) ask(reason('hours')!, false)
   // Not knowing is a valid answer. Ask when it would add a piece to this plan.
   const asks = (...wanted: string[]) => form.items.some(item => wanted.includes(item.capability))
   for (const [field, matters] of [['power', asks('laptop', 'screen')], ['internet', asks('teaching')]] as const) {

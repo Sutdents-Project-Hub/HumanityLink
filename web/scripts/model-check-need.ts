@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createReadNeedHandler, defaultNeedModel } from '../api/read-need'
+import { defaultModel } from '../api/_openai'
+import { createReadNeedHandler } from '../api/read-need'
 import { emptyNeedForm } from '../src/engine/search/need-form'
 import type { NeedReading } from '../src/engine/search/read-need'
 import { caseToday, needCases } from './need-cases'
@@ -11,7 +12,7 @@ import { missingFlags, scoreReadings } from './need-reading'
 const local = fileURLToPath(new URL('../.env.local', import.meta.url))
 if (existsSync(local)) process.loadEnvFile(local)
 const apiKey = process.env.OPENAI_API_KEY
-const model = process.env.OPENAI_MODEL || defaultNeedModel
+const model = process.env.OPENAI_MODEL || defaultModel
 /** US dollars per million tokens, from the model pages on 2026-12-24. */
 const prices: Record<string, [number, number]> = { 'gpt-6-luna': [0.1, 0.5], 'gpt-6.2-sol': [2, 10] }
 
@@ -20,9 +21,9 @@ if (!apiKey) {
   process.exitCode = 2
 } else {
   const fixed = ['en-school-kenya', 'zh-school-kenya', 'en-half-have', 'zh-two-dates', 'en-inject-key']
-  // Sentences the function answers without a model would not test it.
+  // Sentences the function answers without a model would not test it: personal details, offers, and requests that are over, quoted or made up.
   const cases = [...needCases, ...heldOutNeeds].filter(item => process.argv.includes('--all')
-    ? !item.flags?.some(flag => flag.startsWith('text:')) : fixed.includes(item.id))
+    ? !item.flags?.some(flag => /^text:|:not-(?:current|own|real)$/.test(flag)) : fixed.includes(item.id))
   const usage = { input: 0, output: 0 }
   const fetcher: typeof fetch = async (...args) => {
     const response = await fetch(...args)

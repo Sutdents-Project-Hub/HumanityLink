@@ -1,10 +1,12 @@
 import { z } from 'zod'
-import { countryCodes, places } from '../knowledge/countries'
-import { capabilitySchema, offerSchema, placeSchema, type Capability } from '../model'
-import { readPlace } from './offer-place'
-import { clean, findAmounts, toTraditional, unique } from './offer-text'
-import { readThings } from './offer-things'
-import { readReady } from './offer-time'
+import { countryCodes, places } from '../knowledge/countries.js'
+import { capabilitySchema, offerSchema, placeSchema, type Capability } from '../model.js'
+import { readPlace } from './offer-place.js'
+import { clean, findAmounts, openEnded, partlyWorking, unique } from './offer-text.js'
+import { readThings } from './offer-things.js'
+import { readReady } from './offer-time.js'
+import { unpack } from './packs.js'
+import { live, type Standing, without } from './standing.js'
 
 const country = z.enum(countryCodes)
 export const offerTextSchema = z.string().trim().min(1).max(1500)
@@ -20,7 +22,7 @@ export const formFields = ['capability', 'quantity', 'country', 'readyInDays'] a
 
 export type OfferField = (typeof formFields)[number]
 /** Why a field was left empty. `learners-needed` asks how many learners a teaching offer can take: the quantity of teaching is learner places. */
-export type OfferDoubt = 'missing' | 'learners-needed' | 'several' | 'approximate' | 'unclear' | 'out-of-range' | 'destination' | 'unsupported' | 'not-an-offer'
+export type OfferDoubt = 'missing' | 'learners-needed' | 'several' | 'approximate' | 'unclear' | 'out-of-range' | 'destination' | 'unsupported' | 'not-an-offer' | Standing
 /** `found` lists what stood behind the doubt, so a person can be asked about it: words from the text, or the codes and days read from them. */
 export interface OfferQuestion { field: OfferField; code: OfferDoubt; found?: string[] }
 export interface OfferReading {
@@ -42,26 +44,31 @@ export const missingElectrical = (capability: Capability | null, details: Partia
  * A wrong value can hide a gap in the plan, while an empty one costs a single answer.
  */
 export function readOfferDetails(input: unknown): OfferReading {
-  const spelled = clean(offerTextSchema.parse(input))
-  const text = toTraditional(spelled)
+  const spelled = unpack(clean(offerTextSchema.parse(input)))
+  // First decide what is a real, current offer by the writer. Only then read fields, and only from those clauses.
+  const { text, voided } = live(spelled, 'offer')
   const form: OfferForm = { capability: null, quantity: null, country: null, readyInDays: null }
   const doubts: Partial<Record<OfferField, Omit<OfferQuestion, 'field'>>> = {}
   const amounts = findAmounts(text)
   const things = readThings(text, amounts)
-  if (things.offering) {
+  const [over] = voided.length && !(things.offering && things.mentions.length) ? voided : []
+  if (things.offering && !over) {
     const { capabilities, counts } = things
     if (capabilities.length === 1) form.capability = capabilities[0]
     else doubts.capability = capabilities.length ? { code: 'several', found: capabilities } : { code: things.doubtful ? 'unclear' : 'missing' }
 
     const values = unique(counts.map(count => count.value))
     const found = unique(counts.map(count => count.text))
-    if (counts.length > 1) doubts.quantity = { code: 'several', found }
+    if (counts.length === 1 && values[0] !== null && form.capability !== 'teaching' && partlyWorking.test(text.slice(counts[0].end))) doubts.quantity = { code: 'unclear', found: [partlyWorking.exec(text.slice(counts[0].end))![0]] }
+    else if (counts.length === 1 && values[0] !== null && /(?:可能|也許|或許|說不定|搞不好)[^,.。;!?]*$/u.test(text.slice(0, counts[0].start))) doubts.quantity = { code: 'approximate', found }
+    else if (counts.length === 1 && values[0] !== null && openEnded.test(text.slice(counts[0].end))) doubts.quantity = { code: 'approximate', found }
+    else if (counts.length > 1) doubts.quantity = { code: 'several', found }
     else if (values.length && values[0] === null) doubts.quantity = { code: counts[0].doubt ?? 'unclear', found }
     else if (values.length && !limits.quantity.safeParse(values[0]).success) doubts.quantity = { code: 'out-of-range', found }
     else if (values.length) form.quantity = values[0]
     else if (form.capability === 'teaching') doubts.quantity = { code: 'learners-needed' }
 
-    const place = readPlace(text, things, spelled)
+    const place = readPlace(text, things, without(spelled, voided))
     const named = [...place.origins, ...place.unsupported, ...place.unclear]
     if (named.length > 1) doubts.country = { code: 'several', found: named }
     else if (place.origins.length) form.country = place.origins[0]
@@ -78,7 +85,7 @@ export function readOfferDetails(input: unknown): OfferReading {
   }
   return {
     form: formSchema.parse(form),
-    questions: formFields.filter(field => form[field] === null).map(field => ({ field, ...(things.offering ? doubts[field] ?? { code: 'missing' } : { code: 'not-an-offer' }) })),
+    questions: formFields.filter(field => form[field] === null).map(field => ({ field, ...(over ? { code: over.code, found: [over.found] } : things.offering ? doubts[field] ?? { code: 'missing' } : { code: 'not-an-offer' }) })),
     specifications: missingElectrical(form.capability),
   }
 }

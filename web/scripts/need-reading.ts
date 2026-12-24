@@ -44,7 +44,7 @@ export function scoreReadings(cases: NeedCase[], read: (item: NeedCase) => NeedF
     }
   }
   const total = Object.values(fields).reduce((sum, field) => ({ correct: sum.correct + field.correct, blank: sum.blank + field.blank, wrong: sum.wrong + field.wrong }), { correct: 0, blank: 0, wrong: 0 })
-  return { cases: cases.length, fields, total, misses }
+  return { cases: cases.length, allCorrect: cases.length - new Set(misses.map(miss => miss.id)).size, fields, total, misses }
 }
 
 export const missingFlags = (item: NeedCase, reading: NeedReading) => (item.flags ?? []).filter(flag => {

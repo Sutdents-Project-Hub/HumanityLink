@@ -1,7 +1,8 @@
 // Real-service check for the offer reader. It needs OPENAI_API_KEY (environment or web/.env.local) and spends a few cents.
 // Without a key it says so and exits 0. Run: pnpm model:check
 import { readFileSync } from 'node:fs'
-import { createReadOfferHandler, defaultModel } from '../api/read-offer.ts'
+import { defaultModel } from '../api/_openai'
+import { createReadOfferHandler } from '../api/read-offer'
 
 function localEnv(name: string) {
   if (process.env[name]) return process.env[name]
@@ -35,8 +36,8 @@ const started = Date.now()
 for (const [index, item] of cases.entries()) {
   const begun = Date.now()
   const response = await handler(new Request('http://localhost/api/read-offer', { method: 'POST', body: JSON.stringify({ text: item.text, consent: true }) }))
-  const body = await response.json() as { fields?: Record<string, unknown>; usage?: { input: number; output: number }; error?: string }
-  const wrong = body.fields ? Object.entries(item.expect).filter(([key, value]) => body.fields![key] !== value).map(([key]) => key) : ['no answer: ' + (body.error ?? response.status)]
+  const body = await response.json() as { fields?: Record<string, unknown>; usage?: { input: number; output: number }; reason?: string }
+  const wrong = body.fields ? Object.entries(item.expect).filter(([key, value]) => body.fields![key] !== value).map(([key]) => key) : ['no answer: ' + (body.reason ?? response.status)]
   if (wrong.length === 0) passed += 1
   input += body.usage?.input ?? 0
   output += body.usage?.output ?? 0

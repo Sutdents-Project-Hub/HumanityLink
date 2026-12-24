@@ -1,5 +1,5 @@
-import type { Capability } from '../model'
-import { type Amount, clauses, loose, rx, sentences, type Span, unique, within } from './offer-text'
+import type { Capability } from '../model.js'
+import { type Amount, clauses, loose, rx, sentences, type Span, unique, within } from './offer-text.js'
 
 type Stance = 'give' | 'own' | 'need' | 'wish' | 'lack' | 'past' | 'unsure'
 interface Cue extends Span { stance: Stance; text: string }
@@ -18,14 +18,14 @@ export interface Things {
 
 // ---------------------------------------------------------------- what is named
 
-const accessory = 'bags?|cases?|sleeves?|covers?|chargers?|stands?|batter(?:y|ies)|adapt[eo]rs?|cables?|cords?|locks?|stickers?|tables?|desks?|chairs?|trolleys?|carts?|parts?|keyboards?|mice|mouse|screens?|manuals?|memory|mounts?|brackets?|bulbs?|lamps?|remotes?|protectors?|decorations?|vouchers?|backpacks?|hinges?|speakers?|headsets?|monitors?|repairs?|shops?|stores?'
-const accessoryHan = '包|袋|套|架|桌|椅|充電器|電源|電池|支架|貼|鎖|殼|保護|維修|螢幕|鍵盤|滑鼠|變壓器|轉接|散熱|配件|零件|周邊|軟體|記憶體|推車|車|櫃|膜|書|主機|喇叭'
+export const accessory = 'bags?|cases?|sleeves?|covers?|chargers?|stands?|batter(?:y|ies)|adapt[eo]rs?|cables?|cords?|locks?|stickers?|tables?|desks?|chairs?|trolleys?|carts?|parts?|keyboards?|mice|mouse|screens?|manuals?|memory|mounts?|brackets?|bulbs?|lamps?|remotes?|protectors?|decorations?|vouchers?|backpacks?|hinges?|speakers?|headsets?|monitors?|repairs?|shops?|stores?|software|licen[cs]es?|technicians?|insurance|holders?|skins?|fans?|mats?|pads?|racks?|cabinets?|lockers?|webcams?|cameras?|dongles?|docks?|docking stations?|hubs?|plugs?|labels?|furniture|supplies|accessories|components?|power (?:cords?|leads?|bricks?|suppl(?:y|ies)|adapt[eo]rs?)|leads?|bricks?|sockets?'
+export const accessoryHan = '包|袋|套|架|桌|椅|充電器|電源|電池|支架|貼|鎖|殼|保護|維修|螢幕|鍵盤|滑鼠|變壓器|轉接|散熱|配件|零件|周邊|軟體|記憶體|推車|車|櫃|膜|書|主機|喇叭|背包|技師|工程師|修理|線(?!上)|插頭|耳機|麥克風|鏡頭|硬碟|隨身碟|風扇|讀卡機|貼紙|清潔'
 const latin = (source: string) => `(?<![a-z])(?:${source})(?![a-z])`
 const kinds: [Capability | 'other', string][] = [
   ['other', latin(`(?:laptop|notebook|computer|chromebook)s? (?:power )?(?:${accessory})|(?:projector|classroom|room|generator|hotspot|power bank|screen) (?:${accessory.replace('|screens?', '')}|rental|decorations?)|desktops?(?: computers?| pcs?)?|tablets?(?: computers?)?|(?:exercise |paper )?notebooks?(?! (?:computers?|pcs?))|(?:hdmi|usb(?:-c)?|vga|type-c|display ?port|audio|network|bluetooth|video)(?: to [a-z]+)? (?:adapt[eo]rs?|converters?|receivers?)|(?:radio|wireless|gps|satellite|tv) receivers?|(?:living|dining|bath|bed|chat|hotel|guest|store|storage|waiting|changing) ?rooms?|(?:by|on the|a|the) trains?|trains? (?:station|ticket)s?|power (?:cords?|strips?|cables?|outlets?|suppl(?:y|ies)|tools?|adapt[eo]rs?)|(?:phone|touch) ?screens?|screen (?:time|printing)|internet (?:cafe|safety|bill)s?`)],
-  ['other', `(?:筆電|筆記型電腦|電腦)的?(?:${accessoryHan})|平板(?:電腦)?|桌上型電腦|桌機|筆記本(?!電腦)|(?:投影機)的?(?:燈泡|支架|吊架|遙控器|線)|(?:教室|場地)(?:桌椅|費|佈置|清潔|租金)|(?:網路|網絡)(?:線|卡|攝影機|行銷|安全|工程)|電源(?:線|供應器|插座)|(?:hdmi|usb|type-?c|vga|耳機|音源|螢幕|網路)[-\\w\\s]{0,6}的?(?:轉接頭|轉接器)|口譯機|收件匣`],
+  ['other', `(?:筆電|筆記型電腦|電腦)的?(?:${accessoryHan})|平板(?:電腦)?|桌上型電腦|桌機|筆記本(?!電腦)|(?:投影機)的?(?:燈泡|支架|吊架|遙控器|線(?!上))|(?:教室|場地)(?:桌椅|費|佈置|清潔|租金)|(?:網路|網絡)(?:線(?!上)|卡|攝影機|行銷|安全|工程)|電源(?:線(?!上)|供應器|插座)|(?:hdmi|usb|type-?c|vga|耳機|音源|螢幕|網路)[-\\w\\s]{0,6}的?(?:轉接頭|轉接器)|口譯機|收件匣`],
   ['laptop', latin('laptops?(?: computers?| pcs?)?|notebook (?:computers?|pcs?)|chromebooks?|macbooks?|thinkpads?|computers?(?! (?:labs?|rooms?)(?![a-z]))') + '|筆電|筆記型電腦|筆記本電腦|手提電腦|電腦(?!教室)'],
-  ['teaching', latin("teach(?:es|ing)?|taught|tutor(?:s|ing)?|train(?:ing|ers?)?|lessons?|classes|courses?|workshops?|instructors?|teachers?|(?:english|maths?|computer|coding|language|art|music|science) class|(?<=(?:run|hold|offer|teach|give|lead|start) (?:an? |one |our )?(?:[a-z]+ )?)class") + '|(?<![請指宗文主助佛])教(?![室育會堂材科練練職职徒宗授師士員員務廳具])(?:學)?|培訓|授課|上課|家教|補習(?!班)|補課|課業輔導|老師|講師|讲师|教師|課程|(?<=[\\p{Script=Han}])[課](?![本桌堂間室外後餘])'],
+  ['teaching', latin("teach(?:es|ing)?|taught|tutor(?:s|ing)?|train(?:ing|ers?)?|lessons?|classes|courses?|workshops?|instructors?|teachers?|(?:english|maths?|computer|coding|language|art|music|science) class|(?<=(?:run|hold|offer|teach|give|lead|start) (?:an? |one |our )?(?:[a-z]+ )?)class") + '|(?<![請指宗文主助佛])教(?![室育會堂材科練練職职徒宗授師士員員務廳具])(?:學)?|培訓|授課|上課|家教|補習(?!班)|補課|課業輔導|(?:老師|教師)(?!們?(?:也|都)?(?:說|表示|覺得|認為|希望|同意|答應))|講師|讲师|課程|(?<=[\\p{Script=Han}])[課](?![本桌堂間室外後餘])'],
   ['room', latin('(?:(?:class|meeting |training |conference |seminar |study |lecture |computer |teaching |workshop |community |music |art )?rooms?|venues?|(?:community |lecture |town |village )?halls?|auditoriums?|(?:training|teaching|meeting|event|workshop|classroom|co-?working|study) spaces?|computer labs?)') + '|(?:電腦)?教室|會議室|場地|活動中心|禮堂|研討室|培訓室|訓練室|自習室|演講廳|(?:活動|教學|上課|共享)空間'],
   ['screen', latin('projectors?|(?:projector |projection |display |computer |tv |big |large )?screens?|displays?') + '|投影機|投影儀|投影幕|(?:電腦|大)?螢幕|屏幕|顯示器'],
   ['power', latin('(?:solar |portable |diesel )?generators?|battery packs?|power (?:banks?|stations?|packs?)') + '|發電機|行動電源|充電寶|供電(?:設備|系統)?|蓄電池'],
@@ -34,7 +34,7 @@ const kinds: [Capability | 'other', string][] = [
   ['plug-adapter', latin('(?:power )?(?:plug|travel|socket|outlet) (?:adapt[eo]rs?|converters?)') + '|(?:旅行|電源|插頭)?(?:的)?(?:轉接頭|轉接插頭|轉換插頭|轉接器)'],
   ['voltage-converter', latin('(?:voltage|step[- ]?(?:up|down)) (?:converters?|transformers?)') + '|變壓器|電壓轉換器|升壓器|降壓器'],
   ['interpreter', latin('interpret(?:ers?|ing|ation|s)?|translators?') + '|口譯(?:人員|志工|老師|員)?|通譯|(?:現場|隨行|即時|即席)翻譯|翻譯(?:人員|志工|員)'],
-  ['receiver', latin('receivers?|(?:accept|receive|take in|sign for) (?:the |your |any )?(?:deliver(?:y|ies)|parcels?|packages?|shipments?|goods)') + '|(?:代收|代為收|收)包裹|代收|收件(?:窗口|人)?|收貨'],
+  ['receiver', latin('receivers?|(?:accept|receive|take in|sign for) (?:the |your |any )?(?:deliver(?:y|ies)|parcels?|packages?|shipments?|goods)') + '|(?:代收|代為收|收)包裹|代收|收件(?:窗口)?(?![地處址日時人])|(?:當|擔任|做|作為?)[^,.。;]{0,4}收件人|收貨(?![地處址日時人])'],
   ['local-companion', latin('companions?|escorts?|chaperones?') + '|陪同(?:人員|志工|者)?|陪伴'],
 ]
 
@@ -46,6 +46,9 @@ function longestFirst<T extends Span>(found: T[]): T[] {
 }
 const collect = <T>(text: string, source: string, make: (found: string) => T) =>
   [...text.matchAll(rx(source, 'giu'))].map(hit => ({ start: hit.index, end: hit.index + hit[0].length, ...make(hit[0]) }))
+
+/** Every kind of help these words name. "Laptop chargers" name none. */
+export const kindsIn = (text: string): (Capability | 'other')[] => unique(longestFirst(kinds.flatMap(([kind, source]) => collect(text, source, () => ({ kind })))).map(thing => thing.kind))
 
 // ---------------------------------------------------------------- what is said about it
 
@@ -60,7 +63,7 @@ const cueSources: [Stance, string][] = [
   ['wish', '(?:如果|若|假如)?(?:你們|您|有人|大家)?(?:有)?需要(?:的話|的人|時|的時候)|如(?:果)?有需要'],
   ['give', latin(`(?:(?:want|wants|like|wish|hope|hopes|happy|glad|able|ready|willing|plan|plans|planning|looking|love|need|have|here|going|we|i|we'd|i'd|they'd|we'll|i'll|can|could|will|would|also) (?:to )?)*(?:${giving})|(?:can|could|to) spare|you (?:can|could|may) (?:use|have|borrow|take|pick up)|(?:we|i) (?:can|could|will|am able to|are able to) (?:also )?(?!${taking})(?:${doing})|(?:able|happy|willing|free|available|ready|glad|love|like|here|want|wants|hope|hopes|wish|plan|planning|looking) to (?!${taking})(?:${doing})|(?:borrow|use) (?:our|my)|volunteer(?:ing)? (?:to|as)|looking for (?:a (?:good |new )?home for|someone to take)|can i (?:donate|give|offer)`)],
   ['give', `(?:${willing})*(?:${givingHan})|可以?借(?!我)|借給(?!我)|(?:歡迎|免費|可以?)(?:來)?(?:使|借)用(?=我們|$|[,.。;!])|(?:${willing}|幫忙|協助)(?=教|口譯|陪|代收|收|打掃|翻譯)`],
-  ['own', latin("(?:already |still |currently |now )?ha(?:ve|s)(?: got)?|we've|i've|got|own|owns|there (?:is|are)|there's|here (?:is|are)|hold|holds|store") + "|(?:還|現|備|擁)?有(?![人沒沒])|剩下?|多(?:出|了)|閒置|庫存|沒(?:有)?(?:在)?(?:用|使用)到?的|用不到|不(?:再)?(?:需要|用)了?的|" + latin('no longer (?:need|use|want)')],
+  ['own', latin("(?:already |still |currently |now )?ha(?:ve|s)(?: got)?|we've|i've|got|own|owns|there (?:is|are)|there's|here (?:is|are)|hold|holds|store") + "|(?:還|現|備|擁)?有(?![人沒沒])|剩下?|多(?:出|了)|閒置|庫存|(?:幾乎|都|從)?沒(?:有)?(?:怎麼|在)?(?:用|使用)(?:到|過)?的|用不到|不(?:再)?(?:需要|用)了?的|" + latin('no longer (?:need|use|want)')],
   ['need', latin("(?:(?:want|wants|need|needs|would like|hope|hopes|like|trying|try) to (?:get|have|borrow|rent|hire|receive|buy|find|collect|obtain)|(?<!the )needs?(?! to)|needed|wants?(?! to)|wanted|would like(?! to)|(?:we'd|i'd|they'd) like(?! to)|look(?:ing)? for|searching for|in search of|in need of|requires?|requesting|could (?:use|do with)|ask(?:s|ed|ing)? for|(?:is|are|am|been|still) collecting|seek(?:s|ing)?|appl(?:y|ying) for|borrow(?:ing)?|(?:please|kindly) (?:send|give|bring|provide|donate|lend|help)|(?:can|could|would|will|may|might) (?:you|someone|anyone|somebody|anybody|they)|(?:can|could|may) (?:we|i) (?:have|get|borrow|use|receive)|(?:do you|does anyone|has anyone|anyone|who) (?:have|has|got)|(?:give|lend|send|bring|get|donate|loan) (?:us|me)|waiting for|wish (?:we|i) had|short(?:age)? of)")],
   ['need', `(?:急|還)?需要|急需|需(?=\\s*\\d|[一二兩三四五六七八九十筆投教])|缺(?!席|點|貨)|欠|徵求?(?!信)|募集|募款|求(?=\\s*\\d|[一二兩三四五六七八九十筆投])|想要|想借|想找|想買|要買|在找|找(?!到|不到)|尋找|尋求|希望(?:(?!幫|給|讓|能|可以)[^,.。;]){0,8}(?:能|可以)?有(?!需|人|幫)|希望(?:能|可以)?(?:得到|獲得|拿到|借到|收到)|(?:可以|能|能不能|可不可以|是否可以|請)?(?:借|給|送|捐|寄|提供)(?:給)?我們?(?!們?的)|請(?:捐|提供|給|借|寄|送|派|帶)|(?<!我|我們|可以|能)(?:借|送|捐|寄|提供)[^,.。;!?我]{1,8}給我們(?!的)|誰(?:有|能|可以|會|願意|想)|有沒有|(?<=^|[,.。!?\\s])有人(?:有|能|可以)|能不能|可不可以|申請|不夠|不足|(?:跟|向)[你您]們?借|(?:我們?)要(?!${givingHan}|把|教|幫|出)|要(?=\\s*\\d+\\s*[台臺部間個]|[一二兩三四五六七八九十百]+[台臺部間個])`],
   ['lack', latin(`(?:do(?:es)?(?:n't| not)|did(?:n't| not)|never|no longer) (?:currently |yet |even |really )?have(?: any| enough)?|ha(?:ve|s) (?:no|zero)|there (?:is|are) no|there (?:is|are)n't(?: any)?|ha(?:ve|s)n't(?: got)?(?: any)?|without(?: any)?|lack(?:s|ing)?|not enough|(?:ran|run|are|is) out of|except(?: for)?|instead of|rather than|(?:no|not)(?= (?:any |the |spare |more |extra |our )?(?:laptop|computer|projector|screen|room|classroom|generator|hotspot|interpreter|teacher|adapter))|(?:ca(?:n't|nnot|n not)|could(?:n't| not)|won't|will not|unable to|not able to|no longer|do(?:es)?n't|do(?:es)? not|not) (?:currently |yet |actually |able to )?(?:${doing})`)],
@@ -84,7 +87,7 @@ const lateGone = rx("^[^,.;!?]{0,30}?(?<![a-z])(?:gone|given away|taken|sold|pro
 
 /** Said later in the sentence, before anything else is named: a refusal, a price, or someone already using it. */
 const lateNo = rx("(?:n't|(?<![a-z])not|never) (?:want(?:s|ed)? to |wish(?:es)? to |going to |be |willing to )?(?:giv|donat|lend|shar|part)[a-z]*(?: (?:them|it|these|those|any|away)|\\s*$|\\s*[,.;!])|(?<![a-z])turned (?:them|it|this|that) down|(?<![a-z])(?:is|are|was|were) (?:all |already |fully |still |currently )*(?:booked|reserved|occupied|in use|being used|for sale|for rent|not for (?:loan|donation|sale))(?![a-z])|" +
-  '(?<!(?:今天|現在|目前|暫時|還)[^,.。;]{0,2})(?:不想|不願意?|不能|不會|無法|不再?|沒有要)(?:送人|送出|捐|出借|外借|借(?!到|用)|給(?!到))|婉拒|拒絕|(?:訂|預訂|借|租|買|搶)走|被(?:預訂|訂|借|租)|還在用|使用中|賣(?:了|掉)|(?<!轉接頭|電源)不夠用')
+  '(?<!(?:今天|現在|目前|暫時|還)[^,.。;]{0,2})(?:不想|不願意?|不能|不會|無法|不再?|沒有要)(?:送人|送出|捐|出借|外借|借(?!到|用)|給(?!到))|婉拒|拒絕|(?:訂|預訂|借|租|買|搶)走|被(?:預訂|訂|借|租)|還在用|使用中|賣(?:了|掉)|(?:要|想|是|待|拿來|準備|打算)(?:出)?(?:賣|售|租)(?!給我)|出售|求售|出租|(?<!轉接頭|電源)不夠用')
 const priced = rx("(?<!(?:shipping|postage|delivery|transport)[^,.;]{0,20})(?<![a-z])costs? (?:about |around )?[$€£]?\\d|\\d+ (?:dollars|euros|pounds|usd) (?:a|per|each)|(?:一天|一晚|每[天日台間個月]|租金|售價|要價|一台)[^,.。;]{0,4}\\d+\\s*(?:美元|元|塊|歐元|台幣|英鎊)")
 const lateGive = rx("^[^,.;!?]{0,30}?(?<![a-z])(?:(?:to|can|could|will) (?:donate|give|lend|share|offer|spare|pass)|up for grabs|that you can|for free)(?![a-z])|^[^,.。;!?]{0,6}(?:想要?|要|可以?|能|願意)(?:捐|送|借(?!我)|提供|給(?!我)|出借)")
 

@@ -1,6 +1,6 @@
-import { findPlaces, type PlaceMention } from '../knowledge/gazetteer'
-import { clauses, rx, sentences, type Span, unique, within } from './offer-text'
-import type { Things } from './offer-things'
+import { findPlaces, type PlaceMention } from '../knowledge/gazetteer.js'
+import { clauses, rx, sentences, type Span, unique, within } from './offer-text.js'
+import type { Things } from './offer-things.js'
 
 type Country = NonNullable<PlaceMention['country']>
 /**
@@ -25,7 +25,7 @@ const locating = 'in|at|near|around|outside|inside|within|across|throughout'
 const teaching = 'teach(?:ing)?|train(?:ing)?|tutor(?:ing)?'
 const helping = `(?:for|(?<!(?:up|close|next|able|due) )to|towards?|into|help(?:s|ing)?|support(?:s|ing)?|serv(?:e|es|ing)|reach(?:ing)?|benefit(?:ing)?|assist(?:ing)?|${teaching})`
 // What can stand after "for" or "to" without being who receives it.
-const languages = 'english|chichewa|nyanja|swahili|mandarin|chinese|french|spanish|portuguese|german|dutch|japanese|korean|hindi|kannada|tamil|filipino|tagalog|cebuano|zulu|xhosa|afrikaans|arabic|cantonese|taiwanese|hokkien|vietnamese|indonesian'
+const languages = 'english|chichewa|nyanja|tumbuka|chitumbuka|swahili|mandarin|chinese|french|spanish|portuguese|german|dutch|japanese|korean|hindi|kannada|tamil|filipino|tagalog|cebuano|zulu|xhosa|afrikaans|arabic|cantonese|taiwanese|hokkien|vietnamese|indonesian'
 const verbs = 'give|donate|offer|lend|share|teach|train|tutor|provide|spare|loan|use|host|help|borrow|pick|collect|ship|send|go|be|start|work|interpret|translate|volunteer|run|do|accept|receive|join|hand|pass|get|come|meet|have'
 const plain = rx(`^(?:(?:the |up to |about |around )?(?:next |first |whole |entire )?(?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|few|several|couple of|many|some)?\\s*(?:days?|weeks?|months?|years?|hours?|while|time)(?![a-z])|free|sale|rent|hire|loan|pick-?up|collection|use|now|today|donation|reuse|grabs|you(?![a-z])|any(?:one|body)|everyone|(?:${languages})(?![a-z])|(?:teaching|training|lessons|meetings|events|workshops|classes|courses|maths?|science|coding|art|music)(?![a-z])|\\d+(?: [a-z]+)? (?:places|seats)|\\d+ ?v(?:olts?)?(?![a-z])|(?:${verbs})(?![a-z]))`)
 const owner = "(?<![a-z])(?:our(?! (?:partner|sister|friend|contact|colleague))|my|we are|we're|i am|i'm|this is|(?:we|i) (?:can |could |will |would like to )?(?:run|manage|hold|offer|lead|host)|work (?:at|for|in) (?:an?|the|our)|we have|i have)(?![a-z])[^,.;]*$"
@@ -73,7 +73,7 @@ function englishRole(text: string, mention: PlaceMention, clause: Span, onSite: 
   const before = text.slice(clause.start, mention.start)
   const after = text.slice(mention.end)
   if (/^(?:[- ]?(?:plugs?|sockets?|adapt[eo]rs?|style|types?|standards?|specs?|layouts?|keyboards?|made|brands?|citizens?|passports?|accent|time)(?![a-z]))/i.test(after)) return 'aside'
-  if (rx('^\\s*(?:needs?|wants?|requires?|lacks?)(?![a-z])').test(after)) return 'destination'
+  if (rx('^\\s*(?:needs?|wants?|requires?|lacks?)(?![a-z])(?! (?:a |some |small |minor )*(?:new )?(?:batter|charger|repair|fix|servic))').test(after)) return 'destination'
   if (/(?<![a-z])(?:destination|recipient|beneficiary|deliver to|receiver)s?\s*:?\s*(?:is )?(?:the )?$/i.test(before)) return 'destination'
   const link = rx(`(?<![a-z])(from|via|through|of|to|for|towards?|into|${locating}|${helping})\\s*:?\\s+${region}$`).exec(before)
   if (link) {
@@ -118,7 +118,7 @@ function chineseRole(text: string, mention: PlaceMention, clause: Span): Role {
   // 在倫敦工作的菲律賓護理師 is in London.
   if (/(?:工作|生活|居住|念書|讀書|留學)的$/u.test(before) && rx(locatedHan).test(before)) return 'hometown'
   if (/^(?:各地|全境|境內|全島|本島)/u.test(after)) return 'destination'
-  if (/^的?[^,.。;]{0,12}(?:需要|急需|缺|想要(?!捐|送))/u.test(after) && !/(?:在|從|我們?)$/u.test(before)) return 'destination'
+  if (/^的?[^,.。;]{0,12}(?:需要(?!換|修|維修|送修|更換)|急需|缺|想要(?!捐|送))/u.test(after) && !/(?:在|從|我們?)$/u.test(before)) return 'destination'
   const directedHan = /給|送|寄|捐|幫|支援|協助|服務|教|為/u.test(before)
   const possessed = (helperHan.test(after) && !directedHan) || rx(holds).test(after) && !/[有收得拿][^,.。;]{0,8}(?:學生|孩子|小朋友|長輩|人)|收到|得到|拿到/u.test(after)
   const located = /(?:在|從|來自|位於|位于|於|住|駐|由)$/u.exec(before)

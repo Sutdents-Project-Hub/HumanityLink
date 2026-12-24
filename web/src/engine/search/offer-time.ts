@@ -1,4 +1,4 @@
-import { type Amount, clauses, hedged, loose, rx, sentences, unique, within } from './offer-text'
+import { type Amount, clauses, hedged, loose, rx, sentences, unique, within } from './offer-text.js'
 
 export interface ReadyReading {
   days: number[]
@@ -14,7 +14,7 @@ const month = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|jul
 const weekday = '(?:mon|tues|wednes|thurs|fri|satur|sun)day'
 /** Something else happens then: the laptops arrive, a term starts, the loan ends. */
 const otherEvent = rx(`(?<![a-z])(?:arriv\\w*|deliver\\w*|reach\\w*|get there|return\\w*|back|expir\\w*|ends?|ending|clos\\w*|leav\\w*|exams?|finish\\w*|due|deadline|until|holidays?|vacation|birthday|needs?|must|has to|have to|thrown?|scrap\\w*|mov(?:e|es|ing)|relocat\\w*|travel\\w*|fly(?:ing)?|visit\\w*|go(?:ing)? to|demolish\\w*|renovat\\w*|decide|know|tell|confirm|reply|answer|call|(?:ship|send|post|mail)\\w*\\s[^,.;]{0,40}?\\sto\\s+(?!you)[^,.;]*|(?:school|term|semester|class(?:es)?|courses?|lessons|exams?|project|program(?:me)?|event|training)\\s+(?:will\\s+)?(?:starts?|begins?|opens?|reopens?))(?![a-z])`)
-const readyWords = rx("(?<![a-z])(?:ready|available|free|can|could|able|will|we'll|i'll|have|be|offer|give|donate|lend|provide|share|start(?:ing)?|begin(?:ning)?|join|help|accompany|pick ?up|pick (?:them|it|these) up|collect(?:ion)?|use|borrow|teach|ship|send|dispatch|open|there)(?![a-z])")
+const readyWords = rx("(?<![a-z])(?:ready|available|free|can|could|able|will|we'll|i'll|have|be|offer|give|donate|lend|provide|share|start(?:ing)?|begin(?:ning)?|join|help|accompany|pick ?up|pick (?:them|it|these) up|collect(?:ion)?|use|borrow|teach|ship|send|dispatch|open|there|leave|pick-up is|collection is)(?![a-z])")
 const anchored = /^\s*(?:of(?! today)|after|before|following|from (?!now|today)|later|prior|beyond|past|,?\s*(?:if|once|unless|provided|depending|assuming)(?! (?:needed|useful|you (?:like|want|need)|that helps|required)))(?![a-z])/i
 const conditional = rx("(?<![a-z])(?:once|after|when|unless|depending|provided|if)\\s+(?!\\d)[a-z][^,.;]*$")
 const eventHan = /^\s*(?:左右)?(?:就|才|會|可以?|要|再|我們?|得|必須|需要)*(?:到貨|到達|送達|送到|抵達|到$|開學|開課|開始上課|考試|結束|要還|歸還|還$|拿回|收回|用回|回來|回國|出國|離開|搬走|截止|到期|過期|再確認|再決定|再回覆|才知道|確認|決定)/u
@@ -108,7 +108,7 @@ export function readReady(text: string, amounts: Amount[]): ReadyReading {
   // Words for today and tomorrow, when they say when the offer is ready.
   const prepared = -1
   const named: [number, string][] = [
-    [0, "(?<![a-z])(?:(?:ready|available|free|start(?:ing)?|begin(?:ning)?|collect(?:ed)?|pick(?:ed)? up|use|usable|can (?:give|send|ship|start|lend|be|have|take|collect)[^,.;]{0,20}|go)(?: (?:from|as of|for pick-?up|to (?:go|ship|use|collect)))? (?:right |straight )?(?:now|today|immediately|away|at once|any ?time)|(?:from|as of) (?:now|today)|immediately available|(?:lend|offer|give|send|ship|provide|help)[^,.;]{0,40} (?:now|immediately|right away|today)|immediately|right away)(?![a-z])"],
+    [0, "(?<![a-z])(?:(?:ready|available|free|start(?:ing)?|begin(?:ning)?|collect(?:ed)?|pick(?:ed)? up|use|usable|can (?:give|send|ship|start|lend|be|have|take|collect)[^,.;]{0,20}|go)(?: (?:from|as of|for pick-?up|to (?:go|ship|use|collect)))? (?:right |straight )?(?:now|today|immediately|away|at once|any ?time)|(?:yours|all yours) (?:now|today)|(?:from|as of) (?:now|today)|immediately available|(?:lend|offer|give|send|ship|provide|help)[^,.;]{0,40} (?:now|immediately|right away|today)|immediately|right away)(?![a-z])"],
     [1, "(?<![a-z])tomorrow(?![a-z])"], [2, "(?<![a-z])(?:the )?day after tomorrow(?![a-z])"],
     [0, '今[天日](?:就|都|可以?|能|有空|馬上|開始|起|提供|寄|送|拿)+|(?:現在|目前|現|即日起?)(?:就|都)*(?:可以?|能|有空|提供|寄|送|出)|隨時(?:都)?(?:可以?|能|有空|提供|開始)?|立即|立刻|馬上|即刻'],
     // Prepared help is ready now, unless the text names a day.

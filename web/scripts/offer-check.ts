@@ -11,7 +11,7 @@ import { scoreOffers } from './offer-reading'
 // `--before <file>` also scores an earlier version of read-offer.ts, for comparison.
 const output = new URL('../bench/results/offer-reading.json', import.meta.url)
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16)
-const sources = ['search/read-offer.ts', 'search/offer-text.ts', 'search/offer-things.ts', 'search/offer-place.ts', 'search/offer-time.ts', 'search/need-numbers.ts', 'knowledge/gazetteer.ts', 'knowledge/countries.ts']
+const sources = ['search/read-offer.ts', 'search/standing.ts', 'search/packs.ts', 'search/offer-text.ts', 'search/offer-things.ts', 'search/offer-place.ts', 'search/offer-time.ts', 'search/need-numbers.ts', 'knowledge/gazetteer.ts', 'knowledge/countries.ts']
 const reader = digest((await Promise.all(sources.map(path => readFile(new URL(`../src/engine/${path}`, import.meta.url), 'utf8')))).join('\n'))
 const of = (cases: OfferCase[], kind: OfferCase['kind']) => cases.filter(item => item.kind === kind && !item.review)
 type Read = (text: string) => OfferForm

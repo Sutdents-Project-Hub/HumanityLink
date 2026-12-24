@@ -159,6 +159,59 @@ describe('checking what the model said', () => {
     expect(accept({ items: [{ capability: 'laptop', quantity: 30, quote: '12 laptops' }, { capability: 'room', quantity: 1, quote: 'a room' }] }).items).toEqual([{ capability: 'laptop', quantity: null, unit: 'laptops' }])
   })
 
+  test('each field needs a quote that states that field', () => {
+    // Every quote is in the text. None of them says what the value claims.
+    const wrong = {
+      country: { value: 'CAN', quote: 'laptops' }, audience: { value: 'general', quote: 'laptops' }, by: { value: '2027-02-20', quote: 'laptops' }, hours: { value: { start: 8, end: 9 }, quote: 'laptops' },
+      languages: { value: ['en'], quote: 'laptops' }, power: { value: true, quote: 'laptops' }, internet: { value: true, quote: 'laptops' }, people: { value: 12, quote: '12 laptops' }, city: { value: 'Need', quote: '12 laptops' },
+      items: [{ capability: 'room', quantity: 12, quote: '12 laptops' }],
+    }
+    const { form, questions, issues } = acceptModelReading(wrong, 'Need 12 laptops', '2026-12-24')!
+    expect(form).toEqual({ country: null, city: null, people: null, audience: null, by: null, hours: null, languages: [], power: null, internet: null, items: [] })
+    expect(questions.map(question => question.field)).toEqual(expect.arrayContaining(['country', 'items', 'people', 'audience', 'by', 'city']))
+    expect(issues).toContainEqual({ field: 'items', code: 'unclear', found: ['12 laptops'] })
+  })
+
+  test.each([
+    ['hours that are not the ones quoted', 'Lessons for 9 children, 2 pm to 4 pm', { hours: { value: { start: 2, end: 4 }, quote: '2 pm to 4 pm' } }, 'hours'],
+    ['hours when the room is closed', 'We need a room. It is closed from 9 am to 4 pm', { hours: { value: { start: 9, end: 16 }, quote: '9 am to 4 pm' } }, 'hours'],
+    ['a yes where the text says no', 'The school has no electricity', { power: { value: true, quote: 'no electricity' } }, 'power'],
+    ['power for five minutes a day', 'We have power for five minutes a day', { power: { value: true, quote: 'We have power' } }, 'power'],
+    ['a connection somewhere else', 'We have internet at home, the school has none', { internet: { value: true, quote: 'We have internet' } }, 'internet'],
+    ['the size of a gap', 'We are 8 students short of 30', { people: { value: 8, quote: '8 students' } }, 'people'],
+    ['the place a parcel leaves from', 'We need 8 laptops shipped from London', { country: { value: 'GBR', quote: 'London' } }, 'country'],
+    ['the town a parcel leaves from', 'We need 8 laptops shipped from London', { city: { value: 'London', quote: 'London' } }, 'city'],
+    ['a first day as a last day', 'We need 8 laptops, but not before 20 January', { by: { value: '2027-01-19', quote: '20 January' } }, 'by'],
+    ['a language they want to learn', '9 children want to learn English', { languages: { value: ['en'], quote: 'English' } }, 'languages'],
+    ['students as children', 'We are 9 students', { audience: { value: 'children', quote: '9 students' } }, 'audience'],
+  ] as const)('drops %s', (_name, input, value, field) => {
+    const reading = acceptModelReading({ ...nothing, ...value }, input, '2026-12-24')!
+    expect(reading.form[field]).toEqual(field === 'languages' ? [] : null)
+    expect(reading.quotes).not.toHaveProperty(field)
+  })
+
+  test('keeps what the quotes do state', () => {
+    const input = 'Our 14 pupils in Osaka need a teacher and 6 laptops by 15 January, 2 pm to 4 pm. They speak Japanese. We have electricity but no internet.'
+    const { form } = acceptModelReading({
+      country: { value: 'JPN', quote: 'in Osaka' }, city: { value: 'Osaka', quote: 'in Osaka' }, people: { value: 14, quote: '14 pupils' }, audience: { value: 'children', quote: 'pupils' }, by: { value: '2027-01-15', quote: '15 January' },
+      hours: { value: { start: 14, end: 16 }, quote: '2 pm to 4 pm' }, languages: { value: ['ja'], quote: 'They speak Japanese' }, power: { value: true, quote: 'We have electricity' }, internet: { value: false, quote: 'no internet' },
+      items: [{ capability: 'teaching', quantity: 14, quote: 'need a teacher' }, { capability: 'laptop', quantity: 6, quote: '6 laptops' }],
+    }, input, '2026-12-24')!
+    expect(form).toEqual({
+      country: 'JPN', city: 'Osaka', people: 14, audience: 'children', by: '2027-01-15', hours: [14, 16], languages: ['ja'], power: true, internet: false,
+      items: [{ capability: 'teaching', quantity: 14, unit: 'learner places' }, { capability: 'laptop', quantity: 6, unit: 'laptops' }],
+    })
+  })
+
+  test('reads nothing from words that are quoted, refused or a stock count', () => {
+    const laptop = (quantity: number, quote: string) => ({ items: [{ capability: 'laptop', quantity, quote }] })
+    expect(accept(laptop(7, '7 laptops'), 'The old notice says "we need 7 laptops". We need 2 rooms.').items).toEqual([])
+    expect(accept(laptop(5, '5 laptops'), 'We have 5 laptops and need 2 rooms.').items).toEqual([])
+    expect(accept(laptop(15, '15 laptop chargers'), 'We need 15 laptop chargers and 2 rooms.').items).toEqual([])
+    expect(accept(laptop(14, '6 laptops for 14 students'), 'We need 6 laptops for 14 students').items).toEqual([{ capability: 'laptop', quantity: null, unit: 'laptops' }])
+    expect(accept(laptop(17, '17 laptops'), 'We need 17 laptops, give or take a couple').items).toEqual([{ capability: 'laptop', quantity: null, unit: 'laptops' }])
+  })
+
   test('the schema stays inside what strict output supports', () => {
     const allowed = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'anyOf', 'pattern', 'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems'])
     const visit = (node: Record<string, unknown>) => {
@@ -185,12 +238,15 @@ test('the published entry answers without a key', async () => {
   } finally { vi.unstubAllEnvs() }
 })
 
-test('plain Node resolves every import of the compiled entry', { timeout: 60_000 }, async () => {
+test.each([
+  ['read-need', '12 laptops in Nairobi', { mode: 'rules', reason: 'no-key', reading: { form: { country: 'KEN', city: 'Nairobi' } } }],
+  ['read-offer', 'We have 12 laptops in Nairobi', { mode: 'rules', reason: 'no-key' }],
+])('plain Node resolves every import of the compiled %s entry', { timeout: 60_000 }, async (name, sentence, expected) => {
   // Compile file by file, as the platform does, with no bundler to repair import paths.
   const root = fileURLToPath(new URL('..', import.meta.url))
-  const out = await mkdtemp(join(tmpdir(), 'read-need-'))
+  const out = await mkdtemp(join(tmpdir(), `${name}-`))
   try {
-    const queue = [join(root, 'api/read-need.ts')]
+    const queue = [join(root, `api/${name}.ts`)]
     const done = new Set<string>()
     for (let file = queue.pop(); file; file = queue.pop()) {
       if (done.has(file)) continue
@@ -203,11 +259,11 @@ test('plain Node resolves every import of the compiled entry', { timeout: 60_000
     }
     await writeFile(join(out, 'package.json'), '{"type":"module"}')
     await symlink(join(root, 'node_modules'), join(out, 'node_modules'))
-    await writeFile(join(out, 'run.js'), `const { default: entry } = await import('./api/read-need.js')
-const response = await entry.fetch(new Request('http://localhost/api/read-need', { method: 'POST', body: JSON.stringify({ text: '12 laptops in Nairobi', consent: true }) }))
+    await writeFile(join(out, 'run.js'), `const { default: entry } = await import('./api/${name}.js')
+const response = await entry.fetch(new Request('http://localhost/api/${name}', { method: 'POST', body: JSON.stringify({ text: '${sentence}', consent: true }) }))
 console.log(JSON.stringify(await response.json()))`)
     const { stdout } = await promisify(execFile)(process.execPath, [join(out, 'run.js')], { env: { PATH: process.env.PATH } })
-    expect(JSON.parse(stdout)).toMatchObject({ mode: 'rules', reason: 'no-key', reading: { form: { country: 'KEN', city: 'Nairobi' } } })
-    expect(done.size).toBeGreaterThan(4)
+    expect(JSON.parse(stdout)).toMatchObject(expected)
+    expect(done.size).toBeGreaterThan(3)
   } finally { await rm(out, { recursive: true, force: true }) }
 })

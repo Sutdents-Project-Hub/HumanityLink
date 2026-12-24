@@ -1,5 +1,5 @@
 {
-  "reader": "c2c374d03c126c8b",
+  "reader": "b688f36c006acb91",
   "tuned": {
     "review": {
       "sentences": 57,
@@ -45,88 +45,88 @@
       "misses": []
     },
     "ordinary": {
-      "sentences": 96,
-      "allCorrect": 96,
+      "sentences": 112,
+      "allCorrect": 112,
       "wrongSentences": 0,
       "fields": {
         "capability": {
-          "correct": 96,
+          "correct": 112,
           "blank": 0,
           "wrong": 0,
-          "stated": 96,
-          "read": 96
+          "stated": 112,
+          "read": 112
         },
         "quantity": {
-          "correct": 96,
+          "correct": 112,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 98,
+          "read": 98
+        },
+        "country": {
+          "correct": 112,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 112,
+          "read": 112
+        },
+        "readyInDays": {
+          "correct": 112,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 102,
+          "read": 102
+        }
+      },
+      "total": {
+        "correct": 448,
+        "blank": 0,
+        "wrong": 0,
+        "stated": 424,
+        "read": 424
+      },
+      "misses": []
+    },
+    "hard": {
+      "sentences": 217,
+      "allCorrect": 217,
+      "wrongSentences": 0,
+      "fields": {
+        "capability": {
+          "correct": 217,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 129,
+          "read": 129
+        },
+        "quantity": {
+          "correct": 217,
           "blank": 0,
           "wrong": 0,
           "stated": 82,
           "read": 82
         },
         "country": {
-          "correct": 96,
+          "correct": 217,
           "blank": 0,
           "wrong": 0,
-          "stated": 96,
-          "read": 96
+          "stated": 108,
+          "read": 108
         },
         "readyInDays": {
-          "correct": 96,
+          "correct": 217,
           "blank": 0,
           "wrong": 0,
-          "stated": 87,
-          "read": 87
+          "stated": 9,
+          "read": 9
         }
       },
       "total": {
-        "correct": 384,
+        "correct": 868,
         "blank": 0,
         "wrong": 0,
-        "stated": 361,
-        "read": 361
-      },
-      "misses": []
-    },
-    "hard": {
-      "sentences": 147,
-      "allCorrect": 147,
-      "wrongSentences": 0,
-      "fields": {
-        "capability": {
-          "correct": 147,
-          "blank": 0,
-          "wrong": 0,
-          "stated": 111,
-          "read": 111
-        },
-        "quantity": {
-          "correct": 147,
-          "blank": 0,
-          "wrong": 0,
-          "stated": 78,
-          "read": 78
-        },
-        "country": {
-          "correct": 147,
-          "blank": 0,
-          "wrong": 0,
-          "stated": 94,
-          "read": 94
-        },
-        "readyInDays": {
-          "correct": 147,
-          "blank": 0,
-          "wrong": 0,
-          "stated": 8,
-          "read": 8
-        }
-      },
-      "total": {
-        "correct": 588,
-        "blank": 0,
-        "wrong": 0,
-        "stated": 291,
-        "read": 291
+        "stated": 328,
+        "read": 328
       },
       "misses": []
     }
@@ -929,6 +929,499 @@
               "field": "country",
               "kind": "blank",
               "expected": "USA",
+              "got": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "firstRun": {
+        "at": "2026-12-24T16:30:08.329Z",
+        "set": "d132379c45cb0ff8",
+        "reader": "5bea12167cd46c31",
+        "ordinary": {
+          "sentences": 20,
+          "allCorrect": 14,
+          "wrongSentences": 0,
+          "fields": {
+            "capability": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 20,
+              "read": 18
+            },
+            "quantity": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 18,
+              "read": 16
+            },
+            "country": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 20,
+              "read": 18
+            },
+            "readyInDays": {
+              "correct": 16,
+              "blank": 4,
+              "wrong": 0,
+              "stated": 20,
+              "read": 16
+            }
+          },
+          "total": {
+            "correct": 70,
+            "blank": 10,
+            "wrong": 0,
+            "stated": 78,
+            "read": 68
+          },
+          "misses": [
+            {
+              "id": "en-heldout-ordinary-round3-1",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 9,
+              "got": null
+            },
+            {
+              "id": "en-heldout-ordinary-round3-8",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 5,
+              "got": null
+            },
+            {
+              "id": "en-heldout-ordinary-round3-9",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 0,
+              "got": null
+            },
+            {
+              "id": "en-heldout-ordinary-round3-10",
+              "field": "country",
+              "kind": "blank",
+              "expected": "PHL",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-3",
+              "field": "capability",
+              "kind": "blank",
+              "expected": "screen",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-3",
+              "field": "quantity",
+              "kind": "blank",
+              "expected": 2,
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-3",
+              "field": "country",
+              "kind": "blank",
+              "expected": "JPN",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-3",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 0,
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-4",
+              "field": "capability",
+              "kind": "blank",
+              "expected": "room",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-4",
+              "field": "quantity",
+              "kind": "blank",
+              "expected": 1,
+              "got": null
+            }
+          ]
+        },
+        "hard": {
+          "sentences": 20,
+          "allCorrect": 10,
+          "wrongSentences": 6,
+          "fields": {
+            "capability": {
+              "correct": 14,
+              "blank": 1,
+              "wrong": 5,
+              "stated": 10,
+              "read": 9
+            },
+            "quantity": {
+              "correct": 14,
+              "blank": 1,
+              "wrong": 5,
+              "stated": 6,
+              "read": 5
+            },
+            "country": {
+              "correct": 12,
+              "blank": 2,
+              "wrong": 6,
+              "stated": 12,
+              "read": 10
+            },
+            "readyInDays": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 4,
+              "read": 2
+            }
+          },
+          "total": {
+            "correct": 58,
+            "blank": 6,
+            "wrong": 16,
+            "stated": 32,
+            "read": 26
+          },
+          "misses": [
+            {
+              "id": "en-heldout-hard-round3-3",
+              "field": "capability",
+              "kind": "wrong",
+              "expected": null,
+              "got": "laptop"
+            },
+            {
+              "id": "en-heldout-hard-round3-3",
+              "field": "quantity",
+              "kind": "wrong",
+              "expected": null,
+              "got": 18
+            },
+            {
+              "id": "en-heldout-hard-round3-3",
+              "field": "country",
+              "kind": "wrong",
+              "expected": null,
+              "got": "NLD"
+            },
+            {
+              "id": "en-heldout-hard-round3-5",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 7,
+              "got": null
+            },
+            {
+              "id": "en-heldout-hard-round3-6",
+              "field": "capability",
+              "kind": "blank",
+              "expected": "laptop",
+              "got": null
+            },
+            {
+              "id": "en-heldout-hard-round3-6",
+              "field": "quantity",
+              "kind": "blank",
+              "expected": 8,
+              "got": null
+            },
+            {
+              "id": "en-heldout-hard-round3-6",
+              "field": "country",
+              "kind": "blank",
+              "expected": "NZL",
+              "got": null
+            },
+            {
+              "id": "en-heldout-hard-round3-7",
+              "field": "capability",
+              "kind": "wrong",
+              "expected": null,
+              "got": "laptop"
+            },
+            {
+              "id": "en-heldout-hard-round3-7",
+              "field": "quantity",
+              "kind": "wrong",
+              "expected": null,
+              "got": 20
+            },
+            {
+              "id": "en-heldout-hard-round3-7",
+              "field": "country",
+              "kind": "wrong",
+              "expected": null,
+              "got": "ESP"
+            },
+            {
+              "id": "zh-heldout-hard-round3-1",
+              "field": "capability",
+              "kind": "wrong",
+              "expected": null,
+              "got": "laptop"
+            },
+            {
+              "id": "zh-heldout-hard-round3-1",
+              "field": "quantity",
+              "kind": "wrong",
+              "expected": null,
+              "got": 25
+            },
+            {
+              "id": "zh-heldout-hard-round3-1",
+              "field": "country",
+              "kind": "wrong",
+              "expected": null,
+              "got": "DEU"
+            },
+            {
+              "id": "zh-heldout-hard-round3-2",
+              "field": "capability",
+              "kind": "wrong",
+              "expected": null,
+              "got": "laptop"
+            },
+            {
+              "id": "zh-heldout-hard-round3-2",
+              "field": "quantity",
+              "kind": "wrong",
+              "expected": null,
+              "got": 60
+            },
+            {
+              "id": "zh-heldout-hard-round3-2",
+              "field": "country",
+              "kind": "wrong",
+              "expected": null,
+              "got": "USA"
+            },
+            {
+              "id": "zh-heldout-hard-round3-3",
+              "field": "capability",
+              "kind": "wrong",
+              "expected": null,
+              "got": "laptop"
+            },
+            {
+              "id": "zh-heldout-hard-round3-3",
+              "field": "quantity",
+              "kind": "wrong",
+              "expected": null,
+              "got": 18
+            },
+            {
+              "id": "zh-heldout-hard-round3-3",
+              "field": "country",
+              "kind": "wrong",
+              "expected": null,
+              "got": "NLD"
+            },
+            {
+              "id": "zh-heldout-hard-round3-5",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 7,
+              "got": null
+            },
+            {
+              "id": "zh-heldout-hard-round3-6",
+              "field": "country",
+              "kind": "blank",
+              "expected": "NZL",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-hard-round3-7",
+              "field": "country",
+              "kind": "wrong",
+              "expected": null,
+              "got": "ESP"
+            }
+          ]
+        }
+      },
+      "current": {
+        "ordinary": {
+          "sentences": 20,
+          "allCorrect": 16,
+          "wrongSentences": 0,
+          "fields": {
+            "capability": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 20,
+              "read": 18
+            },
+            "quantity": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 18,
+              "read": 16
+            },
+            "country": {
+              "correct": 19,
+              "blank": 1,
+              "wrong": 0,
+              "stated": 20,
+              "read": 19
+            },
+            "readyInDays": {
+              "correct": 19,
+              "blank": 1,
+              "wrong": 0,
+              "stated": 20,
+              "read": 19
+            }
+          },
+          "total": {
+            "correct": 74,
+            "blank": 6,
+            "wrong": 0,
+            "stated": 78,
+            "read": 72
+          },
+          "misses": [
+            {
+              "id": "en-heldout-ordinary-round3-1",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 9,
+              "got": null
+            },
+            {
+              "id": "en-heldout-ordinary-round3-10",
+              "field": "country",
+              "kind": "blank",
+              "expected": "PHL",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-3",
+              "field": "capability",
+              "kind": "blank",
+              "expected": "screen",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-3",
+              "field": "quantity",
+              "kind": "blank",
+              "expected": 2,
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-4",
+              "field": "capability",
+              "kind": "blank",
+              "expected": "room",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-ordinary-round3-4",
+              "field": "quantity",
+              "kind": "blank",
+              "expected": 1,
+              "got": null
+            }
+          ]
+        },
+        "hard": {
+          "sentences": 20,
+          "allCorrect": 16,
+          "wrongSentences": 0,
+          "fields": {
+            "capability": {
+              "correct": 19,
+              "blank": 1,
+              "wrong": 0,
+              "stated": 10,
+              "read": 9
+            },
+            "quantity": {
+              "correct": 19,
+              "blank": 1,
+              "wrong": 0,
+              "stated": 6,
+              "read": 5
+            },
+            "country": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 12,
+              "read": 10
+            },
+            "readyInDays": {
+              "correct": 18,
+              "blank": 2,
+              "wrong": 0,
+              "stated": 4,
+              "read": 2
+            }
+          },
+          "total": {
+            "correct": 74,
+            "blank": 6,
+            "wrong": 0,
+            "stated": 32,
+            "read": 26
+          },
+          "misses": [
+            {
+              "id": "en-heldout-hard-round3-5",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 7,
+              "got": null
+            },
+            {
+              "id": "en-heldout-hard-round3-6",
+              "field": "capability",
+              "kind": "blank",
+              "expected": "laptop",
+              "got": null
+            },
+            {
+              "id": "en-heldout-hard-round3-6",
+              "field": "quantity",
+              "kind": "blank",
+              "expected": 8,
+              "got": null
+            },
+            {
+              "id": "en-heldout-hard-round3-6",
+              "field": "country",
+              "kind": "blank",
+              "expected": "NZL",
+              "got": null
+            },
+            {
+              "id": "zh-heldout-hard-round3-5",
+              "field": "readyInDays",
+              "kind": "blank",
+              "expected": 7,
+              "got": null
+            },
+            {
+              "id": "zh-heldout-hard-round3-6",
+              "field": "country",
+              "kind": "blank",
+              "expected": "NZL",
               "got": null
             }
           ]

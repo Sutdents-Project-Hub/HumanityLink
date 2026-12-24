@@ -1,8 +1,9 @@
 import type { OfferCase } from './offer-cases'
 
 /*
- * Two rounds of forty sentences, both written on 2026-12-24 after the reader was frozen, with the answers written before it saw them.
+ * Three rounds of forty sentences. The first two were written on 2026-12-24 after the reader was frozen, with the answers written before it saw them.
  * Round 1 led to changes in the reader, so round 2 was written for the changed one. The labelling rules are those in offer-cases.ts.
+ * Round 3 was written on 2026-12-25, after the changes of the second review were frozen. The same author wrote the sentences and the rules.
  * The first score of each round is kept in bench/results/offer-reading.json as `firstRun`. Do not edit a round after its first run.
  */
 const make = (lang: OfferCase['lang'], kind: OfferCase['kind']) => (id: string, text: string, expect: OfferCase['expect'] = {}): OfferCase =>
@@ -13,6 +14,8 @@ const zh = make('zh', 'ordinary')
 const zhHard = make('zh', 'hard')
 const again = (add: ReturnType<typeof make>) => (id: string, ...rest: [string, OfferCase['expect']?]) => add(`round2-${id}`, ...rest)
 const [en2, enHard2, zh2, zhHard2] = [en, enHard, zh, zhHard].map(again)
+const third = (add: ReturnType<typeof make>) => (id: string, ...rest: [string, OfferCase['expect']?]) => add(`round3-${id}`, ...rest)
+const [en3, enHard3, zh3, zhHard3] = [en, enHard, zh, zhHard].map(third)
 
 const first: OfferCase[] = [
   en('1', 'Our law firm in Manchester just upgraded, so we have 28 laptops to pass on. We can hand them over in 12 days.', { capability: 'laptop', quantity: 28, country: 'GBR', readyInDays: 12 }),
@@ -106,4 +109,50 @@ const second: OfferCase[] = [
   zhHard2('10', '我住台中，每週二晚上可以線上教姆祖祖的孩子英文，為期十週。', { capability: 'teaching', country: 'TWN' }),
 ]
 
-export const heldOutRounds: OfferCase[][] = [first, second]
+const last: OfferCase[] = [
+  en3('1', 'Our bank branch in Denver is replacing its computers. 35 laptops are up for adoption and can leave in 9 days.', { capability: 'laptop', quantity: 35, country: 'USA', readyInDays: 9 }),
+  en3('2', "I'm a retired teacher in Edinburgh. I can give English lessons to 6 people online, starting in 3 days.", { capability: 'teaching', quantity: 6, country: 'GBR', readyInDays: 3 }),
+  en3('3', "Two projectors, barely used, in our Fukuoka office. Take them whenever you like, they're ready today.", { capability: 'screen', quantity: 2, country: 'JPN', readyInDays: 0 }),
+  en3('4', 'The church in Tauranga has one large room free for classes from tomorrow.', { capability: 'room', quantity: 1, country: 'NZL', readyInDays: 1 }),
+  en3('5', 'We can supply 4 portable generators from Busan, ready to go in a fortnight.', { capability: 'power', quantity: 4, country: 'KOR', readyInDays: 14 }),
+  en3('6', 'I speak Spanish and English and live in Puebla. I can interpret for your group, ready in 2 days.', { capability: 'interpreter', country: 'MEX', readyInDays: 2 }),
+  en3('7', 'Hi, we collected 50 plug adapters in Utrecht. They can be mailed in 6 days.', { capability: 'plug-adapter', quantity: 50, country: 'NLD', readyInDays: 6 }),
+  en3('8', 'Our student union in Ottawa would like to donate 13 laptops. All of them work. Pick-up is possible in 5 days.', { capability: 'laptop', quantity: 13, country: 'CAN', readyInDays: 5 }),
+  en3('9', 'We have three wifi hotspots sitting in a drawer in Curitiba, yours now if you want them.', { capability: 'internet', quantity: 3, country: 'BRA', readyInDays: 0 }),
+  en3('10', 'Two volunteers from our club in Davao can help at home with cleaning, ready in 4 days.', { capability: 'home-help', quantity: 2, country: 'PHL', readyInDays: 4 }),
+
+  enHard3('1', 'The 25 laptops in Leipzig were snapped up within an hour, thank you all.'),
+  enHard3('2', 'A friend of a friend in Seattle supposedly has 60 laptops to give.'),
+  enHard3('3', 'If head office signs the papers, 18 laptops in Rotterdam are yours.'),
+  enHard3('4', 'We have 12 laptops in Hiroshima, sorry, I counted again, 11.', { capability: 'laptop', country: 'JPN' }),
+  enHard3('5', "We're sending help to Blantyre: 9 laptops, which leave from Glasgow in 7 days.", { capability: 'laptop', quantity: 9, country: 'GBR', readyInDays: 7 }),
+  enHard3('6', "Please don't send laptops to us in Auckland; we have 8 of our own to give away.", { capability: 'laptop', quantity: 8, country: 'NZL' }),
+  enHard3('7', 'For a lesson on adverts I wrote: free laptops, 20 pieces, Barcelona.'),
+  enHard3('8', 'Our 10 projectors in Nantes come back from repair in about a week and can then be lent.', { capability: 'screen', quantity: 10, country: 'FRA' }),
+  enHard3('9', 'I can teach in Bogota, but only groups of up to 15.', { capability: 'teaching', country: 'COL' }),
+  enHard3('10', 'The laptop sleeves are in Taichung, 40 of them, ready now.', { country: 'TWN', readyInDays: 0 }),
+
+  zh3('1', '公司在科隆汰換設備，有 44 台筆電可以送人，九天後能寄出。', { capability: 'laptop', quantity: 44, country: 'DEU', readyInDays: 9 }),
+  zh3('2', '我在愛丁堡教書多年，可以線上教 7 個人英文，三天後開始。', { capability: 'teaching', quantity: 7, country: 'GBR', readyInDays: 3 }),
+  zh3('3', '辦公室在福岡，有兩台幾乎沒用過的投影機，今天就可以來拿。', { capability: 'screen', quantity: 2, country: 'JPN', readyInDays: 0 }),
+  zh3('4', '基督城的教會有一間大教室空著，可以借你們上課，明天起就行。', { capability: 'room', quantity: 1, country: 'NZL', readyInDays: 1 }),
+  zh3('5', '釜山倉庫可以提供四台發電機，兩個星期後出貨。', { capability: 'power', quantity: 4, country: 'KOR', readyInDays: 14 }),
+  zh3('6', '我會中文和西班牙文，人在普埃布拉，可以當口譯，後天開始有空。', { capability: 'interpreter', country: 'MEX', readyInDays: 2 }),
+  zh3('7', '我們在海牙收集了 50 個轉接頭，六天後可以寄。', { capability: 'plug-adapter', quantity: 50, country: 'NLD', readyInDays: 6 }),
+  zh3('8', '渥太華學生會想捐 13 台筆電，都能正常使用，五天後可以取件。', { capability: 'laptop', quantity: 13, country: 'CAN', readyInDays: 5 }),
+  zh3('9', '里約的辦公室有三台行動網路分享器沒在用，現在就可以給你們。', { capability: 'internet', quantity: 3, country: 'BRA', readyInDays: 0 }),
+  zh3('10', '達沃有兩位志工可以到府打掃，四天後可以開始。', { capability: 'home-help', quantity: 2, country: 'PHL', readyInDays: 4 }),
+
+  zhHard3('1', '萊比錫那 25 台筆電一小時內就被搶光了，謝謝大家。'),
+  zhHard3('2', '朋友的朋友好像有六十台筆電要給人，在西雅圖。'),
+  zhHard3('3', '總公司簽字以後，鹿特丹的 18 台筆電才歸你們。'),
+  zhHard3('4', '廣島有十二台筆電，剛又數了一次，是十一台。', { capability: 'laptop', country: 'JPN' }),
+  zhHard3('5', '九台筆電要送到布蘭太爾，七天後從格拉斯哥出發。', { capability: 'laptop', quantity: 9, country: 'GBR', readyInDays: 7 }),
+  zhHard3('6', '奧克蘭這邊不缺筆電，反而有八台可以送你們。', { capability: 'laptop', quantity: 8, country: 'NZL' }),
+  zhHard3('7', '上課練習寫廣告：免費筆電二十台，巴塞隆納。'),
+  zhHard3('8', '十台投影機還在里昂送修，大約一週後拿回來就能借。', { capability: 'screen', quantity: 10, country: 'FRA' }),
+  zhHard3('9', '我可以在波哥大教課，一班最多十五人。', { capability: 'teaching', country: 'COL' }),
+  zhHard3('10', '台中有四十個筆電保護套，現在就能拿。', { country: 'TWN', readyInDays: 0 }),
+]
+
+export const heldOutRounds: OfferCase[][] = [first, second, last]

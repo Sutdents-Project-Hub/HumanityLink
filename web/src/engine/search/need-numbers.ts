@@ -9,13 +9,14 @@ const units: Record<string, number> = { 十: 10, 百: 100, 千: 1000 }
 const ones = Object.keys(small).sort((a, b) => b.length - a.length).join('|')
 const words = `(?:(?:${Object.keys(tens).join('|')})(?:[- ](?:${ones}))?|${ones})`
 /** One number, as digits, English words or Chinese numerals. It never starts inside another number, date, time or ordinal. */
-export const number = `(?<![a-z\\d第#-]|\\d[.,/:])(?:\\d{1,3}(?:,\\d{3})+|\\d+|(?:a|${words}) hundred(?: (?:and )?${words})?|a dozen|${words}(?![a-z])|[零一二兩两三四五六七八九十百千]+)(?![\\d/:]|\\.\\d|,\\d{3})`
+export const number = `(?<![a-z\\d第#-]|\\d[.,/:])(?:\\d{1,3}(?:,\\d{3})+|\\d+|(?:a|${words}) hundred(?: (?:and )?${words})?|(?:half )?a dozen|(?:two|three|four|five|six) dozen|${words}(?![a-z]| dozen)|[零一二兩两三四五六七八九十百千]+)(?![\\d/:]|\\.\\d|,\\d{3})`
 
 /** NaN for anything that is not one plain number, such as 三四十, which means "thirty or forty". */
 export function toNumber(raw: string): number {
   const text = raw.toLowerCase().trim()
   if (/^\d/.test(text)) return Number(text.replaceAll(',', ''))
-  if (text === 'a dozen') return 12
+  const dozen = /^(half a|a|\w+) dozen$/.exec(text)
+  if (dozen) return 12 * (dozen[1] === 'a' ? 1 : dozen[1] === 'half a' ? 0.5 : small[dozen[1]])
   const hundred = /^(.+?) hundred(?: (?:and )?(.+))?$/.exec(text)
   if (hundred) return (hundred[1] === 'a' ? 1 : toNumber(hundred[1])) * 100 + (hundred[2] ? toNumber(hundred[2]) : 0)
   if (/^[a-z]/.test(text)) {
