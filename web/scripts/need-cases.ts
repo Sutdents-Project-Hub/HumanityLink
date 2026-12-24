@@ -93,7 +93,7 @@ export const needCases: NeedCase[] = [
   zh('donor', '其實是捐贈', '我要捐五台筆電', {}, ['text:offer']),
   zh('seoul', '日期斜線', '1/15 前要 3 間場地，首爾，可以早上 10 點到 12 點', { country: 'KOR', city: '首爾', hours: [10, 12], by: '2027-01-14', items: { room: 3 } }),
   zh('undecided', '互相矛盾', '馬拉威或肯亞，還沒決定，要教 40 個學生', { people: 40, items: { teaching: 40 } }, ['country:several']),
-  zh('tablets', '不在能力清單', '學校沒有網路，但是有電，需要 10 臺平板', { audience: 'children', power: true, internet: false }, ['items:missing']),
+  zh('tablets', '不在能力清單', '學校沒有網路，但是有電，需要 10 臺平板', { audience: 'children', power: true, internet: false }, ['items:unsupported']),
   zh('taichung', '家庭', '一家五口，在台中，想學英文', { country: 'TWN', city: '台中', people: 5, audience: 'family', items: { teaching: 5 } }),
   zh('weeks', '期間不是期限', '課程要八週，每週兩次，在奈洛比，需要老師', { country: 'KEN', city: '奈洛比', items: { teaching: null } }, ['by:missing']),
   zh('next-month', '資訊不全', '下個月要', {}, ['items:missing']),

@@ -173,6 +173,8 @@ export function acceptModelReading(value: unknown, input: string, today: string)
         : item.capability === 'teaching' ? quantity === form.people
           : named.length === 1 && named[0].amount === quantity && !(known && namedItems(text).some(thing => thing.capability === item.capability && thing.amount !== undefined)))))
     form.items.push(needItem(item.capability, counted ? quantity : null))
+    const question = rules.issues.find(issue => issue.field === 'items' && issue.code === 'quantity' && issue.capability === item.capability)
+    if (!counted && question) issues.push(question)
   }
   // Show the person the words behind each value that survived the checks.
   const quotes: Record<string, string> = {}

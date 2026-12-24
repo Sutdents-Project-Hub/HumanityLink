@@ -1,5 +1,5 @@
 import { countryCodes, places } from '../engine/knowledge/countries'
-import { DAY, type Capability, type Need, type Offer, type Place, type Slot, worldSchema } from '../engine/model'
+import { DAY, reserveOfferPrefix, type Capability, type Need, type Offer, type Place, type Slot, worldSchema } from '../engine/model'
 
 export const scenarioAt = Date.UTC(2026, 11, 24, 12)
 export const fictionalNotice = 'Simulated. All organizations, offers, needs, replies and deliveries in this world are fictional.'
@@ -158,7 +158,7 @@ export const fictionalWorld = worldSchema.parse({ at: scenarioAt, needs: [...fea
  */
 const spareReach = countryCodes.filter(country => !['MWI', 'COL', 'KEN'].includes(country))
 const spare = (id: string, capability: Capability, country: keyof typeof places, quantity: number, details: Partial<Offer>) =>
-  offer(`spare-${id}`, hosts[country], capability, places[country], { quantity, reliability: 87, readyInDays: 3, cost: 6, ...details })
+  offer(`${reserveOfferPrefix}${id}`, hosts[country], capability, places[country], { quantity, reliability: 87, readyInDays: 3, cost: 6, ...details })
 const goods = (country: string) => ({ reach: spareReach.filter(code => code !== country) })
 const lessons = (languages: string[], hours: [number, number]) => ({ remote: true, languages, hours })
 const spareOffers = [

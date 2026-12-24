@@ -285,3 +285,41 @@ test('planning, risk and follow-up data carry localization inputs', () => {
   const risky = solveNeed(family, [{ ...offer, reliability: 80 }], scenarioAt)
   expect(risky.risks).toMatchObject([{ code: 'low-reliability', offerId: offer.id }])
 })
+
+test('invitations carry the actual adapter and converter assigned to the partner', () => {
+  const plan = findPlan(schoolRun)
+  const offers = schoolRun.world.offers.filter(offer => offer.conversion && plan.pieces.some(piece => piece.offerId === offer.id))
+  expect(new Set(offers.map(offer => offer.capability))).toEqual(new Set(['plug-adapter', 'voltage-converter']))
+  for (const offer of offers) {
+    const { fragment, run } = issueInvitation(schoolRun, 'school', offer.org, stamp, stamp + DAY, secret)
+    const body = readInvitation(fragment, stamp)
+    expect(body.assignments.find(piece => piece.offerId === offer.id)).toMatchObject({ conversion: offer.conversion })
+    expect(() => applyReply(run, createReply(fragment, 'accept', stamp), stamp, secret)).not.toThrow()
+  }
+})
+
+
+test('a version one invitation created before conversions still opens and accepts', () => {
+  // Captured from db4b03f for the fictional Mzuzu Parcel Desk.
+  const legacy = [
+    '#invite=eyJib2R5Ijp7InZlcnNpb24iOjEsImlkIjoiaW52aXRhdGlvbi1iMjEyNzNlM2ZlN2VhYmU3ODk2ZmVmNjIiLCJuZWVk',
+    'SWQiOiJzY2hvb2wiLCJwYXJ0bmVyIjoiTXp1enUgUGFyY2VsIERlc2siLCJpc3N1ZWQiOjE3OTgxMTM2NjAwMDAsImV4cGlyZXMi',
+    'OjE3OTgyMDAwNjAwMDAsImFzc2lnbm1lbnRzIjpbeyJzbG90SWQiOiJwaWVjZS1lZWQyNzI1ZDZlMDIiLCJvZmZlcklkIjoibXp1',
+    'enUtYWRhcHRlcnMiLCJxdWFudGl0eSI6MTIsInBsYW5uZWRBdCI6MTc5ODExMzYwMDAwMCwiYXJyaXZlcyI6MTc5ODIwMDAwMDAw',
+    'MCwiY2FwYWJpbGl0eSI6InBsdWctYWRhcHRlciIsImNpdHkiOiJNenV6dSBkaXN0cmljdCIsImNvdW50cnkiOiJNV0kifSx7InNs',
+    'b3RJZCI6InBpZWNlLWNhN2M4NjAzYzExZSIsIm9mZmVySWQiOiJtenV6dS1yZWNlaXZlciIsInF1YW50aXR5IjoxLCJwbGFubmVk',
+    'QXQiOjE3OTgxMTM2MDAwMDAsImFycml2ZXMiOjE3OTgyMDAwMDAwMDAsImNhcGFiaWxpdHkiOiJyZWNlaXZlciIsImNpdHkiOiJN',
+    'enV6dSBkaXN0cmljdCIsImNvdW50cnkiOiJNV0kifSx7InNsb3RJZCI6InBpZWNlLTFhMzI1YzliNjdlZCIsIm9mZmVySWQiOiJt',
+    'enV6dS1jb252ZXJ0ZXJzIiwicXVhbnRpdHkiOjEyLCJwbGFubmVkQXQiOjE3OTgxMTM2MDAwMDAsImFycml2ZXMiOjE3OTgyMDAw',
+    'MDAwMDAsImNhcGFiaWxpdHkiOiJ2b2x0YWdlLWNvbnZlcnRlciIsImNpdHkiOiJNenV6dSBkaXN0cmljdCIsImNvdW50cnkiOiJN',
+    'V0kifV19LCJmaW5nZXJwcmludCI6IjdlNDBkOWZiZjVmOTBlYzQwYWNhMDE5OTM4MWVjOTFkMjkzOTZhZjMyOWNmMzJhOGQxNGNm',
+    'YmE5ZTRlNzVkNjMiLCJhY2NlcHQiOiJiOGYxZjFmYzJkNmQ4ZDJlNGIzMmU5ZjA1NDdiYmM1YWQ5MmQ4NTEzNTQyYjk0ZTIzMTI1',
+    'NDc3NWZlODhlMDJiIiwiZGVjbGluZSI6ImIxZjZlZGMwMDUxMDFjMDJhZWUxMjM4YmVhNjAwYjRjZDYxM2IxNDliMmZmMzk3ZmFm',
+    'NzZjMDNmZGZhYjdhYjIifQ',
+  ].join('')
+  const body = readInvitation(legacy, stamp)
+  expect(body.assignments.every(piece => piece.conversion === undefined)).toBe(true)
+  const { run } = issueInvitation(schoolRun, 'school', body.partner, stamp, stamp + DAY, secret)
+  const accepted = applyReply(run, createReply(legacy, 'accept', stamp), stamp, secret)
+  expect(accepted.events.at(-1)).toMatchObject({ type: 'accepted', data: { invitation: body.id } })
+})

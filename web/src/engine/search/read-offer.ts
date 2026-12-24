@@ -5,6 +5,7 @@ import { readPlace } from './offer-place.js'
 import { clean, findAmounts, openEnded, partlyWorking, unique } from './offer-text.js'
 import { readThings } from './offer-things.js'
 import { readReady } from './offer-time.js'
+import { personalDetails } from './personal.js'
 import { unpack } from './packs.js'
 import { live, type Standing, without } from './standing.js'
 
@@ -102,6 +103,7 @@ export function confirmedOffer(form: unknown, details: unknown) {
     site: placeSchema.optional(), reach: z.array(country).default([]), vetted: z.boolean().default(false),
     sourceVoltage: z.number().optional(), targetVoltage: z.number().optional(),
   }).parse(details)
+  if (personalDetails(info.org).length) throw new Error('Use a group name without an email address or phone number.')
   const missing = missingElectrical(fields.capability, info)
   if (missing.length) throw new Error(`Laptops and screens need a plug type and an input voltage range. Missing: ${missing.join(', ')}`)
   const electrical = fields.capability === 'laptop' || fields.capability === 'screen' ? { plug: info.plug, input: [info.minVoltage, info.maxVoltage] } : undefined

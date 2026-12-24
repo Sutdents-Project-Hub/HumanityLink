@@ -12,6 +12,11 @@ const instant = z.number().int().min(0).max(4_102_444_800_000)
 const language = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/)
 const country = z.string().regex(/^[A-Z]{3}$/)
 // Asking the browser about a time zone is slow, and a world names the same few hundreds of times.
+export const ownNeedPrefix = 'own-'
+export const reserveOfferPrefix = 'spare-'
+/** These demo reserves are available only for requests written by a visitor. */
+export const offerForNeed = (needId: string, offerId: string) => !offerId.startsWith(reserveOfferPrefix) || needId.startsWith(ownNeedPrefix)
+
 const knownZones = new Set<string>()
 const isZone = (zone: string) => {
   if (knownZones.has(zone)) return true
@@ -57,6 +62,7 @@ export const needSchema = z.object({
   hours, slots: z.array(slotSchema).min(1).max(20),
   /** Classes avoid Saturday and Sunday at the site unless the people asking said a weekend works. */
   weekends: z.boolean().optional(),
+  weekendsOnly: z.boolean().optional(),
 }).refine(need => new Set(need.slots.map(slot => slot.id)).size === need.slots.length && need.slots.every(slot =>
   externalId.safeParse(slot.id).success && slot.origin === 'asked' && sameSite(slot.place, need.place) && slot.place.zone === need.place.zone &&
   slot.place.voltage === need.place.voltage && slot.place.power === need.place.power && slot.place.internet === need.place.internet &&
@@ -82,7 +88,7 @@ export const findingSchema = z.object({
   message: text, slotId: id.optional(), offerId: id.optional(), needId: id.optional(),
   reason: z.enum(['invalid-plan', 'changed-request', 'unknown-slot', 'wrong-site', 'inventory',
     'unmet-dependency', 'duplicate-assignment', 'invalid-assignment', 'unexpected-session', 'untriggered-slot', 'slot-quantity',
-    'totals', 'date-passed', 'weekend', 'confirmed-elsewhere']).optional(),
+    'totals', 'date-passed', 'weekend', 'weekend-only', 'confirmed-elsewhere']).optional(),
   params: z.object({
     required: z.number().int().optional(), allocated: z.number().int().optional(), urgentNeedId: id.optional(),
     dependencySlotId: id.optional(), requiredBy: instant.optional(),

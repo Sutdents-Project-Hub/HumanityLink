@@ -1,4 +1,4 @@
-import { sameSite, isGoods, priority, type Capability, type Need, type Offer, type Piece, type Plan, type Slot, type World } from '../model'
+import { offerForNeed, sameSite, isGoods, priority, type Capability, type Need, type Offer, type Piece, type Plan, type Slot, type World } from '../model'
 import { crossesBorder, policy, servedSlot } from '../knowledge/policy'
 import { dependencies, interpreterFits, isApart } from '../knowledge/rules'
 import { addDays, clock, dayAfter, dayNumber, firstSession, inTime } from '../knowledge/time'
@@ -25,7 +25,7 @@ export function compareScore(a: readonly number[], b: readonly number[]) {
 }
 
 export function candidate(need: Need, slot: Slot, offer: Offer, at: number, offers: ReadonlyMap<string, Offer>) {
-  if (slot.capability !== offer.capability) return
+  if (slot.capability !== offer.capability || !offerForNeed(need.id, offer.id)) return
   // Goods are shipped and a connection can be provided from elsewhere. Rooms and people in person have to be there.
   const ships = isGoods(offer.capability) || offer.capability === 'internet'
   if (!offer.remote && !sameSite(offer.from, slot.place) && !(ships && offer.reach.includes(slot.place.country))) return
@@ -322,7 +322,7 @@ export interface Sharing {
 }
 
 /** Whether an offer can serve a need at all, before anything else is checked. */
-export const reaches = (need: Need, offer: Offer) => offer.remote || sameSite(offer.from, need.place) || offer.reach.includes(need.place.country)
+export const reaches = (need: Need, offer: Offer) => offerForNeed(need.id, offer.id) && (offer.remote || sameSite(offer.from, need.place) || offer.reach.includes(need.place.country))
 const proposed = (plan: Plan) => plan.pieces.filter(piece => piece.status === 'proposed')
 
 /**

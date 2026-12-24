@@ -81,7 +81,7 @@ const daytime = ([open, close]: readonly number[]) => [Math.max(open, policy.day
 const reasonable = ([open, close]: readonly number[]) => [close > policy.daytime[0] ? Math.max(open, policy.daytime[0]) : open, close]
 
 /**
- * The first full hour for a class from `ready` on. It falls on a weekday at the site unless the need allows weekends, inside the
+ * The first full hour for a class from `ready` on. It falls on a weekday at the site unless the need allows or requires weekends, inside the
  * hours the site is open, and ends by the deadline. A teacher in person has to be free then if they named hours. A remote
  * class needs an hour that is also daytime on both sides. The search compares the edges of those periods and no fixed grid,
  * so places 15 or 45 minutes apart find each other.
@@ -94,7 +94,7 @@ export function firstSession(ready: number, by: number, need: Need, offer: Offer
   if (site[1] <= site[0] || (teacher && teacher[1] <= teacher[0])) return
   const from = Math.ceil(ready / (15 * MINUTE)) * 15 * MINUTE
   for (let date = dateOf(from, zone); date <= dateOf(by, zone); date++) {
-    if (!need.weekends && isWeekend(date)) continue
+    if (need.weekendsOnly ? !isWeekend(date) : !need.weekends && isWeekend(date)) continue
     const [open, close] = period(date, site, zone)
     // The teacher's date can be the one before or after.
     for (const shift of teacher ? [-1, 0, 1] : [0]) {

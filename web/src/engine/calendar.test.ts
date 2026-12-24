@@ -255,3 +255,14 @@ test('the built-in story holds on every weekday and at every hour someone may op
   }
   expect(problems).toEqual([])
 }, 30_000)
+
+test('weekend-only classes skip weekdays and Reviewer independently rejects a weekday', () => {
+  const start = at('Asia/Taipei', '2026-12-21T08:00')
+  const wanted = need(site, start + 7 * DAY, [['room', 1], ['teaching', 1]], { weekendsOnly: true })
+  const offers = [offer('room', 'room'), offer('teacher', 'teaching')]
+  const run = only(start, wanted, offers)
+  expect(run.plans[0].complete).toBe(true)
+  expect(stamp(classOf(run)!.session!, site.zone)).toBe('2026-12-26T09:00')
+  const forced = withSession(run, at(site.zone, '2026-12-23T09:00'))
+  expect(reviewPlan(wanted, forced.plans[0], offers, start)).toContainEqual(expect.objectContaining({ code: 'hours', reason: 'weekend-only' }))
+})

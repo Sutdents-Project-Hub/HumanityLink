@@ -11,7 +11,13 @@ import { capabilitySchema, DAY, pieceSchema, type Event, type Piece, type Plan, 
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
 const decisionSchema = z.enum(['accept', 'decline'])
-const assignment = pieceSchema.omit({ status: true }).extend({ capability: capabilitySchema, city: z.string().max(500), country: z.enum(countryCodes) }).strict()
+const conversion = z.union([
+  z.object({ plug: z.string().max(500), socket: z.string().max(500) }).strict(),
+  z.object({ from: z.number().int().positive(), to: z.number().int().positive() }).strict(),
+])
+const assignment = pieceSchema.omit({ status: true }).extend({
+  capability: capabilitySchema, city: z.string().max(500), country: z.enum(countryCodes), conversion: conversion.optional(),
+}).strict()
 const timestamp = z.number().int().min(0).max(4_102_444_800_000)
 const inviteSchema = z.object({
   version: z.literal(1), id: z.string().regex(/^invitation-[0-9a-f]{24}$/), needId: z.string().max(45), partner: z.string().max(500), issued: timestamp, expires: timestamp,
@@ -73,11 +79,15 @@ function invitationId(run: Run, needId: string, partner: string, at: number, sec
 }
 
 function publicAssignments(run: Run, plan: Plan, partner: string, secret: string) {
+  const offers = new Map(run.world.offers.map(offer => [offer.id, offer]))
   return partnerPieces(run, plan, partner).filter(piece => piece.status === 'proposed').map(piece => {
     const slot = plan.slots.find(item => item.id === piece.slotId)!
+    const { from, to, plug, socket } = offers.get(piece.offerId)?.conversion ?? {}
+    const specification = slot.capability === 'plug-adapter' && plug && socket ? { plug, socket } :
+      slot.capability === 'voltage-converter' && from && to ? { from, to } : undefined
     return assignment.parse({
       slotId: slotCode(secret, plan.needId, piece.slotId), offerId: piece.offerId, quantity: piece.quantity, plannedAt: piece.plannedAt,
-      arrives: piece.arrives, session: piece.session, capability: slot.capability, city: slot.place.city, country: slot.place.country,
+      arrives: piece.arrives, session: piece.session, capability: slot.capability, city: slot.place.city, country: slot.place.country, conversion: specification,
     })
   })
 }
@@ -176,7 +186,12 @@ export function applyReply(input: Run, reply: string, at: number, secret: string
   if (!sent) throw new Error('This run never sent that invitation')
   const closed = input.events.some(event => event.data.invitation === body.id ? event !== sent :
     event.seq > sent.seq && event.taskId === needId && event.data.partner === partner && ['declined', 'withdrawn', 'delivery-failed'].includes(event.type))
-  const unchanged = (run: Run) => JSON.stringify(publicAssignments(run, findPlan(run, needId), partner, secret)) === JSON.stringify(body.assignments)
+  const unchanged = (run: Run) => {
+    const current = publicAssignments(run, findPlan(run, needId), partner, secret)
+    // Earlier v1 links omitted conversion details. Compare the terms those links actually carried.
+    const terms = current.map((item, index) => body.assignments[index]?.conversion === undefined ? { ...item, conversion: undefined } : item)
+    return JSON.stringify(terms) === JSON.stringify(body.assignments)
+  }
   if (closed || !unchanged(input)) throw new Error('This reply is stale or has already been applied')
   if (decision === 'decline') return removePartner(input, needId, partner, at, 'declined', body.id)
   checkDates(findPlan(input, needId), partnerPieces(input, findPlan(input, needId), partner).filter(piece => piece.status === 'proposed'), at)

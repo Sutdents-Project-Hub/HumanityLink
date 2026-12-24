@@ -5,7 +5,7 @@ import { policy } from '../knowledge/policy'
 import { dependencies, waitingFor } from '../knowledge/rules'
 import { dayAfter, dayNumber, pieceIsOver } from '../knowledge/time'
 import {
-  priority, runSchema, samePartner, type Assignment, type Capability, type Event, type Finding, type Need, type Offer, type Piece, type Plan, type Run, type World, needSchema, worldSchema,
+  offerForNeed, priority, runSchema, samePartner, type Assignment, type Capability, type Event, type Finding, type Need, type Offer, type Piece, type Plan, type Run, type World, needSchema, worldSchema,
 } from '../model'
 import { reviewFairness, reviewPlan } from '../review/reviewer'
 
@@ -256,7 +256,7 @@ function keepable(run: Run, need: Need, plan: Plan, at: number, remaining: Suppl
   confirmed.forEach(take)
   const classAt = Math.min(Infinity, ...confirmed.map(piece => piece.session ?? Infinity))
   let redated = 0
-  let open = plan.pieces.filter(piece => piece.status === 'proposed' && !excluded.has(piece.offerId) && take(piece)).flatMap(piece => {
+  let open = plan.pieces.filter(piece => piece.status === 'proposed' && !excluded.has(piece.offerId) && offerForNeed(need.id, piece.offerId) && take(piece)).flatMap(piece => {
     const offer = offers.get(piece.offerId)!
     if (keepsDate(piece, offer.org, invited, at, zone)) return [piece]
     const slot = plan.slots.find(item => item.id === piece.slotId)!

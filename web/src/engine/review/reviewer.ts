@@ -1,4 +1,4 @@
-import { sameSite, samePartner, DAY, isGoods, priority, type Finding, type Need, type Offer, type Piece, type Plan, type World } from '../model'
+import { offerForNeed, sameSite, samePartner, DAY, isGoods, priority, type Finding, type Need, type Offer, type Piece, type Plan, type World } from '../model'
 import { policy, requestedSupply, supportId } from '../knowledge/policy'
 
 function common(a: readonly string[], b: readonly string[]) { return a.some(value => b.includes(value)) }
@@ -29,13 +29,15 @@ function staysWithin(start: number, zone: string, [open, close]: readonly number
 }
 
 /** Everything wrong with the hour of a class. `after` is when the last thing it needs is promised for. */
-function lessonFault(need: Need, offer: Offer, start: number | undefined, after: number, by: number): 'hours' | 'weekend' | undefined {
+function lessonFault(need: Need, offer: Offer, start: number | undefined, after: number, by: number): 'hours' | 'weekend' | 'weekend-only' | undefined {
   const { zone } = need.place
   const daylight = (hours: readonly number[]) => offer.remote ? [Math.max(8, hours[0]), Math.min(18, hours[1])] : hours
   // What is promised for a date may arrive until that date is over.
   if (start === undefined || wall(start, zone).date <= wall(after, zone).date || start + lesson > by || !staysWithin(start, zone, daylight(need.hours))) return 'hours'
   if ((offer.remote || offer.hours) && !staysWithin(start, offer.from.zone, daylight(offer.hours ?? policy.daytime))) return 'hours'
-  return !need.weekends && wall(start, zone).weekend ? 'weekend' : undefined
+  const weekend = wall(start, zone).weekend
+  if (need.weekendsOnly) return weekend ? undefined : 'weekend-only'
+  return !need.weekends && weekend ? 'weekend' : undefined
 }
 
 /**
@@ -139,6 +141,9 @@ function reviewAssignments(need: Need, plan: Plan, offers: Offer[], at: number, 
       continue
     }
 
+    if (piece.status === 'proposed' && !offerForNeed(need.id, offer.id)) {
+      report('integrity', 'This reserve is only available for requests written by a visitor.', { ...piece, reason: 'invalid-assignment' })
+    }
     const original = need.slots.find(item => item.id === piece.slotId) ?? slot
     amounts.set(slot.id, (amounts.get(slot.id) ?? 0) + piece.quantity)
     const local = (source: Offer) => sameSite(source.from, need.place)
@@ -167,6 +172,7 @@ function reviewAssignments(need: Need, plan: Plan, offers: Offer[], at: number, 
     if (offer.capability === 'teaching') {
       const fault = lessonFault(need, offer, piece.session, Math.max(piece.arrives, setupBy), original.by)
       if (fault === 'weekend') report('hours', 'The class falls on a weekend, and nobody said that works.', { ...piece, reason: 'weekend' })
+      else if (fault === 'weekend-only') report('hours', 'The class falls on a weekday, and only weekends work.', { ...piece, reason: fault })
       else if (fault) report('hours', offer.remote ? 'The class lacks a full hour during daytime for both sites after setup.' :
         'The class lacks a full hour while the site is open, after everything is in place and before the deadline.', piece)
     } else if (piece.session !== undefined) {

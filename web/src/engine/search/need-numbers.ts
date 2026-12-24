@@ -11,6 +11,12 @@ const words = `(?:(?:${Object.keys(tens).join('|')})(?:[- ](?:${ones}))?|${ones}
 /** One number, as digits, English words or Chinese numerals. It never starts inside another number, date, time or ordinal. */
 export const number = `(?<![a-z\\d第#-]|\\d[.,/:])(?:\\d{1,3}(?:,\\d{3})+|\\d+|(?:a|${words}) hundred(?: (?:and )?${words})?|(?:half )?a dozen|(?:two|three|four|five|six) dozen|${words}(?![a-z]| dozen)|[零一二兩两三四五六七八九十百千]+)(?![\\d/:]|\\.\\d|,\\d{3})`
 
+/** Keep every part of a written count together, including signs, grouping marks and decimal points. */
+export const writtenNumber = String.raw`(?<![\d.,+−-])[+−-]?(?:\d+(?:[.,]\d+)*|\.\d+)(?!\d|[.,]\d)`
+
+export const toWrittenCount = (value: string) =>
+  /^(?:\d{1,3}(?:,\d{3})+|\d+)$/.test(value.trim()) ? Number(value.replaceAll(',', '')) : NaN
+
 /** NaN for anything that is not one plain number, such as 三四十, which means "thirty or forty". */
 export function toNumber(raw: string): number {
   const text = raw.toLowerCase().trim()
