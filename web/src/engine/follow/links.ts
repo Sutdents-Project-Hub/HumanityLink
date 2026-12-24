@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { z } from 'zod'
 import { countryCodes } from '../knowledge/countries'
+import { classesFor } from '../knowledge/policy'
 import { waitingFor } from '../knowledge/rules'
 import { inTime, pieceIsOver } from '../knowledge/time'
 import { reviewPlan } from '../review/reviewer'
@@ -17,6 +18,8 @@ const conversion = z.union([
 ])
 const assignment = pieceSchema.omit({ status: true }).extend({
   capability: capabilitySchema, city: z.string().max(500), country: z.enum(countryCodes), conversion: conversion.optional(),
+  /** Class hours for people who have to be there without teaching. Links from before this was added do not have it. */
+  classes: z.array(z.number().int().positive()).max(40).optional(),
 }).strict()
 const timestamp = z.number().int().min(0).max(4_102_444_800_000)
 const inviteSchema = z.object({
@@ -88,6 +91,7 @@ function publicAssignments(run: Run, plan: Plan, partner: string, secret: string
     return assignment.parse({
       slotId: slotCode(secret, plan.needId, piece.slotId), offerId: piece.offerId, quantity: piece.quantity, plannedAt: piece.plannedAt,
       arrives: piece.arrives, session: piece.session, capability: slot.capability, city: slot.place.city, country: slot.place.country, conversion: specification,
+      classes: classesFor(plan, piece.slotId, offers),
     })
   })
 }
@@ -188,8 +192,11 @@ export function applyReply(input: Run, reply: string, at: number, secret: string
     event.seq > sent.seq && event.taskId === needId && event.data.partner === partner && ['declined', 'withdrawn', 'delivery-failed'].includes(event.type))
   const unchanged = (run: Run) => {
     const current = publicAssignments(run, findPlan(run, needId), partner, secret)
-    // Earlier v1 links omitted conversion details. Compare the terms those links actually carried.
-    const terms = current.map((item, index) => body.assignments[index]?.conversion === undefined ? { ...item, conversion: undefined } : item)
+    // Earlier v1 links omitted conversion details and class hours. Compare the terms those links actually carried.
+    const terms = current.map((item, index) => {
+      const { conversion, classes } = body.assignments[index] ?? {}
+      return { ...item, conversion: conversion && item.conversion, classes: classes && item.classes }
+    })
     return JSON.stringify(terms) === JSON.stringify(body.assignments)
   }
   if (closed || !unchanged(input)) throw new Error('This reply is stale or has already been applied')

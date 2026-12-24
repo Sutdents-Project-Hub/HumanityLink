@@ -1,4 +1,5 @@
 import type { Run } from '../engine'
+import { classesFor } from '../engine/knowledge/policy'
 import type { InviteBody } from './engine-api'
 import { offerById, planFor } from './view'
 
@@ -15,8 +16,8 @@ function bodyOf(fragment: string): InviteBody | undefined {
   } catch { return undefined }
 }
 
-const terms = (item: { offerId: string; quantity: number; plannedAt: number; arrives: number; session?: number }) =>
-  [item.offerId, item.quantity, item.plannedAt, item.arrives, item.session ?? ''].join('|')
+const terms = (item: { offerId: string; quantity: number; plannedAt: number; arrives: number; session?: number; classes?: number[] }) =>
+  [item.offerId, item.quantity, item.plannedAt, item.arrives, item.session ?? '', item.classes?.join('+') ?? ''].join('|')
 
 export function isCurrent(run: Run, needId: string, org: string, fragment: string, at: number): boolean {
   const body = bodyOf(fragment)
@@ -24,7 +25,10 @@ export function isCurrent(run: Run, needId: string, org: string, fragment: strin
   if (!body || !plan || !body.id || body.expires <= at) return false
   const offers = offerById(run)
   const waiting = plan.pieces.filter(piece => piece.status === 'proposed' && offers.get(piece.offerId)?.org === org)
-  return waiting.length > 0 && waiting.map(terms).sort().join() === body.assignments.map(terms).sort().join()
+  // Links from before class hours were added say nothing about them.
+  const timed = body.assignments.some(item => item.classes)
+  const asked = waiting.map(piece => ({ ...piece, classes: timed ? classesFor(plan, piece.slotId, offers) : undefined }))
+  return waiting.length > 0 && asked.map(terms).sort().join() === body.assignments.map(terms).sort().join()
 }
 
 export function currentInvites(run: Run, invites: Invites, at: number): Invites {

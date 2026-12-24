@@ -3,6 +3,7 @@ import { fictionalWorld, scenarioAt } from '../data/fictional'
 import { audit } from '../../scripts/checker'
 import { exact } from '../../scripts/methods'
 import { makeWorld, random } from '../../scripts/worlds'
+import { isCurrent } from '../app/links'
 import {
   addOffer, applyReply, createReply, DAY, issueInvitation, places, readInvitation, readOffer, reportPartner, reviewFairness, reviewPlan,
   runSchema, sameSite, solveNeed, startRun, type Need, type Offer, type Plan, type Run,
@@ -320,6 +321,44 @@ test('a version one invitation created before conversions still opens and accept
   const body = readInvitation(legacy, stamp)
   expect(body.assignments.every(piece => piece.conversion === undefined)).toBe(true)
   const { run } = issueInvitation(schoolRun, 'school', body.partner, stamp, stamp + DAY, secret)
+  const accepted = applyReply(run, createReply(legacy, 'accept', stamp), stamp, secret)
+  expect(accepted.events.at(-1)).toMatchObject({ type: 'accepted', data: { invitation: body.id } })
+})
+
+test('people who have to be in the room are told when the class is', () => {
+  const [lesson] = findPlan(schoolRun).pieces.filter(piece => piece.session !== undefined)
+  for (const id of ['mzuzu-interpreter', 'mzuzu-companion']) {
+    const org = partnerOf(schoolRun, id)
+    const { fragment, run } = issueInvitation(schoolRun, 'school', org, stamp, stamp + DAY, secret)
+    expect(readInvitation(fragment, stamp).assignments).toEqual([expect.objectContaining({ offerId: id, classes: [lesson.session] })])
+    expect(isCurrent(run, 'school', org, fragment, stamp)).toBe(true)
+    expect(applyReply(run, createReply(fragment, 'accept', stamp), stamp, secret).events.at(-1)?.type).toBe('accepted')
+    // When the class moves, the link says something else than the plan.
+    const moved = { ...run, plans: run.plans.map(plan => ({ ...plan, pieces: plan.pieces.map(piece => piece.session === undefined ? piece : { ...piece, session: piece.session + DAY }) })) }
+    expect(isCurrent(moved, 'school', org, fragment, stamp)).toBe(false)
+  }
+  const goods = issueInvitation(schoolRun, 'school', partnerOf(schoolRun, 'mzuzu-adapters'), stamp, stamp + DAY, secret)
+  expect(readInvitation(goods.fragment, stamp).assignments.every(piece => piece.classes === undefined)).toBe(true)
+})
+
+test('an interpreter link from before class hours were added still opens and accepts', () => {
+  // Captured from 7b1495d for the fictional Mzuzu Language Helpers.
+  const legacy = [
+    '#invite=eyJib2R5Ijp7InZlcnNpb24iOjEsImlkIjoiaW52aXRhdGlvbi0xOTVlYTgxOWZhNzMxODQ3ZTdiZTMxNjYiLCJu',
+    'ZWVkSWQiOiJzY2hvb2wiLCJwYXJ0bmVyIjoiTXp1enUgTGFuZ3VhZ2UgSGVscGVycyIsImlzc3VlZCI6MTc5ODExMzY2MDAw',
+    'MCwiZXhwaXJlcyI6MTc5ODIwMDA2MDAwMCwiYXNzaWdubWVudHMiOlt7InNsb3RJZCI6InBpZWNlLTViMmNiMDNiNTljNiIs',
+    'Im9mZmVySWQiOiJtenV6dS1pbnRlcnByZXRlciIsInF1YW50aXR5IjoxLCJwbGFubmVkQXQiOjE3OTgxMTM2MDAwMDAsImFy',
+    'cml2ZXMiOjE3OTgyMDAwMDAwMDAsImNhcGFiaWxpdHkiOiJpbnRlcnByZXRlciIsImNpdHkiOiJNenV6dSBkaXN0cmljdCIs',
+    'ImNvdW50cnkiOiJNV0kifV19LCJmaW5nZXJwcmludCI6ImMzMmMyODQ5MzllMDgxZjNmZjc2OTk2ZDEzZDVlYWRjYzFhNWU1',
+    'YzNkODdlMWJkYTA1OWI5NDMyYzIxYmE3M2UiLCJhY2NlcHQiOiIxMTQwNDZjNjM3YzU1NjI0OGIwMzczZDIwNDZjNjc4MjVm',
+    'ZWU2MjAwODgyODg1ZGM4ZTRjMzU5NDhiM2M4YTE2IiwiZGVjbGluZSI6ImRkMjM1YzliMDRjMWU2OTIyYWY2MTYyNDU3YzZl',
+    'NzRhMWJlZGY2NmU3Y2RmMmZkOThmMThmOWQ2ZjFlNmJlOGIifQ',
+  ].join('')
+  const body = readInvitation(legacy, stamp)
+  expect(body.assignments).toEqual([expect.objectContaining({ capability: 'interpreter' })])
+  expect(body.assignments[0].classes).toBeUndefined()
+  const { run } = issueInvitation(schoolRun, 'school', body.partner, stamp, stamp + DAY, secret)
+  expect(isCurrent(run, 'school', body.partner, legacy, stamp)).toBe(true)
   const accepted = applyReply(run, createReply(legacy, 'accept', stamp), stamp, secret)
   expect(accepted.events.at(-1)).toMatchObject({ type: 'accepted', data: { invitation: body.id } })
 })

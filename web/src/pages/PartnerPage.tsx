@@ -139,7 +139,8 @@ export default function PartnerPage() {
               // Help that somebody offered here is not in the demo data, so its place comes from the plan in this browser.
               const from = known ?? plannerHere()?.run.world.offers.find(offer => offer.id === item.offerId)?.from
               const providerZone = from?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-              const apart = item.session !== undefined && fmt.dateTime(item.session, siteZone) !== fmt.dateTime(item.session, providerZone)
+              // An interpreter or a companion has to be there when the class is.
+              const classes = item.session === undefined ? item.classes ?? [] : [item.session]
               return (
                 <li key={pieceKey(item)}>
                   <div className="assignment">
@@ -151,21 +152,21 @@ export default function PartnerPage() {
                           ? <div><dt>{t('partner.conversion.voltage')}</dt><dd>{fmt.n(item.conversion.from)} → {fmt.n(item.conversion.to)} V</dd></div>
                           : <div><dt>{t('partner.conversion.plug')}</dt><dd>{item.conversion.plug} → {item.conversion.socket}</dd></div>)}
                         <div><dt>{t('partner.where')}</dt><dd><Flag country={item.country} decorative /> {fmt.place(fmt.city(item.city, item.country), item.country)}</dd></div>
-                        <div><dt>{t(item.session === undefined ? 'partner.arrive' : 'partner.session')}</dt><dd>{item.session === undefined ? fmt.date(item.arrives, siteZone) : fmt.dateTime(item.session, siteZone)}</dd></div>
+                        <div><dt>{t(classes.length ? 'partner.session' : 'partner.arrive')}</dt>{classes.length ? classes.map(at => <dd key={at}>{fmt.dateTime(at, siteZone)}</dd>) : <dd>{fmt.date(item.arrives, siteZone)}</dd>}</div>
                       </dl>
                     </div>
                   </div>
-                  {item.session !== undefined && (
-                    <div className="clocks">
-                      <figure className="clock"><Clock at={item.session} zone={siteZone} /><figcaption><strong>{fmt.time(item.session, siteZone)}</strong><span>{fmt.city(item.city, item.country)}</span></figcaption></figure>
-                      {apart && (
+                  {classes.map(at => (
+                    <div key={at} className="clocks">
+                      <figure className="clock"><Clock at={at} zone={siteZone} /><figcaption><strong>{fmt.time(at, siteZone)}</strong><span>{fmt.city(item.city, item.country)}</span></figcaption></figure>
+                      {fmt.dateTime(at, siteZone) !== fmt.dateTime(at, providerZone) && (
                         <>
                           <span className="clock-link" aria-hidden="true" />
-                          <figure className="clock"><Clock at={item.session} zone={providerZone} /><figcaption><strong>{fmt.time(item.session, providerZone)}</strong><span>{from ? fmt.city(from.city, from.country) : t('partner.clock.yours')}</span></figcaption></figure>
+                          <figure className="clock"><Clock at={at} zone={providerZone} /><figcaption><strong>{fmt.time(at, providerZone)}</strong><span>{from ? fmt.city(from.city, from.country) : t('partner.clock.yours')}</span></figcaption></figure>
                         </>
                       )}
                     </div>
-                  )}
+                  ))}
                 </li>
               )
             })}

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { dropExamples } from '../src/data/examples'
+import { audit } from './a11y'
 import { answerElsewhere, askEveryone, events, finishPlayback, partnerRow, pasteReply, planOf } from './helpers'
 
 const [replaceable, irreplaceable] = dropExamples.school
@@ -93,4 +94,27 @@ test('an open school invitation cannot be accepted after the partner declined in
   await expect(second.getByRole('heading', { name: 'This link is out of date' })).toBeVisible()
   await expect(second.getByText('Someone else is now assigned to this part.', { exact: false })).toBeVisible()
   await expect(second.getByText('The planner already knows.', { exact: false })).toHaveCount(0)
+})
+
+test('people who have to be in the room are told when the class is, in both places', async ({ page, browser }) => {
+  await askEveryone(page)
+  const { pieces } = await planOf(page, 'school')
+  const { session } = pieces.find(piece => piece.session !== undefined)!
+  const clock = (zone: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(session)
+  // Another country, so the visitor's own clock would be a different one.
+  const other = await browser.newContext({ timezoneId: 'Asia/Taipei', viewport: { width: 390, height: 844 } })
+  for (const offerId of ['mzuzu-interpreter', 'mzuzu-companion']) {
+    const { org } = pieces.find(piece => piece.offerId === offerId)!
+    const partner = await other.newPage()
+    await partner.goto((await partnerRow(page, org).getByRole('link', { name: 'Answer as them' }).getAttribute('href'))!)
+    const part = partner.locator('.assignment-list li')
+    await expect(part).toHaveCount(1)
+    await expect(part).toContainText('Class time')
+    await expect(part).not.toContainText('There by')
+    await expect(part.locator('dd').last()).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', timeZone: 'Africa/Blantyre' }).format(session))
+    await expect(part.locator('.clock').first()).toContainText(clock('Africa/Blantyre'))
+    expect(await audit(partner, offerId)).toEqual([])
+    await partner.close()
+  }
+  await other.close()
 })

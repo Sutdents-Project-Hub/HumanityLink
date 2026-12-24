@@ -1,4 +1,4 @@
-import { isGoods, type Capability, type Need, type Offer, type Slot } from '../model'
+import { isGoods, type Capability, type Need, type Offer, type Plan, type Slot } from '../model'
 
 export const policy = {
   borderDays: 7,
@@ -34,6 +34,20 @@ export function supportId(capability: Capability, slotId: string, offer: Offer) 
 
 /** The piece whose equipment or teacher a hidden piece serves. Empty for support that serves the whole site. */
 export const servedSlot = (id: string) => id.split(':').slice(2, -1).join(':')
+
+/**
+ * When somebody has to be in the room: every class for a companion, and the classes of the teachers an interpreter speaks for.
+ * Undefined for help that only has to be there by a date.
+ */
+export function classesFor(plan: Pick<Plan, 'pieces' | 'slots'>, slotId: string, offers: ReadonlyMap<string, Offer>): number[] | undefined {
+  const capability = plan.slots.find(slot => slot.id === slotId)?.capability
+  if (capability !== 'local-companion' && capability !== 'interpreter') return undefined
+  const classes = plan.pieces.filter(piece => {
+    const teacher = offers.get(piece.offerId)
+    return piece.session !== undefined && teacher && (capability === 'local-companion' || supportId(capability, piece.slotId, teacher) === slotId)
+  }).map(piece => piece.session!)
+  return [...new Set(classes)].sort((a, b) => a - b)
+}
 
 export const crossesBorder = (offer: Offer, slot: Slot) =>
   isGoods(offer.capability) && offer.from.country !== slot.place.country
