@@ -5,7 +5,7 @@ import { askable, citySchema, emptyNeedForm, inHorizon, maxPeople, maxQuantity, 
 import { number, toNumber } from './need-numbers.js'
 import { toTraditional } from './offer-text.js'
 import {
-  audiences, clean, dropInstructions, finishReading, isSource, namedItems, namesLanguage, notAskedIn, readableLanguages, readDeadline, readHours, readLanguages, readNeed, readPeople, shaky,
+  audiences, clean, dropInstructions, finishReading, isSource, namedIn, namedItems, namesLanguage, readableLanguages, readDeadline, readHours, readLanguages, readNeed, readPeople, shaky,
   type NeedReading,
 } from './read-need.js'
 import { live, standings, without } from './standing.js'
@@ -136,7 +136,8 @@ export function acceptModelReading(value: unknown, input: string, today: string)
   const searched = squash(text)
   const backed = (words: string) => squash(words).length > 0 && searched.includes(squash(words))
   const checks = states(raw, without(spoken, voided), today)
-  const doubted = (field: Known) => rules.issues.some(issue => issue.field === field)
+  // A count of people that only the safety net saw is no doubt about them.
+  const doubted = (field: Known) => rules.issues.some(issue => issue.field === field && !(field === 'people' && issue.code === 'unclear'))
   const settled = (field: Known) => { const known = rules.form[field]; return known === null || (Array.isArray(known) && !known.length) ? undefined : JSON.stringify(known) }
   const keep = <F extends Known>(field: F, shown: unknown = raw[field]?.value): boolean => {
     const words = raw[field]?.quote ?? ''
@@ -160,21 +161,21 @@ export function acceptModelReading(value: unknown, input: string, today: string)
   // What the rules could not plan or could not place stays said, whoever reads.
   issues.push(...rules.issues.filter(issue => issue.field === 'items' && !issue.capability))
   const dropped: NeedIssue[] = []
-  const notAsked = notAskedIn(spoken)
+  const named = namedIn(spoken)
   const seen = new Set<string>()
   for (const item of raw.items) {
     if (seen.has(item.capability) || !backed(item.quote)) continue
     seen.add(item.capability)
-    const named = namedItems(toTraditional(clean(item.quote))).filter(thing => thing.capability === item.capability)
+    const items = namedItems(toTraditional(clean(item.quote))).filter(thing => thing.capability === item.capability)
     const known = rules.form.items.find(other => other.capability === item.capability)
     // Words that name something else, or a thing they have or refuse, ask for nothing.
-    if (!named.length || (!known && notAsked.includes(item.capability))) { dropped.push({ field: 'items', code: 'unclear', found: [item.quote.trim()] }); continue }
+    if (!items.length || (!known && named.notAsked.includes(item.capability))) { dropped.push({ field: 'items', code: 'unclear', found: [item.quote.trim()] }); continue }
     const { quantity } = item
     const counted = quantity !== null && (known?.quantity === quantity || (known?.quantity == null && (
       ['power', 'internet', 'home-help'].includes(item.capability) ? quantity === 1
         // Teaching is counted in learners. Where the rules saw a count and left it open, so does this: "about ten", or two that differ.
         : item.capability === 'teaching' ? quantity === form.people
-          : named.length === 1 && named[0].amount === quantity && !(known && namedItems(text).some(thing => thing.capability === item.capability && thing.amount !== undefined)))))
+          : items.length === 1 && items[0].amount === quantity && !(known && namedItems(text).some(thing => thing.capability === item.capability && thing.amount !== undefined)))))
     form.items.push(needItem(item.capability, counted ? quantity : null))
     const question = rules.issues.find(issue => issue.field === 'items' && issue.code === 'quantity' && issue.capability === item.capability)
     if (!counted && question) issues.push(question)
@@ -188,5 +189,5 @@ export function acceptModelReading(value: unknown, input: string, today: string)
     if (words && value !== null && (!Array.isArray(value) || value.length)) quotes[field] = words
   }
   for (const item of raw.items) if (form.items.some(kept => kept.capability === item.capability)) quotes[`item:${item.capability}`] ??= item.quote.trim()
-  return { ...finishReading(form, issues, today), quotes }
+  return { ...finishReading(form, issues, today, named), quotes }
 }

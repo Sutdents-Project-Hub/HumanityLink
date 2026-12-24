@@ -14,7 +14,7 @@ const han = '[\\d一二兩三四五六七八九十半幾]+'
 /** Per kind: English words, then Chinese. */
 const kinds = {
   denied: ["no|not|never|none|neither|nor|nothing|nobody|no-?one|nowhere|cannot|(?:do|does|did|ca|wo|is|are|was|were|has|have|had|could|would|should)n['’]?t|without|lack(?:s|ing|ed)?|missing|unable|impossible|unavailable|refus(?:e|es|ed|ing)|instead of|rather than|except(?:ing|ions?)?|exclud(?:e|es|ed|ing)|excluded|apart from|other than|unless", '不(?!然|同)|沒|無|未(?!成年)|非(?![洲營])|勿|(?<![特分類性級識差個道區國告])別(?![人處])|除了|除外|以外|之外|除非|缺'],
-  past: ["used to|formerly|previously|last (?:year|month|week|term)|broken|broke|breaks?|fault(?:y|s)?|damaged|dead|down|off|gone|cut|stopped|stops|died|lost|expired|suspended|cancell?ed|disconnected|removed|replaced|stolen|sold|closed|shut|out of order|fail(?:s|ed|ing)?", '(?<![月日號天週年\\d]\\s*)[以之]前|曾|原本|原先|本來|過去(?!的)|壞|故障|(?<![診判])斷|停(?!車)|拔掉|拆|剪掉|拿掉|掛了|失效|過期|到期|關閉|關掉|取消|換掉|改裝|遺失'],
+  past: ["used to|forgot(?:ten)?|formerly|previously|last (?:year|month|week|term)|broken|broke|breaks?|fault(?:y|s)?|damaged|dead|down|off|gone|cut|stopped|stops|died|lost|expired|suspended|cancell?ed|disconnected|removed|replaced|stolen|sold|closed|shut|out of order|fail(?:s|ed|ing)?", '(?<![月日號天週年\\d]\\s*)[以之]前|曾|原本|原先|本來|過去(?!的)|壞|忘|故障|(?<![診判])斷|停(?!車)|拔掉|拆|剪掉|拿掉|掛了|失效|過期|到期|關閉|關掉|取消|換掉|改裝|遺失'],
   doubt: ["maybe|perhaps|possibly|probably|might|may(?! \\d)|could be|should be|not sure|unsure|think|guess|believe|suppose|hopefully|hope|hoping|depends?|depending|if|whether|as long as|as soon as|once(?! (?:an?|per|every|in)(?![a-z]))|provided(?: that)?|plan(?:s|ning)? to|trying|soon|someday|eventually|in (?:the )?future|later|waiting|pending|sort of|kind of|considering|prepaid|ask (?:us|me|first|for)|(?:please|must|need to|have to) ask|quote|negotiable|check first|to be (?:confirmed|decided|agreed)|tb[acd]|costs? money|(?:have|has) to pay", '可能|也許|或許|說不定|大概|差不多|好像|似乎|應該|聽說|猜|看情況|視(?![訊覺窗力頻障])|如果|要是|假如|若|萬一|只要|取決|打算|計畫|希望|預計|等(?=[到待補核有下])|[要得需]等(?!級)|將來|(?<![月日號天週年]\\s*)[以之]後|未來|正在|考慮|申請中|要[錢付]|付費|收費|儲值|先問|再問|詢問|詢價|另議|面議|商量|[?？]'],
   part: ["some|most|mostly|mainly|many|half|few|several|certain|select(?:ed)?|parts?|partly|partially|the (?:rest|others?)|others|remaining|a couple|one of|not all", '部分|有些|有的|一些|一半|半數|少數|多數|大多|多半|幾[台臺個]|其中|剩下|個別|某些|特定|指定'],
   time: [`sometimes|often|occasionally|rarely|seldom|hardly|barely|usually|normally|at times|on and off|every (?:other|few)|${count} (?:hours?|hrs?|h|minutes?|mins?|days?|times?) (?:a|per|each|every) (?:day|week|month)|daily|hours? (?:a|per|each) day|nights?|evenings?|mornings?|afternoons?|noon|midnight|daytime|during|until|till?|after|before|(?:from|between|at) \\d+|winter|summer|season|rain(?:s|y)?|outages?|rationing|load.?shedding|intermittent|unstable|unreliable|spotty|patchy|weak|slow|poor|limited|expensive|costly|too (?:much|far|hard)|hard|difficult|shared?|sharing|borrow(?:ed)?|week(?:end|day)s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?`, `有時|偶爾|常|輪流|白天|晚上|夜間|夜裡|早上|上午|中午|下午|傍晚|半夜|凌晨|平日|週末|假日|[週周][一二三四五六日]|星期|[冬夏雨旱]季|[冬夏]天|下雨|颱風|${han}\\s*(?:點|個?小時|分鐘)|每[天日週]|一[天週]|限|(?<![人天])才(?!能力|藝|華)|暫|時段|貴(?![校單公方社機])|慢|弱(?!勢)|不穩|差(?!不多)|困難|很難|共用|借|輪(?!椅)`],
@@ -31,7 +31,7 @@ export const holdsBack = (words: string, ...which: Reservation[]) => (which.leng
 
 /** What a clause can be about. A clause that names another subject says nothing about this one. */
 const subjects = {
-  power: `${word('electricity|electric|power(?! (?:bank|user|point)s?)|mains|generators?|electrical')}|電(?![腦話視影子梯郵動機池])|供電|發電`,
+  power: `${word('electricity|electric|power(?! (?:bank|user|point)s?)|mains|generators?|electrical')}|(?<!筆)電(?![腦話視影子梯郵動機池])|供電|發電`,
   internet: `${word('internet|wi-?fi|connections?|connectivity|networks?|signal|routers?|hotspots?|broadband|data')}|網路|網絡|訊號|收訊|連線|熱點|路由器|wifi|上網`,
   plug: `${word('plugs?|pins?|prongs?|chargers?|sockets?|cables?|type')}|插頭|插腳|充電器`,
   voltage: `${word('volts?|voltage|input|output|bricks?')}|電壓|輸入|輸出|伏特|變壓器|\\d\\s*V(?![a-z])`,
@@ -46,7 +46,7 @@ const naming = Object.fromEntries(Object.entries(subjects).map(([key, source]) =
 /** Whether the words name one of these subjects. */
 export const names = (words: string, ...keys: Subject[]) => keys.some(key => naming[key].test(words))
 /** "Not in the classroom" and 教室收不到 tell where, and still speak about the value. */
-const where = /(?<![a-z])(?:in|at|inside|into|near|outside) (?:the |our |my |this |that |every |each |some |one |all )?(?:[a-z]+ )?(?:classrooms?|rooms?|halls?|schools?|offices?|librar(?:y|ies)|buildings?|cent(?:er|re)s?|village|town)(?![a-z])|(?:在|但|^)\s*(?:我們的?)?(?:教室|場地|禮堂|學校|辦公室|中心|村裡?|這裡|這邊)(?:裡面?|內|那邊|這邊)?(?=沒|收|用|連|不|很|常|會|只|都|也|上)/giu
+const where = /(?<![a-z])(?:(?:in|at|inside|into|near|outside) |(?<=(?<![a-z])not )(?=the |our |my ))(?:the |our |my |this |that |every |each |some |one |all )?(?:[a-z]+ )?(?:classrooms?|rooms?|halls?|schools?|offices?|librar(?:y|ies)|buildings?|cent(?:er|re)s?|village|town)(?![a-z])|(?:在|但|^)\s*(?:我們的?)?(?:教室|場地|禮堂|學校|辦公室|中心|村裡?|這裡|這邊)(?:裡面?|內|那邊|這邊)?(?=沒|收|用|連|不|很|常|會|只|都|也|上)/giu
 /** "Both", "they" and 都 take in the one named before as well. */
 const together = /^\s*(?:and |but )?(?:both|neither|they|all|none|these)(?![a-z])|^[^,]{0,6}(?:都|皆|兩[個種者])/iu
 /** Things people name with their own noun in front, so "it" in the same clause may still mean the value. */

@@ -1,4 +1,4 @@
-import type { Keystone, NeedForm, NeedIssue, NeedQuestion, OfferForm, OfferQuestion, Place, Quotes, Run } from '../engine'
+import type { Keystone, NeedForm, NeedIssue, NeedQuestion, OfferForm, OfferQuestion, Place, Quotes, Run, Unused } from '../engine'
 
 export type Decision = 'accept' | 'decline'
 export type Report = 'withdrawn' | 'delivered' | 'delivery-failed'
@@ -16,8 +16,8 @@ export interface OfferDetails {
 }
 /** `personal` means the words hold a phone number or an email address, so they are neither read nor sent anywhere. */
 export interface OfferDraft { form: OfferForm; questions: OfferQuestion[]; personal?: boolean }
-/** What a reader found in someone's own words, and the words each value came from. */
-export interface NeedDraft { form: NeedForm; issues: NeedIssue[]; quotes: Quotes }
+/** What a reader found in someone's own words, and the words each value came from. `unused` is what they mention and the card does not hold. */
+export interface NeedDraft { form: NeedForm; issues: NeedIssue[]; quotes: Quotes; unused?: Unused }
 export interface SiteFacts { zone: string; voltage: number; plugs: string[]; referenceCity: string; severalZones: boolean }
 
 /** Everything the interface asks of the planner. All of it runs in a Web Worker. */

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { NeedField, NeedForm, NeedItem } from '../engine'
+import type { NeedField, NeedForm, NeedIssue, NeedItem } from '../engine'
 import type { NeedDraft } from './engine-api'
+import { needUnits, startingCount } from '../engine/search/need-units'
 import { holdsBack, plainly } from '../engine/search/reserve'
 import type { ReadBy } from './reader'
 import type { Ask } from './store'
@@ -171,6 +172,16 @@ export function insistAsk(doubt: string) {
   set({ ...draft, reading: { ...draft.reading, issues: draft.reading.issues.filter(issue => issue.code !== doubt) } })
 }
 
+/** Counts the words put beside something the reader did not use. */
+const countsOf = (capability: NeedItem['capability']) => draft.reading?.unused?.items.find(item => item.capability === capability)?.found ?? []
+/** One more kind of help on the card. A count in the words that is not one is asked about instead of the usual start. */
+export const startingItem = (capability: NeedItem['capability'], form: NeedForm): NeedItem =>
+  ({ capability, quantity: countsOf(capability).some(count => count !== '1') ? null : startingCount(capability, form.people), unit: needUnits[capability] })
+/** Puts something the words mention on the card. */
+export function addMentioned(capability: NeedItem['capability']) {
+  if (draft.reading) answerAsk('items', [...draft.reading.form.items, startingItem(capability, draft.reading.form)], { quoteKey: `item:${capability}` })
+}
+
 /** An answer or a correction. The old quote no longer explains the value, so it goes. */
 export function answerAsk<K extends NeedField>(field: K, value: NeedForm[K], options: { estimate?: boolean; unknown?: boolean; quoteKey?: string } = {}) {
   if (!draft.reading) return
@@ -178,10 +189,11 @@ export function answerAsk<K extends NeedField>(field: K, value: NeedForm[K], opt
   const quotes = Object.fromEntries(Object.entries(draft.reading.quotes).filter(([key]) => key !== quoteKey))
   // Choosing what is needed settles a count that fitted nothing. It is offered again for whatever has no number yet.
   const unplaced = field === 'items' && !options.quoteKey ? draft.reading.issues.find(issue => issue.field === 'items' && issue.code === 'unclear' && !issue.capability) : undefined
-  const issues = unplaced ? [
-    ...draft.reading.issues.filter(issue => issue !== unplaced),
-    ...(value as NeedItem[]).filter(item => item.quantity === null).map(({ capability }) => ({ field: 'items' as const, code: 'quantity' as const, capability, found: unplaced.found })),
-  ] : draft.reading.issues
+  const uncounted = field === 'items' ? (value as NeedItem[]).filter(item => item.quantity === null && (unplaced || !draft.reading!.form.items.some(other => other.capability === item.capability))) : []
+  const issues = [...draft.reading.issues.filter(issue => issue !== unplaced), ...uncounted.flatMap(({ capability }): NeedIssue[] => {
+    const found = [...unplaced?.found ?? [], ...countsOf(capability)]
+    return found.length ? [{ field: 'items', code: 'quantity', capability, found }] : []
+  })]
   set({
     ...draft,
     reading: { ...draft.reading, form: { ...draft.reading.form, [field]: value }, issues, quotes },

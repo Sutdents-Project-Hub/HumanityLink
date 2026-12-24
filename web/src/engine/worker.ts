@@ -1,7 +1,7 @@
 import { demoWorld } from '../data/fictional'
 import type { Api, Reply, Request } from '../app/engine-api'
 import {
-  addNeed, addOffer, applyReply, confirmedNeed, confirmedOffer, createReply, DAY, formSchema, issueInvitation, keystone, needFormSchema, needIssuesSchema, needQuestions,
+  addNeed, addOffer, applyReply, checkMentions, confirmedNeed, confirmedOffer, createReply, DAY, formSchema, issueInvitation, keystone, needFormSchema, needIssuesSchema, needQuestions,
   needQuotes, personalDetails, readInvitation, readmitPartner, readNeed, readOfferDetails, recheckRun, refreshPlan, removeNeed, repairPlan, reportPartner, siteFacts, startRun, type World,
 } from './index'
 import { findWords } from './search/marks'
@@ -49,14 +49,16 @@ const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K
   },
   readNeed: (text, today) => {
     const reading = readNeed(text, { today })
-    return { form: reading.form, issues: reading.issues, quotes: reading.quotes ?? needQuotes(text, reading, today) }
+    return { form: reading.form, issues: reading.issues, quotes: reading.quotes ?? needQuotes(text, reading, today), unused: reading.unused }
   },
   acceptNeed: (reading, text, today) => {
     const found = reading as { form?: unknown; issues?: unknown; quotes?: unknown } | null
     const form = needFormSchema.parse(found?.form)
+    // What the words mention is worked out again here, so it does not depend on who read them.
+    const { issues, unused } = checkMentions(text, form, needIssuesSchema.parse(found?.issues), today)
     // A quote is only shown when the person really wrote it. A value that comes without one gets the words the rules read it from.
     const quotes = Object.entries(found?.quotes ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !!findWords(text, entry[1]))
-    return { form, issues: needIssuesSchema.parse(found?.issues), quotes: { ...needQuotes(text, { form }, today), ...Object.fromEntries(quotes) } }
+    return { form, issues, unused, quotes: { ...needQuotes(text, { form }, today), ...Object.fromEntries(quotes) } }
   },
   checkNeed: (form, issues, today) => ({ questions: needQuestions(form, issues, today), site: form.country ? siteFacts(form.country) : undefined }),
   siteFacts: country => siteFacts(country as Parameters<typeof siteFacts>[0]),

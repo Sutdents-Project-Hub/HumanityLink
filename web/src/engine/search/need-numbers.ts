@@ -49,3 +49,9 @@ export function toNumber(raw: string): number {
   // 一百五 is spoken for 150 but reads as 105, so it stays unknown.
   return digit && !bridged ? Number.NaN : total + (digit ?? 0)
 }
+
+/** Who a number can count. */
+export const learnerNouns = 'students?|pupils?|learners?|trainees?|children|kids?|child|girls?|boys?|teens|teenagers?|youths?'
+export const peopleNouns = `${learnerNouns}|people|persons?|adults?|seniors?|elders?|retirees|women|woman|men|residents?|members?|neighbou?rs?|villagers?|refugees?|workers?|farmers?|parents?|participants?|nurses?|doctors?|carers?|drivers?|weavers?|tailors?|fishermen|mechanics|employees|migrants?|mothers|mums|moms|fathers|dads|grand(?:mothers|mas|fathers|pas|parents)|apprentices?|patients?`
+export const learnerHan = '學生|学生|學員|学员|學童|孩子|小孩|孩童|小朋友|兒童|儿童|國小生|國中生|高中生|大學生|青少年|女孩子?|男孩子?|女童|男童'
+export const peopleHan = `${learnerHan}|長輩|長者|老人家?|銀髮族|大人|成人|居民|村民|婦女|上班族|工人|農民|家長|新住民|住民|移工|難民|同學|媽媽|爸爸|阿嬤|阿公|奶奶|爺爺|婆婆|人(?![份次])`

@@ -308,3 +308,63 @@ test('every word that counts is marked, in full-width characters too', async ({ 
   await expect(page.locator('.ask-card')).toContainText('只有週末')
   for (const words of ['平日休息', '週末']) await expect(marked(words)).toBeVisible()
 })
+
+const mentioned = {
+  en: {
+    plain: 'We are 12 adults in Leeds, UK. We need a hall within 5 weeks. We have power and internet.',
+    more: 'We are 3 teachers with 30 adults in Leeds, UK. We need a hall with a projector within 5 weeks. We have power and internet.',
+    lead: 'You also mentioned:', add: 'Add: projector', thing: 'projector', count: '3 teachers', ready: 'That is everything we need',
+  },
+  zh: {
+    plain: '台中 12 位成人，五週內需要一間教室，有電有網路。',
+    more: '台中 30 位成人和 2 位志工，五週內需要一間有投影機的教室，有電有網路。',
+    lead: '你也提到：', add: '加入：投影機', thing: '投影機', count: '2 位志工', ready: '這樣就齊了',
+  },
+}
+for (const lang of ['en', 'zh'] as const) test(`what the words mention and the card leaves out is one tap away, and holds nothing up (${lang})`, async ({ page }) => {
+  const words = mentioned[lang]
+  await setLang(page, lang)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/ask')
+  const read = async (text: string) => {
+    const reword = page.locator('.ask-words .btn-quiet')
+    if (await reword.count()) await reword.click()
+    await page.locator('.composer textarea').fill(text)
+    await page.locator('.composer .btn-ink').click()
+    await expect(panel(page)).toBeVisible()
+  }
+  const also = page.locator('.ask-also')
+  await read(words.plain)
+  await expect(page.locator('.read-tiles')).toBeVisible()
+  await expect(also).toHaveCount(0)
+
+  await read(words.more)
+  await expect(also).toContainText(words.lead)
+  await expect(also).toContainText(words.count)
+  const add = also.getByRole('button', { name: words.add })
+  expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await also.boundingBox())!.height).toBeLessThanOrEqual(150)
+  await noSideScroll(page)
+  expect(await audit(page, `also mentioned ${lang}`)).toEqual([])
+  const tile = page.locator('.read-tiles strong').filter({ hasText: words.thing })
+  await expect(tile).toHaveCount(0)
+  await add.click()
+  await expect(tile).toHaveCount(1)
+  await expect(also.getByRole('button')).toHaveCount(0)
+  await expect(also).toContainText(words.count)
+  // The line is a reminder. The request can go on without an answer to it.
+  await expect(panel(page).getByRole('heading')).toHaveText(words.ready)
+  await expect(panel(page).locator('[data-primary]')).toBeEnabled()
+})
+
+test('two counts are offered one by one, and their sum says it is one', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/ask')
+  await box(page).fill('We need 5 laptops and 3 more for the evening group in Leeds.')
+  await page.getByRole('button', { name: 'Find the gaps' }).click()
+  await expect(panel(page).getByRole('heading')).toHaveText('How many laptops?')
+  await expect(panel(page).locator('.choices button')).toHaveText(['5', '3', '5 + 3 = 8'])
+  await noSideScroll(page)
+  await panel(page).getByRole('button', { name: '5 + 3 = 8' }).click()
+  await expect(page.locator('.ask-card')).toContainText('×8')
+})

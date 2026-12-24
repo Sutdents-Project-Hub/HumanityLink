@@ -3,12 +3,14 @@ import {
   calendarDay, citySchema, emptyNeedForm, inHorizon, maxPeople, maxQuantity, needFormSchema, needItem, needQuestions, needTextSchema, shiftDay,
   type NeedField, type NeedForm, type NeedIssue, type NeedItem, type NeedQuestion,
 } from './need-form.js'
-import { number, toNumber, toWrittenCount, writtenNumber } from './need-numbers.js'
+import { learnerHan, learnerNouns, number, peopleHan, peopleNouns, toNumber, toWrittenCount, writtenNumber } from './need-numbers.js'
 import { unpack } from './packs.js'
 import { personalDetails } from './personal.js'
 import { openEnded, partlyWorking, sentences, within } from './offer-text.js'
+import type { Unused } from './need-units.js'
 import { accessory as accessoryWords, accessoryHan } from './offer-things.js'
 import { holdsBack, names, pieceAt, pieces, remarks } from './reserve.js'
+import { askedForNothing, isOwnRoom, unusedIn, type Mention, type Named } from './mentioned.js'
 import { live, without, type Voided } from './standing.js'
 
 export { personalDetails }
@@ -26,6 +28,8 @@ export interface NeedReading {
   next: NeedQuestion | null
   /** The words each value was read from, when the reader kept them. */
   quotes?: Record<string, string>
+  /** What the text mentions and neither the form nor a question uses. */
+  unused?: Unused
 }
 type Capability = NeedItem['capability']
 interface Values<T> { values: T[]; issue?: NeedIssue }
@@ -59,20 +63,17 @@ export function clean(input: string) {
 const approximateBefore = rx(`(?:about|around|roughly|approximately|approx\\.?|nearly|almost|over|under|more than|less than|fewer than|at least|at most|up to|maybe|perhaps|possibly|probably|(?:in|within) the (?:region|neighbou?rhood|order|range) of|something like|close to|call it|an estimated|~|大約|大概|約|约|差不多|將近|接近|快|超過|至少|最多|不到|可能|也許|或許|粗估|估計|預估|目測|上看)\\s*(?:有|會有|需要|要|是|抓)?\\s*$`, 'iu')
 const range = `(?:(?<![a-z])between [\\w,-]+(?: [a-z]+)? and |(?:(?:${number})\\s*打?|[一二兩两三四五六七八九十]+打)\\s*[台臺部間个個位名]?\\s*(?:-|–|~|to|or|到|至|或(?:者|是)?|還是|、)\\s*(?:maybe )?)`
 const loose = '(?:\\s*(?:多|幾|几|\\+|or so|or more|左右|上下|以上|以內))'
-const learnerNouns = 'students?|pupils?|learners?|trainees?|children|kids?|child|girls?|boys?|teens|teenagers?|youths?'
-const peopleNouns = `${learnerNouns}|people|persons?|adults?|seniors?|elders?|retirees|women|woman|men|residents?|members?|neighbou?rs?|villagers?|refugees?|workers?|farmers?|parents?|participants?|nurses?|doctors?|carers?|drivers?|weavers?|tailors?|fishermen|mechanics|employees|migrants?`
 const peopleAdjectives = '(?:(?:young|older|elderly|rural|local|adult|female|male|primary|secondary|elementary|high|middle|school|university|college|blind|deaf|new)\\s+){0,3}'
-const learnerHan = '學生|学生|學員|学员|學童|孩子|小孩|孩童|小朋友|兒童|儿童|國小生|國中生|高中生|大學生|青少年|女孩子?|男孩子?|女童|男童'
-const peopleHan = `${learnerHan}|長輩|長者|老人家?|銀髮族|大人|成人|居民|村民|婦女|上班族|工人|農民|家長|新住民|住民|移工|人(?![份次])`
 const peoplePattern = rx(`(?<range>${range})?(?<n>${number}|(?<=[約约概有的是,，\\s]|^)[二三四五六七八九]{2}十)(?<loose>${loose})?\\s*(?:(?<en>${peopleAdjectives}(?:${peopleNouns}))(?![a-z]|'s? | (?:groups?|cent(?:er|re)s?|associations?|clubs?|shelters?|cooperatives?|schools?))|(?:[個个位名口]|多個)?(?:左右)?的?(?:在地|當地|偏鄉)?(?<zh>${peopleHan})(?!中心|協會|團體|之家|社|活動|學校|班))`)
 const wantsHelper = /(?:needs?|looking for|wants?|find|seeking|hire|需要|找|缺|徵求?|請|派)\s*$/iu
 /** "8 kids short of a full class" and 還差 8 個學生 count who is missing, not who is there. */
 const missingAfter = /^\s*(?:are |is |were )?(?:still )?(?:short(?: of)?|missing|absent|fewer|less(?: than)?|too (?:few|many)|away|dropped out|have left|left|on the waiting list|did not come|didn't come|shy of|under)(?![a-z])|^\s*(?:沒來|缺席|請假|退出|離開|不來|還沒來|在候補|候補)/iu
 const missingBefore = /(?:(?<![a-z])(?:short(?: of| by)?|missing|lacking|lost|minus|another|an extra|an additional|additional)|缺(?:了|少)?|差(?:了)?|少(?:了)?|不足|還差|欠|走了|退出了?|多(?:了|出)|另外(?:有)?|再加(?:上)?)\s*$/iu
+const trainsStaff = rx(`(?<![a-z])(?:teach|train)(?:ing)? (?:our |the |my |their |some )?(?:${number} )?(?:[a-z]+ )?(?:teachers|staff|volunteers|trainers|tutors)(?![a-z])|(?:教|培訓|訓練)(?:一下)?我們?的?(?:${number}\\s*[位名個])?(?:老師|教師|員工|志工|職員)`, 'iu')
 /** Others who will share what is asked for, without a number: "6 laptops for 14 students, plus another 6 for staff". */
 const othersToo = /(?<![a-z])(?:but|though|although|however|and|of whom|of them) (?:\d+|[a-z]+) (?:of them )?(?:are|is|were|was|will be|have|has) (?:away|absent|sick|ill|leaving|left|gone|not coming|missing|out)(?![a-z])|(?:another|plus|additional|more|extra)(?: [a-z\d]+){0,3} for (?:the |our |their )?(?:staff|teachers|leaders|volunteers|parents|helpers|others|adults|the rest)(?![a-z])|有\s*(?:\d+|[一二兩三四五六七八九十]+)\s*[個位名]?(?:人|學生|孩子)?(?:請假|沒來|缺席|不來|離開|退出|搬走|轉學)|(?:職員|老師|教師|員工|志工|家長|教職員|其他人)(?:們)?(?:也|另外?|還|則)[^,.。;]{0,6}(?:需要?|要|用)/iu
 
-const learnVerb = '(?:want|wants|wanting|would like|hope|hopes|wish|eager|ready|need|needs) to (?:learn|study)|to learn too|(?:想要?|希望|想要能|要)(?:學|学|上.{1,6}課)'
+const learnVerb = '(?:want|wants|wanting|would like|hope|hopes|wish|eager|ready|need|needs) to (?:learn|study)|to learn too|(?:想要?|希望|想要能|要)(?:學|学|上(?!網課|線上|遠距).{1,6}課)'
 
 export function readPeople(text: string): Values<number> & { learners: boolean; places: { start: number; end: number }[] } {
   const values: number[] = []
@@ -93,7 +94,11 @@ export function readPeople(text: string): Values<number> & { learners: boolean; 
     places.push({ start: hit.index, end: hit.index + hit[0].length })
     const value = toNumber(n)
     if (from || vague || approximateBefore.test(before) || Number.isNaN(value)) flag('approximate', hit[0])
-    else if (/(?:[每一各][班組组]|每[個个次間]?|(?<![a-z])(?:each|per|(?:classes|groups|shifts) of))\s*$/iu.test(before) || /^\s*(?:per\b|each\b|in each|at a time|一班|一組)/iu.test(after)) flag('approximate', hit[0])
+    else if (/(?:[每一各][班組组梯場期批隊]次?|每[個个次間]?|(?<![a-z])(?:each|per|(?:classes|groups|shifts|batches|rounds|teams) of))\s*$/iu.test(before) || /^\s*(?:per\b|each\b|in each|at a time|一班|一組)/iu.test(after)) flag('approximate', hit[0])
+    // "Last year 40 came, this year we expect 55": the first number is history.
+    else if (/(?<![a-z])last (?:year|time|term|month|summer|winter)(?![a-z])[^,.;!?]*$|(?:去年|上次|上回|上學期|前年)[^,.。;!?]*$/iu.test(before) && /(?<![a-z])(?:this (?:year|time|term|month|summer|winter)|now)(?![a-z])|今年|這次|這回|這學期|現在/iu.test(after)) flag('several', hit[0])
+    // "18 and 22 pupils" are two groups.
+    else if (/(?:and|[&+和跟與])\s*$/iu.test(before) && rx(`(?:^|[^\\p{Script=Han}a-z\\d]|有|是|各)(?<!(?:${month}|room|grade|class|ages?|aged) )${number}\\s*[個位名]?\\s*(?:and|&|\\+|和|跟|與)\\s*$`, 'iu').test(before)) flag('several', `${rx(`${number}\\s*[個位名]?\\s*(?:and|&|\\+|和|跟|與)\\s*$`, 'iu').exec(before)![0]}${hit[0]}`)
     else if (missingAfter.test(after) || missingBefore.test(before)) flag('approximate', hit[0] + (missingAfter.exec(after)?.[0] ?? ''))
     else if (value < 1 || value > maxPeople) flag('out-of-range', hit[0])
     // "20 boys and 20 girls" are two groups, even with equal numbers.
@@ -122,6 +127,16 @@ export function readPeople(text: string): Values<number> & { learners: boolean; 
     const value = toNumber(hit[1] ?? hit[2])
     if (values.some(count => count !== value)) flag('several', hit[0])
   }
+  // 15 位媽媽想學中文 and "14 of us want to learn": whoever wants to learn is counted, whatever they are called.
+  for (const hit of text.matchAll(rx(`(${number})\\s*[位名個](?![月小星禮])[^,.。;!?\\d]{0,8}?(?:想要?|希望|要)(?:來|能)?(?:學|上[^,.。;!?]{1,6}課)|(${number}) of us(?![a-z])`))) {
+    if (places.some(({ start, end }) => hit.index < end && hit.index + hit[0].length > start)) continue
+    const value = toNumber(hit[1] ?? hit[2])
+    const before = text.slice(0, hit.index)
+    if (Number.isNaN(value) || value < 1 || value > maxPeople || /(?<![a-z])(?:was|were|had|used to be) $/iu.test(before)) continue
+    if (approximateBefore.test(before) || missingBefore.test(before) || rx(`${range}$`, 'iu').test(before)) { flag('approximate', hit[0]); continue }
+    values.push(value)
+    learners ||= hit[1] !== undefined || rx(`^[^.。!?\\n]{0,40}(?:${learnVerb})`, 'iu').test(text.slice(hit.index + hit[0].length))
+  }
   const others = values.length ? othersToo.exec(text) : null
   if (others) flag('approximate', others[0])
   // "Make that 4 laptops" takes back a number of things, not of people.
@@ -143,7 +158,7 @@ export const audiences: [NonNullable<NeedForm['audience']>, RegExp][] = [
   ['children', rx(`(?<![a-z])(?:child(?:ren)?|kids?|pupils?|kindergarten|preschool|teens?|teenagers?|girls?|boys?|toddlers?|(?:primary|elementary|high|middle|secondary|village) schools?)(?![a-z])|小孩|孩子|孩童|兒童|儿童|小朋友|學童|國小|小學|小学|國中|中學|高中|幼兒園|幼稚園|青少年|女孩|男孩|女童|男童`, 'iu')],
   ['older-adults', rx(`(?<![a-z])(?:elderly|seniors?|elders|older (?:adults?|people|persons?|neighbou?rs?|wom[ae]n|m[ae]n)|grandm(?:other|a|um)s?|grandparents?|grand(?:father|pa|dad)s?|pensioners?|retirees|retired|(?:dad|father|mum|mom|mother|uncle|aunt|he|she|neighbou?r)(?:'s|,| is)(?: now| already)? (?:6[5-9]|[7-9]\\d)(?! ?(?:km|%|laptops|students|pupils))|(?:6[5-9]|[7-9]\\d)(?:-| )years?(?:-| )old)(?![a-z])|長輩|长辈|長者|老人|阿嬤|阿嬷|阿公|奶奶|爺爺|外婆|外公|銀髮`, 'iu')],
   ['family', rx(`(?<![a-z])(?:famil(?:y|ies)|households?)(?![a-z])|家庭|一家|全家|我們家|家裡.{0,3}人`, 'iu')],
-  ['general', rx(`(?<![a-z])(?:adults?|universit(?:y|ies)|college|women|men|workers?|employees|farmers|parents|nurses?|doctors?|drivers?|carers?|weavers?|tailors?)(?![a-z])|成人|大人|大學|大学|婦女|上班族|工人|移工|農民|家長`, 'iu')],
+  ['general', rx(`(?<![a-z])(?:adults?|universit(?:y|ies)|college|women|men|workers?|employees|farmers|parents|mothers|mums|moms|fathers|dads|nurses?|doctors?|drivers?|carers?|weavers?|tailors?)(?![a-z])|成人|大人|大學|大学|婦女|上班族|工人|移工|農民|家長`, 'iu')],
 ]
 const familySize = rx(`(?<![a-z])(?:family|household) of [\\w-]+|(?:一家|全家|我們家|我家|家裡)(?:有|共|總共)?[一二兩三四五六七八九十]{1,2}口`, 'iu')
 const learnerNamed = rx(`(?<![a-z])(?:${learnerNouns})(?![a-z])|${learnerHan}|學員|[\\d一二兩三四五六七八九十百]\\s*(?:個|位|名)?人`, 'iu')
@@ -195,7 +210,9 @@ const lowerBound = /\b(?:after|since|not until|not before|no earlier than|earlie
 const notBefore = /(?:(?:n't|not|never|cannot|no one|nobody|closed|away|unavailable|busy|shut|on holiday|on vacation|avoid|too early)(?![a-z])[^.;!?]{0,60}|(?<![a-z])not )$/iu
 const notBeforeHan = /^\s*(?:日|號)?(?:以前|之前|前)?(?:都|還|先|暫時|請|均|皆)*(?:不要|不能|不行|不可|不收|不用|不需要|不開|不方便|別|勿|無法|沒辦法|沒空|沒人|沒有人|未|關閉|休|放假|不在|停課|停止|封閉)/u
 /** Another event has that date. */
-const otherEvent = /(?<![a-z])(?:applied|submitted|asked|wrote|registered|signed up|expires?|expired|exams?|closes?|closed|holidays?|moved|started|opened|born|founded|met|visited|broke|stolen)(?![a-z])[^.;!?]{0,30}$|(?:申請過|報名|考試|放假|開學典禮|過期|到期|搬走|壞掉|遺失)[^,.。;]{0,6}$/iu
+const otherEvent = /(?<![a-z])(?:applied|submitted|asked|wrote|registered|signed up|expires?|expired|exams?|closes?|closed|holidays?|moved|started|opened|born|founded|met|visited|broke|stolen)(?![a-z])[^.;!?]{0,30}$|(?<![a-z])(?:back|returned)(?: by| before| on| until| till)?(?: the)?\s*$|(?:申請過|報名|考試|放假|開學典禮|過期|到期|搬走|壞掉|遺失)[^,.。;]{0,6}$/iu
+/** 一月二十日前要還給圖書館 is the day something goes back. */
+const givenBack = /^\s*(?:日|號)?(?:以前|之前|前)?(?:就|都|必須|得|要|需要?|應該)*(?:歸?還(?:給|回|掉|書|$|[,.。;!?])|歸還)/u
 export function readDeadline(text: string, today: string): Values<string> {
   const [thisYear, thisMonth] = today.split('-').map(Number)
   const values: string[] = []
@@ -227,7 +244,7 @@ export function readDeadline(text: string, today: string): Values<string> {
     if (/(?:去年|前年|上次|上一次|曾經|last (?:year|time)|previously)[^.。!?\n]*$/iu.test(before)) continue
     const clause = /[^.。;!?\n]*$/u.exec(before)![0].replace(/^.*(?:,|(?<![a-z])(?:but|so|and)(?![a-z]))(?=[^,]*$)/iu, '')
     if (!/not until\s*$/iu.test(before) && (notBefore.test(clause.replace(/(?:not|n't) (?:be )?(?:later|after|beyond)(?![a-z]).*$/iu, '')) || notBeforeHan.test(after)) && !/no(?:t)? later than(?: the)?\s*$/iu.test(before)) { flag('unclear', hit[0] + (/^\s*[^\s,.。;!?]{1,8}/u.exec(after)?.[0] ?? '')); continue }
-    if (otherEvent.test(clause)) continue
+    if (otherEvent.test(clause) || givenBack.test(after)) continue
     if (untilBefore.test(before) && !inclusive && !later && !strict) { flag('unclear', hit[0]); continue }
     let day: string | undefined
     let whole = false
@@ -373,7 +390,8 @@ const languagePatterns = [
 const inLanguage = 2
 
 const helpers = '(?<![a-z])(?:teachers?|tutors?|trainers?|volunteers?|instructors?|helpers?|interpreters?|someone|somebody|anyone)(?![a-z])|老師|教師|講師|志工|翻譯|缺|找|徵|需要'
-const learners = `(?<![a-z])(?:they|she|he|who|${peopleNouns})(?![a-z])|他們|她們|她|他|大家|${peopleHan}`
+/** "Volunteers who speak English" are not the learners. */
+const learners = `(?<![a-z])(?:they|she|he|(?<!(?:teachers?|tutors?|trainers?|volunteers?|instructors?|helpers?|interpreters?|someone|somebody|anyone) )who|${peopleNouns})(?![a-z])|他們|她們|她|他|大家|${peopleHan}`
 const lastIndex = (text: string, source: string) => [...text.matchAll(rx(source))].at(-1)?.index ?? -1
 
 export function readLanguages(text: string): string[] {
@@ -402,17 +420,17 @@ type Unplanned = 'device' | 'machine' | 'furniture'
 const cues: [Stance | 'stop' | 'clause', string][] = [
   ['offer', "(?:(?:want|like|wish|hope|happy|able|ready|willing) to |can |could |will |we |I )(?:donate|give away|offer)(?![a-z])|donating|giving away|(?:we|i) (?:can|could) (?:give|provide|teach|lend)|(?:我|我們)?(?:想要?|要|願意|可以|能)(?:捐|提供|送出|捐贈)|我有.{0,12}可以(?:借|給|送)"],
   ['refuse', "(?:anything|everything|all|any help) (?:but|except(?: for)?|other than|apart from)|except(?: for)?|(?:used|have) (?:to )?(?:need|want)(?:ed)?|(?:is|are|am)n't|not|以前(?:需要|想要|要|有|缺)|不是(?:想要|需要|要|缺)?|(?:do(?:es)?(?:n't| not)|no longer|not|never) (?:really )?(?:need|want|require|looking for|after|asking for|seeking|short of)|(?:is|are|am)(?:n't| not) (?:currently |really |actively )?(?:looking for|after|asking for|seeking|short of|in need of)|(?<=(?:we|they|i)'(?:re|m) )not (?:looking for|after|asking for|seeking|short of|in need of)|(?:skip|drop|scratch|leave out|cancel|remove)(?= (?:the|that|those|our) )|(?:actually|sorry|wait),? no(?= [a-z])|no need (?:for|of)|no more(?= [a-z]+ ?[,.;!]| [a-z]+ please)|不需要|沒有要(?!求)|不用|不必|(?:不|沒有?)缺|不要|無需|不想要?"],
-  ['lack', "(?:do(?:es)?(?:n't| not)|did(?:n't| not)|never) (?:yet |even )?have(?: any| enough)?|ha(?:ve|s) no|got no|ha(?:ve|s)n't(?: got)?(?: any)?|never had|neither|nor|no longer ha(?:ve|s)|(?:nobody|no one|none)(?: [a-z]+){0,3} ha(?:ve|s)|there (?:is|are)(?: currently| still)?(?:n't| not)(?: any)?|without(?: any)?|lack(?:s|ing)?|not enough|short of|(?:is|are) no|there's no|(?<![a-z])no(?= [a-z])|nobody|no one|沒有|没有|沒人|没人|沒|没|缺乏|缺少|缺|不夠|不足"],
-  ['need', "(?<=不是[^。,]{1,12}[,，]\\s*)(?:而)?是|(?:want|wants|need|needs|would like|hope|hopes|like) to (?:have|get|borrow|rent|hire|use|receive|buy|find|set up)|needs?|needed|wants?|would like|(?:we'd|i'd|they'd) like|looking for|searching for|hop(?:e|es|ing) for|would (?:love|appreciate|welcome)(?! to)|requires?|requesting|could (?:use|do with)|what(?:'s| is) missing is|please (?:send|give|bring|provide|donate|lend)|asking for|seeking|(?:love|happy|glad) to (?:have|get|borrow)|(?:lend|give|send|bring|get) (?:us|me|them)|借(?:給)?我們?|需要|需|(?:幫忙|想|想要|在|請|急)找|想在[^,.。;]{1,8}找|(?:少|欠缺)的(?:就)?是|想要|想借|想找|希望有|希望能有|急需|徵求|募集|募捐|請捐|請提供|求助|(?<![主重不只需想])要(?![求是不學教])"],
-  ['have', "(?:there (?:is|are) )?(?:no (?:shortage|lack) of|plenty of)|(?:already |do |we've |i've )?ha(?:ve|s)(?: got)?(?: already)?|we've got|there (?:is|are)|there's|got|received|(?:was|were|been) (?:given|lent|donated|promised)|owns?|rents?|bought|booked|borrowed|rented|hired|returned|sold|hosted|(?:借|用|租|買|辦|捐)過|收到|拿到|買了|買到|借到|已經有|已有|現有|擁有|(?<![沒没還只希])有(?![人沒])|只有"],
+  ['lack', "(?:do(?:es)?(?:n't| not)|did(?:n't| not)|never) (?:yet |even )?have(?: any| enough)?|ha(?:ve|s) no|got no|ha(?:ve|s)n't(?: got)?(?: any)?|never had|neither|nor|no longer ha(?:ve|s)|(?:nobody|no one|none)(?: [a-z]+){0,3} ha(?:ve|s)|there (?:is|are)(?: currently| still)?(?:n't| not)(?: any)?|without(?: any)?|lack(?:s|ing)?|missing(?= (?:an? |some |\\d|one |two |three |four |five |six |seven |eight |nine |ten |twelve |twenty ))|not enough|short of|(?:is|are) no|there's no|(?<![a-z])no(?= [a-z])|nobody|no one|沒有|没有|沒人|没人|沒|没|缺乏|缺少|缺|不夠|不足"],
+  ['need', "(?<=不是[^。,]{1,12}[,，]\\s*)(?:而)?是|(?:want|wants|need|needs|would like|hope|hopes|like) to (?:have|get|borrow|rent|hire|use|receive|buy|find|set up)|needs?|needed|wants?|would like|(?:we'd|i'd|they'd) like|looking for|searching for|hop(?:e|es|ing) for|would (?:love|appreciate|welcome)(?! to)|requires?|requesting|could (?:use|do with)|what(?:'s| is) missing is|(?:must|should|has to|have to|needs? to|ought to) have|(?:can|could|may|might) (?:we|i|they|she|he|you)(?: please| possibly| maybe| also)? (?:have|get|borrow|receive|use|lend|give|send)(?: us| me| them)?|(?:possible|any chance|(?:any )?way) (?:for us |of |we (?:can|could) |to )+(?:have|having|get|getting|borrow|borrowing|receive)|please (?:send|give|bring|provide|donate|lend)|asking for|seeking|(?:love|happy|glad) to (?:have|get|borrow)|(?:lend|give|send|bring|get) (?:us|me|them)|借(?:給)?我們?|需要|需|(?:幫忙|想|想要|在|請|急)找|想(?:要)?(?:在|幫|給|替|跟)[^,.。;]{1,8}(?:找|借|租)|(?:少|欠缺)的(?:就)?是|(?:要|必須|應該|最好|得|需)(?:要)?有(?![人沒])|(?:能不能|可不可以|能否|可否|是否(?:可以|能))(?:請|麻煩)?(?:你們?|您|有人)?(?:幫忙|幫我們?)?(?:提供|給|借|送|捐|寄|支援|找|有)(?:給?我們)?|(?:可以|能|請|拜託|麻煩)(?:你們?|您|有人)?(?:給|借|送|捐|寄|提供)(?:給)?我們(?!的)|希望(?:可以|能夠?)(?:有|借到?|得到|拿到|收到|找到|募到)|(?:只|就|還)差(?=\\p{Script=Han}|\\s*[\\d一二兩三四五六七八九十])|想要|想借|想找|想請(?=人|你們|老師|志工)|只要(?=\\s*(?:借|租|[\\d一二兩三四五六七八九十]|筆電|電腦|教室|場地|投影機|老師|網路|發電機))|希望再?有|希望能再?有|想補(?!習|課|考|眠)|(?:能|可以)借到|急需|徵求|誠?徵(?=\\s*(?:[\\d一二兩三四五六七八九十]|老師|教師|講師|志工))|募集|募捐|請捐|請提供|(?:請|麻煩|拜託|能不能|可不可以|可以|能)(?:你們?|您)?(?:幫忙)?派|求助|(?<![主重不只需想])要(?![求是不學教])"],
+  ['have', "(?:gave|gives|lent|brought|brings|sent|donated) (?:us|me|them)|(?:everything|all)(?: else)? (?:is|are) (?:ready|here|there|set|fine)|there (?:was|were)|(?:上次|上回|之前|先前|去年|前年)[^,.。;!?]{0,8}(?:送|給|捐|借|寄|買)(?:來|過來)?(?:給?我們)?的|(?:其他|其餘)的?(?:都|全)(?:有了?|準備好了?|齊了)|(?:there (?:is|are) )?(?:no (?:shortage|lack) of|plenty of)|(?:already |do |we've |i've )?ha(?:ve|s)(?: got)?(?: already)?|we've got|there (?:is|are)|there's|got|received|found(?= (?:an?|the|our|some|\\d+) )|(?:was|were|been) (?:given|lent|donated|promised)|(?<!(?:our|my|their|his|her|its|your) )owns?|rents?|bought|booked|borrowed|rented|hired|returned|sold|hosted|(?:借|用|租|買|辦|捐)過|收到|拿到|買了|買到|借到|募到|領到|湊到|已經有|已有|現有|擁有|(?<![沒没還只希])有(?![人沒])|只有"],
   ['other', "if|whether|unless|not sure|don't know|dunno|do(?:es)?(?:n't| not) have to|with|for|during|at|in(?![a-z])|from|have to|do you have|can you|如果|是否|有沒有|不知道|不確定|給|为了|為了|用來|放在|拿來"],
   ['stop', '[.!?](?=\\s|$)|[。!?！？;；\\n]'],
   ['clause', "[,，]|(?<![a-z])(?:but|and|plus|also|as well as)(?![a-z])|但是?|可是|不過|還有|以及|跟|和|、"],
 ]
 /** "Laptop chargers" and 筆電包 go with a laptop and are none. */
 const accessory = [
-  `(?:laptop|notebook|computer|chromebook|pc)(?:'s|s)? (?:and [a-z]+ )?(?:power |carrying |usb )?(?:${accessoryWords}|monitors?)|(?:projector|classroom|room|generator|hotspot|router|power bank|screen|teacher|internet|wi-?fi)(?:'s|s)? (?:${accessoryWords.replace('|screens?', '')}|rental|decorations?|cards?|bills?|uniforms?)`,
-  `(?:筆電|筆記型電腦|筆記本電腦|手提電腦|電腦)(?:的|用|專用)?(?:${accessoryHan})|(?:平板|手機)(?:的|用|專用)?(?:${accessoryHan})|(?:投影機|投影幕|螢幕|發電機|教室|場地|會議室|網路|熱點)(?:的|用|專用)?(?:燈泡|支架|吊架|遙控器|線(?!上)|布|桌椅?|椅子?|費|佈置|清潔|租金|維修|卡|攝影機|保護|貼|架)`,
+  `(?:laptop|notebook|computer|chromebook|pc)(?:'s|s| and (?!an? |the |some |our |one |two )[a-z]+)? (?:power |carrying |usb )?(?:${accessoryWords}|monitors?)(?![a-z])|(?:projector|classroom|room|generator|hotspot|router|power bank|screen|teacher|internet|wi-?fi)(?:'s|s)? (?:${accessoryWords.replace('|screens?', '')}|rental|decorations?|cards?|bills?|uniforms?)|power (?:adapt[eo]rs?|cords?|cables?|strips?|bricks?|leads?|outlets?|sockets?|plugs?)`,
+  `(?:筆電|筆記型電腦|筆記本電腦|手提電腦|電腦)(?:的|用|專用)?(?:${accessoryHan})|(?:平板|手機)(?:的|用|專用)?(?:${accessoryHan})|(?:投影機|投影幕|螢幕|發電機|教室|場地|會議室|網路|熱點)(?:的|用|專用)?(?:燈泡|支架|吊架|遙控器|線(?!上)|布|桌椅?|椅子?|費|佈置|清潔|租金|維修|卡|攝影機|保護|貼|架|燈|冷氣|門(?!口)|窗|鑰匙|屋頂|地板)`,
 ]
 /** Things schools often ask for that we cannot plan. Naming them tells people so, and keeps "need 10" from landing on something else. */
 const unplannable: [Unplanned, string][] = [
@@ -427,14 +445,14 @@ const service = [
 ]
 const things: [Capability, string][] = [
   ['laptop', "(?:laptops?|labtops?|lap tops?|notebook computers?|chromebooks?|computers?(?! (?:class|course|lab|room|skill|science|lesson|teacher|training|program|literacy|studies))|pcs?)(?![a-z])|筆電|笔电|筆記型電腦|笔记本电脑|手提電腦|(?:電腦|电脑)(?!課|教室|老師|技能|程式|班|教學|课|科)"],
-  ['teaching', "(?:teachers?|tutors?|instructors?|trainers?|lessons?|classes|courses?|training(?! (?:space|room))|workshops?|teaching)(?![a-z])|(?:老師|老师)(?!們?(?:也|都)?(?:說|表示|覺得|認為|希望|家|自己|的(?:筆電|電腦|家)))|教師|講師|家教|師資|課程|教學|培訓|訓練|(?:中文|華語|英文|英語|日文|電腦|手機|程式|數學)課"],
-  ['room', "(?:classrooms?|(?<!living |dining |bath|bed)rooms?|venues?|(?<!(?:city|town|village|church|dining|sports|residence|music|concert) )halls?(?! of)|(?:training|meeting|teaching) spaces?|place (?:to|for) (?:teach|meet|gather|hold|run|classes|lessons|a class))(?![a-z])|教室|會議室|禮堂|場地|场地|(?:上課|開課|辦課|教學|集合|辦活動)的?(?:地方|場所)"],
+  ['teaching', "(?:teachers?|tutors?|instructors?|trainers?|lessons?|classes|courses?|training(?! (?:space|room))|workshops?|teaching)(?![a-z])|(?:老師|老师)(?!們?(?:也|都)?(?:說|表示|覺得|認為|希望|家|自己|的(?:筆電|電腦|家)))|教師|講師|家教|師資|課程|教學|培訓|訓練|(?:中文|華語|英文|英語|日文|電腦|手機|程式|數學)課|[會能]教(?![室會堂])(?=[^,.。;!?]{1,12}的(?:人|志工))"],
+  ['room', "(?:classrooms?|(?<!living |dining |bath|bed)rooms?|venues?|(?<!(?:city|town|village|church|dining|sports|residence|music|concert) )halls?(?! of)|(?:training|meeting|teaching) spaces?|place (?:to|for) (?:teach|meet|gather|hold|run|classes|lessons|a class))(?![a-z])|教室|會議室|禮堂|場地|场地|(?:上課|開課|辦課|教學|集合|辦活動)的?(?:地方|場所)|(?:地方|場所)(?:可以?|能)?(?:上課|開課|辦課|教學|集合|辦活動)"],
   ['screen', "(?:projectors?|screens?|displays?)(?![a-z])|投影機|投影仪|投影幕|螢幕|屏幕|顯示器"],
   ['power', "(?:electricity|power supply|power(?! (?:point|bank|user|cut))|generators?)(?![a-z])|電力|供電|發電機|发电机|電源|(?<![停充發供家郵])[電电](?!腦|脑|話|话|視|视|影|子|燈|灯|池|風|梯|郵|信|動|機|台|器|車|鍋|費)"],
   ['internet', "(?:internet(?: access| connection)?|wi-?fi|connectivity|hotspots?|broadband|connection)(?![a-z])|網路|网路|網絡|网络|wifi|上網"],
   ['home-help', "(?:help|support|assistance) (?:at|around|in) (?:the |her |his |my |our |their )?(?:home|house|kitchen)|home help|household help|(?:help|support) with (?:the |her |his |their |my )?(?:housework|chores|cleaning|household)|housework|house ?cleaning|clean(?:ing)? (?:her|his|my|the|our) (?:home|house|kitchen|flat|apartment)|打掃|家事|家務|整理(?:家裡|廚房|房間|家務)|居家(?:協助|照顧|服務)"],
 ]
-const learnSource = `(?<![a-z])(?:${learnVerb})(?![a-z])|(?:want|wants|need|needs|like|would like) (?:the |our |my |them |us )?(?:[a-z]+ )?to learn(?![a-z])|(?:someone|somebody|anyone|volunteers?|a person|people)(?: who can| that can| to)? (?:teach|show|train)(?![a-z])|(?<=^|[.!?]\\s)(?:please )?teach(?![a-z])|(?:有人|找人|人來|請人|要|來|能)教|沒人教|(?<=[\\p{Script=Han}\\d])上[^,.。，\\s在]{1,6}課`
+const learnSource = `(?<![a-z])(?:${learnVerb})(?![a-z])|(?:want|wants|need|needs|like|would like) (?:the |our |my |them |us )?(?:[a-z]+ )?to learn(?![a-z])|(?:someone|somebody|anyone|volunteers?|a person|people)(?: who can| that can| to)? (?:teach|show|train)(?![a-z])|(?<=^|[.!?]\\s)(?:please )?teach(?![a-z])|(?:有人|找人|人來|請人|要|來|能)教|沒人教|(?<=[\\p{Script=Han}\\d])上(?!網課|線上|遠距)[^,.。，\\s在]{1,6}課`
 const latinWord = (source: string) => `(?<![a-z])(?:${source})`
 
 const negates = (event: Event) => 'cue' in event && (event.cue === 'lack' || event.cue === 'refuse')
@@ -452,13 +470,13 @@ function scan(text: string): Event[] {
   collect(learnSource, () => ({ thing: 'teaching', learn: true }))
   for (const source of [...accessory, ...service]) collect(latinWord(source), () => ({ skip: true, accessory: true }), /\p{Script=Han}/u.test(source) ? /\p{Script=Han}/u : /[a-z]/iu)
   for (const [kind, source] of unplannable) collect(latinWord(source), () => ({ skip: true, goods: kind }))
-  collect(`(?<more>${number}) (?:more|new ones|more ones|others)(?=\\s*(?:for|in|at|by|,|\\.|!|$))`, hit => ({ more: hit.groups!.more, added: false }), /more|new ones|others/iu)
-  collect(`(?<=(?<![a-z])(?:we|i|they|but|and) (?:only |just |still |now |actually )?(?:need|want|lack) )(?<more>${number})(?=\\s*(?:[,.;!)]|$|in (?!\\d)|for (?!\\d|[a-z]+ (?:hours|days|weeks))))`, hit => ({ more: hit.groups!.more, added: false }), /(?<![a-z])(?:need|want|lack) (?:\d[\d,]*|[a-z]+(?:[ -][a-z]+){0,3}?)\s*(?:[,.;!)]|$|in |for )/iu)
-  collect(`還?(?:需要|要|缺|差)\\s*(?<more>${number})\\s*[台臺部間间](?:(?:全?新|二手|舊|備用)的)?(?=\\s*(?:[,。.;!、]|$|給))`, hit => ({ more: hit.groups!.more, added: false }), /(?:需要|要|缺|差)\s*[\d零一二兩三四五六七八九十百千]/u)
+  collect(`(?<more>${number}) (?:more|new ones|more ones|others)(?=\\s*(?:(?:for|in|at|by|and|plus|please|if|or|would|could|will)(?![a-z])|[,.!?;+&]|$))`, hit => ({ more: hit.groups!.more, added: / more$/iu.test(hit[0]) }), /more|new ones|others/iu)
+  collect(`(?<=(?<![a-z])(?:we|i|they|but|and) (?:only |just |still |now |actually )?(?:need|want|lack|(?<=(?:can|could|may) (?:we|i|they) )(?:borrow|get|have)) )(?<more>${number})(?=\\s*(?:[,.;!)]|$|in (?!\\d)|for (?!\\d|[a-z]+ (?:hours|days|weeks))))`, hit => ({ more: hit.groups!.more, added: false }), /(?<![a-z])(?:need|want|lack|borrow|get|have) (?:\d[\d,]*|[a-z]+(?:[ -][a-z]+){0,3}?)\s*(?:[,.;!)]|$|in |for )/iu)
+  collect(`(?:還?(?:缺|差)|(?<!還)(?:需要|要)|想補)\\s*(?<more>${number})\\s*[台臺部間间](?:(?:全?新|二手|舊|備用|能用|可以用|好)的)?(?=\\s*(?:[,。.;!、]|$|給))`, hit => ({ more: hit.groups!.more, added: false }), /(?:需要|要|缺|差|補)\s*[\d零一二兩三四五六七八九十百千]/u)
   // 需要筆電，10台 and "We need 6 laptops. 9." leave the number on its own.
   collect(`(?<=[,.;!。、]\\s*)(?<more>${number})(?:\\s*[台臺部間间](?=\\s*(?:[,。.;!、]|$))|(?=\\s*(?:[.;!]\\s|[.;!]?$)))`, hit => ({ more: hit.groups!.more, added: false, alone: true }))
   // "Plus another 6 for staff" and 職員另需六台 come on top of what was asked for before.
-  collect(`(?:(?:plus|and) )?(?:another|an? (?:additional|extra)|plus|additional) (?<more>${number})(?= (?:for|in|at|to|on)(?![a-z])|\\s*(?:[,.;!)]|$))|(?<=[a-z] )(?:and|plus) (?<more4>${number})(?= for (?!\\d|about|hours|days|weeks|months))|(?<more3>${number}) (?:additional|extra)(?= (?:for|in|at)(?![a-z]))|(?:另外?|再|外加|加上|還)(?:還|再|也)?(?:需要?|要)?\\s*(?<more2>${number})\\s*[台臺部間间](?=\\s*(?:[,。.;!]|$|給|是))`,
+  collect(`(?:(?:plus|and) )?(?:another|an? (?:additional|extra)|plus|additional) (?<more>${number})(?= (?:for|in|at|to|on)(?![a-z])|\\s*(?:[,.;!)]|$))|(?<=[a-z] )(?:and|plus) (?<more4>${number})(?= for (?!\\d|about|hours|days|weeks|months))|(?<more3>${number}) (?:additional|extra)(?= (?:for|in|at)(?![a-z]))|(?:另外?|再|外加|加上|還)(?:還|再|也)?(?:加|多|借|有|補|需要?|要)?\\s*(?<more2>${number})\\s*[台臺部間间](?=\\s*(?:[,。.;!]|$|給|是))`,
     hit => ({ more: hit.groups!.more ?? hit.groups!.more2 ?? hit.groups!.more3 ?? hit.groups!.more4, added: true }),
     /another|additional|extra|plus |(?<![a-z])and [a-z\d,-]+(?: [a-z]+){0,3} for |另|再|外加|加上|還/iu)
   collect("會用?[^,。\\s]{1,8}的(?=老師|教師|講師|人|志工)|after[- ]school|in class(?![a-z])|classmates?|有人(?!教)|需求", () => ({ skip: true }))
@@ -505,20 +523,22 @@ function amountOf(text: string, start: number, end: number, thing?: Capability):
   return match.groups!.range || match.groups!.loose || Number.isNaN(value) || approximateBefore.test(lead) ? 'vague' : value
 }
 
-export const shaky = /(?<![a-z])(?:slow|slowly|weak|unstable|unreliable|spotty|patchy|poor|bad|sometimes|intermittent|limited|often|cuts?|outages?|rarely|expensive|down|broken|few hours|some|just|only|minutes?|per day|a day|daily|every (?:day|other)|once|twice|solar only|shared?|sharing|borrowed?|neighbou?r'?s?|next door|upstairs|downstairs|at work|in town|nearby|phone data|mobile data|drops?|dropping|keeps|lags?|laggy|goes out|unusable|only (?:at|in|after|until|from|during|for)|at night|(?:from|between|until|after) \d+(?::\d\d)?(?: ?[ap]m)?|hours a day|half (?:of )?(?:the|every|each) (?:day|time|week)|part of the day|hardly|barely|scarcely)(?![a-z])|慢|不穩|不稳|很差|太差|常斷|常停|停電|有時|偶爾|時有時無|斷斷續續|才有|只有|僅|只供|只能|分鐘|小時|一天|每天|每日|輪流|隔壁|樓上|樓下|鄰居|鎮上|附近(?!的?(?:學校|中心|村|社區|教室|部落))|手機|共用|借用|白天|夜間|很貴|限時|壞|卡|爛|弱/iu
+export const shaky = /(?<![a-z])(?:slow|slowly|weak|unstable|unreliable|spotty|patchy|poor|bad|sometimes|intermittent|limited|often|cuts?|outages?|rarely|expensive|down|broken|few hours|some|just|only|minutes?|per day|a day|daily|(?:in|during) the (?:day(?:time)?|mornings?|afternoons?|evenings?|nights?)|by day|every (?:day|other)|once|twice|solar only|shared?|sharing|borrowed?|neighbou?r'?s?|next door|upstairs|downstairs|at work|in town|nearby|phone data|mobile data|drops?|dropping|keeps|lags?|laggy|goes out|unusable|only (?:at|in|after|until|from|during|for)|at night|(?:from|between|until|after) \d+(?::\d\d)?(?: ?[ap]m)?|hours a day|half (?:of )?(?:the|every|each) (?:day|time|week)|part of the day|hardly|barely|scarcely)(?![a-z])|慢|不穩|不稳|很差|太差|常斷|常停|停電|[早晚]上|[上下中]午|有時|偶爾|時有時無|斷斷續續|才有|只有|僅|只供|只能|分鐘|小時|一天|每天|每日|輪流|隔壁|樓上|樓下|鄰居|鎮上|附近(?!的?(?:學校|中心|村|社區|教室|部落))|手機|共用|借用|白天|夜間|很貴|限時|壞|卡|爛|弱/iu
 /** "We have internet at home but the school has none" says nothing sure about the place that asks. */
 const homeOnly = /(?<![a-z])(?:at (?:home|(?:my|her|his|our|their|[a-z]+'s) (?:house|place|flat|apartment|home)s?)|(?:our|my|their|his|her) homes?)(?![a-z])|家裡|家裏|家中|家里|宿舍/iu
 /** "Electricity yes, wifi: no" and 電有網路沒有 give the answer after the noun. */
 function toldAfter(before: string, after: string) {
-  if (/^\s*[:=-]?\s*(?:no|none|nope)\s*(?:[,.;!]|$)|^[這那邊裡目前現在是都也倒還]*(?:沒有?|無)\s*(?:[,。.;!?]|$)/iu.test(after)) return false
+  if (/^\s*[:=-]?\s*(?:no|none|nope|ng)\s*(?:[,.;!]|$)|^[這那邊裡目前現在是都也倒還]*(?:沒有?|無)\s*(?:[,。.;!?]|$)/iu.test(after)) return false
   if (/^\s*[:=-]?\s*(?:yes|yep|yeah)\s*(?:[,.;!]|$)|^[這那邊裡目前現在是都也倒還]*有\s*(?:[,。.;!?]|$)/iu.test(after)) return true
   return /(?:^|[,。.;!?\n])\s*$/u.test(before) && /^有(?=[電網])/u.test(after) ? true : undefined
 }
+const flickers = /^ (?:(?:is|goes) on and off|comes and goes)(?![a-z])/iu
+const tooAfter = /^\s*(?:too|as well|also|likewise)\s*(?:[,.;!]|$)|^也(?:是|一樣|OK|可以|沒問題)?\s*(?:[,。.;!?]|$)/iu
 const blurs = ['doubt', 'part', 'time', 'corrected'] as const
 /** "The office has wifi, our classroom has none": the yes is about another place. */
 const noneHere = /(?<![a-z])(?:has|have|got|with) (?:none|nothing)(?![a-z])|(?<![a-z])(?:do|does)(?:n't| not)(?: have (?:any|it|one|that))?\s*(?:[.,;!]|$)|(?:教室|學校|中心|社區|這裡|這邊|我們|村裡|村子)(?:這邊|這裡|裡)?(?:則|卻|就|完全|都|還)*(?:沒有|沒)(?=[,.。;!]|$)/iu
 const institution = /(?<![a-z])(?:schools?|classrooms?|cent(?:er|re)s?|librar(?:y|ies)|clinics?|clubs?|halls?|church|shelters?|office)(?![a-z])|學校|教室|中心|圖書館|診所|社團|教會|國小|國中|高中|辦公室/iu
-const steady = /^\s*(?:supply |connection |access )?(?:is|are|works?|很|都|也)?\s*(?:very |quite |totally )?(?:fine|ok(?:ay)?|good|reliable|stable|available|working|well|fast|穩定|沒問題|正常|很快)/iu
+const steady = /^\s*(?:supply |connection |access )?(?:is|are|works?|很|都|也|是)?\s*(?:very |quite |totally )?(?:fine|ok(?:ay)?|good|reliable|stable|available|working|well|fast|穩定|沒問題|正常|很快|好的(?=[,.。;!]|$))/iu
 
 /** The kinds of help these words name, with the count beside each. "Laptop chargers" name none. */
 export const namedItems = (words: string) => scan(words).flatMap(event => 'thing' in event ? [{ capability: event.thing, amount: amountOf(words, event.start, event.end, event.thing) }] : [])
@@ -562,7 +582,7 @@ function corrections(text: string): Correction[] {
 
 const shared = rx(`(${number}) (?:for|to) [^,.;!?]*$`)
 /** "Tablets are needed too" and 平板不夠: the noun comes first. */
-const wantedAfter = /^\s*(?:are |is |還|也|都)?\s*(?:urgently |badly |really )?(?:needed|required|wanted|missing)(?![a-z])|^\s*would (?:be (?:great|nice|good|perfect|helpful|lovely|wonderful|enough|appreciated)|help)(?![a-z])|^\s*(?:that )?(?:we|i|they)(?: are|'re| am|'m) (?:after|looking for|missing|short of)(?![a-z])|^\s*(?:目前|現在)?[也還都]*(?:不夠|不足|(?:需要|要|缺|沒有?)(?=\s*(?:[,。.;!]|$)))/iu
+const wantedAfter = /^\s*(?:are |is |還|也|都)?\s*(?:urgently |badly |really )?(?:needed|required|wanted|missing)(?![a-z])|^\s*would (?:be (?:great|nice|good|perfect|helpful|lovely|wonderful|enough|appreciated)|help)(?![a-z])|^\s*(?:that )?(?:we|i|they)(?: are|'re| am|'m) (?:after|looking for|missing|short of)(?![a-z])|^\s*(?:就|會|那)*(?:更好|更棒|太好了|太棒了)|^\s*(?:目前|現在)?[也還都]*(?:不夠|不足|(?:需要|要|缺|沒有?)(?=\s*(?:[,。.;!]|$)))/iu
 /** 手機也需要10支, with any measure word. */
 const wantedCount = rx(`^\\s*[也還都]*(?:需要|要|缺)\\s*${number}`, 'iu')
 
@@ -573,6 +593,21 @@ const droppedAfter = /^\s*(?:is |are )?(?:not|no longer) (?:needed|required|nece
 /** "The teachers need none", "last year's request": about somebody or something else, so it does not simply take the thing off the list. */
 const elsewhere = (words: string) => names(words, 'people') || holdsBack(words, 'part', 'time', 'doubt') || /\d|(?<![a-z])(?:last|old|earlier|previous|other)(?![a-z])|去年|上次|之前|舊|另/iu.test(words)
 
+/** "Solar panels give us power" tells what is there. "Could a donor give us laptops" and "Please give us" ask. */
+const supplied = (before: string, cue: string) => {
+  const subject = /[^,.;!?\n]*$/u.exec(before)![0]
+  return /^(?:lend|give|send|bring|get) /iu.test(cue) && /[a-z]/iu.test(subject) && !/(?<![a-z])(?:can|could|would|will|may|might|please|you|who|to|and|hope|needs?|wants?|if|some|any(?:one|body)?|some(?:one|body))(?![a-z])/iu.test(subject)
+}
+
+const broken = /^[^,.。;!?]{0,6}?(?:壞|故障|不能用|無法使用|開不了|不見|被偷|遺失)|^(?: [a-z']+){0,3} (?:broke|broken|died|dead|stolen|lost|damaged|faulty|not working|crash(?:ed|es)?)(?![a-z])/iu
+/** 投影機我們自己帶 and "a projector we will bring ourselves". */
+const broughtAlong = /^(?:[跟和與、]\p{Script=Han}{1,6}?)?\s*(?:都)?(?:我們?|他們|學校|大家|學員)?(?:都|會|可以|就)*(?:自己|自行)(?:會|來)?(?:帶|準備|出|處理|解決|有)|^(?:[跟和與、]\p{Script=Han}{1,6}?)?\s*(?:我們?|大家)?(?:都|會)*自備|^,? (?:that |which )?(?:we|they|i)(?:'ll| will| can)? bring(?![a-z])/iu
+/** 有電，請派 2 位老師: after a comma, a word that asks ends the list of what is there. */
+const asksIn = /(?<![a-z])(?:please|pls|plz|send|needs?|wants?|like|looking|missing|short|seeking|wish|hope|help|find)(?![a-z])|[請派幫徵聘求借找缺差想要盼望]/iu
+/** 需要一間有投影機的教室 and "a room that has a projector" describe what they want, not what they have. Gives the length of the description. */
+const describes = (between: string, cue: string, after: string) => /(?<![a-z])(?:that|which) $/iu.test(between) && /^ha(?:ve|s)$/iu.test(cue) ? /^[^,.;!?\n]*/u.exec(after)![0].length
+  : cue === '有' && !/[,，、我你他她們學校]/u.test(between) ? /^[^,.。;!?\n我]{1,14}?的(?=\p{Script=Han}|\s*\d)/u.exec(after)?.[0].length ?? 0 : 0
+
 /** `over` holds the clauses that take something back, such as "forget the projector". */
 function readItems(text: string, people: ReturnType<typeof readPeople>, hasContext: boolean, over: { start: number; words: string }[] = []) {
   const events = scan(text)
@@ -580,10 +615,20 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
   const counts = new Map<NeedItem['capability'], string[]>()
   const asked = new Map<Capability, { amount: number | 'vague' | undefined; at: number }[]>()
   const status = { power: [] as (boolean | string)[], internet: [] as (boolean | string)[] }
+  /** Counts that belong together when they are added up. They are never added for the person. */
+  const sums = new Map<Capability, number[]>()
   const anyCue = events.some(event => 'cue' in event && (['need', 'lack', 'have', 'offer'].includes(event.cue) || (event.cue === 'refuse' && /need|want|require|要|用|缺/iu.test(event.text)))) || events.some(event => 'learn' in event && event.learn)
+  /** 孩子 12 個，老師 1 個，筆電 0 台 counts what is there: nobody asks for none. */
+  const stocktake = events.some(event => 'thing' in event && amountOf(text, event.start, event.end, event.thing) === 0)
   let stance: Stance | 'none' = 'none'
+  /** Where the word stands that set the stance. */
+  let said = 0
   let aside = false
+  /** Where a description of the thing they want ends. */
+  let described = 0
   let unsure = false
+  /** "We have power, 2 teachers would be great, plus 5 laptops": after a wish the list of what is there is over. */
+  let wished = false
   let listed = false
   /** Goods named so far, with the number of their sentence. A count without a noun looks for its own among them. */
   const goods: { thing: Goods; text: string; end: number; sentence: number }[] = []
@@ -615,6 +660,9 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
   /** Kinds seen as something they have, refuse or offer, and kinds seen in any other way. */
   const held = new Set<Capability>()
   const open = new Set<Capability>()
+  const mentions: Mention[] = []
+  const restated = corrections(text).filter(({ counts }) => counts === 'goods')
+  const extras = events.filter(event => 'skip' in event && (event.accessory || event.goods))
   for (const [index, event] of events.entries()) {
     if ('skip' in event) {
       if (event.accessory && !aside && ['need', 'lack', 'none'].includes(stance)) unplanned.push(event.text)
@@ -627,8 +675,11 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       continue
     }
     const after = text.slice(event.end)
+    if (described && event.start >= described) { aside = false; described = 0 }
     if ('cue' in event) {
-      if (event.cue === 'stop') { sentence++; stance = 'none'; aside = false; unsure = false; listed = false }
+      const about = event.cue === 'have' && stance === 'need' && !aside ? describes(text.slice(said, event.start), event.text, after) : 0
+      if (about) { aside = true; described = event.end + about; continue }
+      if (event.cue === 'stop') { sentence++; stance = 'none'; aside = false; unsure = false; listed = false; wished = false }
       else if (event.cue === 'clause') {
         // "…for pupils and a projector" returns to the list, "…for pupils and teachers" does not.
         if (/^[,，]/.test(event.text) || rx(`^\\s*(?:an? |some |also |${number})`, 'iu').test(after) || !/^(?:and|跟|和|、)$/iu.test(event.text)) aside = false
@@ -640,7 +691,7 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       } else if (event.cue === 'other') {
         aside = true
         if (/if|whether|unless|sure|know|dunno|do you|can you|如果|是否|有沒有|不知道|不確定/iu.test(event.text)) { unsure = true; stance = 'none' }
-      } else if (!unsure || /(?<![a-z])(?:us|me)$|借/iu.test(event.text)) { stance = event.cue; aside = false }
+      } else if (!unsure || /(?<![a-z])(?:us|me)$|借/iu.test(event.text)) { stance = event.cue === 'need' && supplied(text.slice(0, event.start), event.text) ? 'have' : event.cue; said = event.end; aside = false; wished = false }
       continue
     }
     if ('more' in event) {
@@ -657,8 +708,11 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       place(event.start, event.text, /[台臺部間间]/u.exec(event.text)?.[0] ?? '', event.added || !!event.alone, noun, thing => {
         const last = asked.get(thing)?.at(-1)
         if (share && typeof last?.amount === 'number') last.amount = 'vague'
-        else if (event.added && typeof last?.amount === 'number' && firm) last.amount += amount
-        else ask(thing, firm ? amount : 'vague', event.start)
+        // "5 laptops, and another 3" may be eight, or three on top of what came last time. Only the person knows.
+        else if (event.added && last && (typeof last.amount === 'number' || sums.has(thing)) && firm && Number.isInteger(amount)) {
+          sums.set(thing, [...sums.get(thing) ?? [last.amount as number], amount])
+          last.amount = 'vague'
+        } else ask(thing, firm ? amount : 'vague', event.start)
         if (Number.isInteger(amount)) counts.set(thing, event.alone ? [String(amount), ...counts.get(thing) ?? []] : [...counts.get(thing) ?? [], String(amount)])
       })
       stance = 'need'
@@ -666,6 +720,10 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     }
     const { thing } = event
     const before = text.slice(0, event.start)
+    // 不對，是 1 台投影機跟 4 台筆電 says the whole list again, starting with something asked for before.
+    if (stance === 'none' && asked.has(thing) && restated.some(({ start }) => start <= event.start && !/[.!?。;\n]/u.test(text.slice(start, event.start)))) stance = 'need'
+    const mention: Mention = { capability: thing, start: event.start, end: event.end, over: false }
+    mentions.push(mention)
     // "We have internet. We need 10" does not ask for ten connections.
     if (!['teaching', 'home-help', 'internet'].includes(thing) && (thing !== 'power' || /generator|發電機/iu.test(event.text))) goods.push({ thing, text: event.text, end: event.end, sentence })
     if (event.learn) {
@@ -675,12 +733,19 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       continue
     }
     // 筆電夠多了 has enough of them.
-    if (/^\s*(?:已經|都|也)?(?:很|太|相當)?(?:夠多|夠了|足夠了?|太多|很多)了?/u.test(after)) { held.add(thing); refused.push(event.text); continue }
-    const owned = thing !== 'home-help' && /(?<![a-z])(?:the|our|my|his|her|their|this|these|those|your|its)\s+(?:[a-z]+\s+)?$|(?:我們|我|他們|這|那|自己|學校)的?$/iu.test(before) && !/^(?:power|internet)$/.test(thing)
-    ;(owned || ['have', 'refuse', 'offer'].includes(stance) ? held : open).add(thing)
+    if (/^\s*(?:已經|都|也)?(?:很|太|相當)?(?:夠多|夠了|足夠了?|太多|很多)了?|^: ?(?:we have |we've got |got )?(?:enough|plenty|covered|sorted)(?![a-z])/iu.test(after)) { held.add(thing); mention.over = true; refused.push(event.text); continue }
+    const owned = thing !== 'home-help' && !/^ (?:that |which )?(?:we|they|i|you)(?:'re| are)? (?:still |also )?(?:need|want|after|looking for|asked for)(?![a-z])/iu.test(after) && /(?<![a-z])(?:the|our|my|his|her|their|this|these|those|your|its)\s+(?:(?:[a-z]+|\d+)\s+)?$|(?:我們|我|他們|這|那|自己|學校)的?$/iu.test(before) && !/^(?:power|internet)$/.test(thing)
+    const over = owned || broughtAlong.test(after) || ['have', 'refuse', 'offer'].includes(stance)
+    // "The room is booked, we're just waiting for 12 computers": a new clause with words of its own is no longer about what is there.
+    const tail = /^.*(?:[,，、]|(?<![a-z])(?:and|but|so|because)(?![a-z]))(.*)$/isu.exec(text.slice(said, event.start))?.[1] ?? ''
+    mention.over = owned || broughtAlong.test(after) || over && (tail.match(/[a-z']+|\p{Script=Han}/giu)?.length ?? 0) <= 3 && !(tail && asksIn.test(tail)) && !wished || droppedAfter.test(after) || askedForNothing(thing, before, after)
+    // "We have two projectors, both broken" is a reason to ask for one.
+    if (broken.test(after)) mention.over = false
+    ;(over ? held : open).add(thing)
     // 教室在里朗威 tells where they are.
-    if (thing === 'room' && /^\s*(?:就|都)?(?:在|位於)|^ (?:is|are) (?:in|at|on|near)(?![a-z])/iu.test(after)) { held.add(thing); continue }
+    if (thing === 'room' && (isOwnRoom(before, after) || /room$/iu.test(event.text) && /^ (?:no\. ?)?\d{1,3}(?![\d:])/u.test(after) || /^\s*(?:就|都)?(?:在|位於)|^ (?:is|are) (?:in|at|on|near)(?![a-z])/iu.test(after))) { held.add(thing); mention.over = true; continue }
     const wanted = wantedAfter.test(after)
+    wished ||= wanted
     if (thing === 'power' || thing === 'internet') {
       const nextStop = events.slice(index + 1).find(other => !('thing' in other) && ('cue' in other && ['stop', 'clause'].includes(other.cue)))
       const from = Math.max(...[0, ...events.slice(0, index).filter(other => 'cue' in other && ['stop', 'clause'].includes(other.cue)).map(other => other.end)])
@@ -695,12 +760,15 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       // "We need 5 laptops, power only at night" tells what is there. It asks for nothing.
       // 網路是跟隔壁借的 is one statement, so 跟 does not end it. The next thing does.
       const rest = /^[^,.。;!?\n]*/u.exec(text.slice(event.end, events.slice(index + 1).find(other => 'thing' in other)?.start ?? text.length))![0]
-      const described = wants && !events.some(other => 'cue' in other && other.cue === 'need' && other.start >= from && other.end <= event.start) && (shaky.test(rest) || holdsBack(rest, 'denied', 'past', 'only'))
-      if (lacksGood || only || taken || described || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
-        status[thing].push((taken ? text.slice(event.start, later.end) : described ? event.text + rest : segment).trim().slice(0, 60))
+      const told = wants && !events.some(other => 'cue' in other && other.cue === 'need' && other.start >= from && other.end <= event.start) && (shaky.test(rest) || holdsBack(rest, 'denied', 'past', 'only'))
+      if (lacksGood || only || taken || flickers.test(after) || told || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
+        status[thing].push((taken ? text.slice(event.start, later.end) : told ? event.text + rest : segment).trim().slice(0, 60))
         continue
       }
       if (answer !== undefined) { status[thing].push(answer); continue }
+      // "Electricity is fine, internet too."
+      const same = tooAfter.test(after) ? status[thing === 'power' ? 'internet' : 'power'].at(-1) : undefined
+      if (typeof same === 'boolean') { status[thing].push(same); continue }
       if (unsure) continue
       if (steady.test(after)) { status[thing].push(true); continue }
       if (stance === 'lack' && !wanted) { status[thing].push(false); continue }
@@ -711,7 +779,7 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       dropped.push({ thing, start: event.start, words: clausesOf[pieceAt(clausesOf, event.start)]?.text ?? '' })
       if (stance !== 'refuse') continue
     }
-    if (owned || aside || (stance === 'lack' && wanted)) continue
+    if (owned || aside || broughtAlong.test(after) || (stance === 'lack' && wanted)) continue
     const nextThing = events.slice(index + 1).find(other => 'thing' in other && !other.learn || 'cue' in other && other.cue === 'stop')
     const nextNamed = events.slice(index + 1).find(other => 'thing' in other && !other.learn)
     // "We need 20. 5 have arrived" leaves the count open across the full stop.
@@ -726,9 +794,9 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     const either = [previous && 'thing' in previous && text.slice(previous.end, event.start), following && 'thing' in following && text.slice(event.end, following.start)].some(gap => gap && /^\s*(?:or|或|還是|不然)/iu.test(gap) && choice.test(gap))
     const amount = either || unsettled && counted !== undefined ? 'vague' : counted
     // A list such as "20 laptops, Nairobi" is a request. A lone noun is not.
-    const bare = stance === 'none' && !anyCue && (amount !== undefined || (!['teaching', 'power', 'internet'].includes(thing) && hasContext))
+    const bare = stance === 'none' && !anyCue && !stocktake && (amount !== undefined || (!['teaching', 'power', 'internet'].includes(thing) && hasContext))
     if (listed && stance === 'other' && !aside && typeof amount === 'number' || stance === 'need' || (stance === 'lack' && !['power', 'internet'].includes(thing)) || bare || (wanted && ['none', 'have'].includes(stance))) ask(thing, amount, event.start)
-    else if (stance === 'none' && typeof amount === 'number' && !['teaching', 'power', 'internet'].includes(thing)) loose.push({ thing, amount, at: event.start })
+    else if (stance === 'none' && typeof amount === 'number' && !stocktake && !['teaching', 'power', 'internet'].includes(thing)) loose.push({ thing, amount, at: event.start })
   }
 
   // "30 kids. 20 laptops. We have power." can only be a wish, but no word says so. It is asked about and not left out.
@@ -742,7 +810,10 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     const amounts = asked.get(thing)
     if (!amounts?.some(({ at }) => at < start) || amounts.some(({ at }) => at > start)) continue
     if (elsewhere(words)) ask(thing, 'vague', start)
-    else { asked.delete(thing); held.add(thing); open.delete(thing) }
+    else {
+      asked.delete(thing); held.add(thing); open.delete(thing)
+      for (const item of mentions) if (item.capability === thing) item.over = true
+    }
   }
 
   // A number taken back is never used. The person picks, with the new number first.
@@ -766,7 +837,7 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
   }
 
   // A count for each person or group needs an answer.
-  const perPerson = perhaps.test(text) || /各(?:自)?(?:需要?|要|缺|有|用)?\s*[\d一二兩三四五六七八九十]+\s*[台臺部間個]|(?<![a-z])(?:each(?! other)|(?:every|per) (?:person|student|child|pupil|learner|one|family|home|class|group|box|crate|carton|pack|room|school))(?![a-z])|每人|每一?個?(?:人|學生|孩子|小孩|學員|小朋友|長輩|老師|家庭|成員)|每位|一人一|每一?[箱盒袋批組間校戶家班][^,.。;\d]{0,6}[\d一二兩三四五六七八九十]+[^,.。;]{0,3}[台臺部間個支]/iu.test(text)
+  const perPerson = perhaps.test(text) || /各(?:自)?(?:需要?|要|缺|有|用)?\s*[\d一二兩三四五六七八九十]+\s*[台臺部間個]|(?<![a-z])(?:each(?! other)|(?:every|per) (?:person|student|child|pupil|learner|one|family|home|class|classroom|group|box|crate|carton|pack|room|school))(?![a-z])|每人|每一?個?(?:人|學生|孩子|小孩|學員|小朋友|長輩|老師|家庭|成員)|每位|一人一|每一?[箱盒袋批組間校戶家班][^,.。;\d]{0,6}[\d一二兩三四五六七八九十]+[^,.。;]{0,3}[台臺部間個支]/iu.test(text)
   const issues: NeedIssue[] = []
   // Chargers, bags and repairs are nothing we can plan. They are named here, so a person can say what they are for.
   if (unplanned.length) issues.push({ field: 'items', code: 'unsupported', found: unique(unplanned).slice(0, 4) })
@@ -780,19 +851,26 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     else if (known.length === 1 && known[0] !== 'vague' && !perPerson) quantity = known[0]
     // "We won't need 12, only 9" and 本來以為要十台，六台就夠了 give the real count somewhere else.
     const enough = capability !== 'teaching' && settling.test(text) ? [...text.matchAll(settled)].map(hit => toNumber(hit[1] ?? hit[2] ?? hit[3])).filter(value => value !== quantity) : []
+    // "Train our 3 teachers" counts teachers, whoever else is named.
+    if (capability === 'teaching' && trainsStaff.test(text)) quantity = null
     if (enough.length) quantity = null
     if (enough.length) counts.set(capability, unique([...enough.map(String), ...counts.get(capability) ?? []]))
     // One site is the unit here, so asking for it is asking for one.
     if (['power', 'internet', 'home-help'].includes(capability)) quantity = known.every(value => value === 1) ? 1 : null
+    // Seven people who each live alone have seven homes.
+    if (capability === 'home-help' && (people.values[0] ?? 1) > 1 && /(?<![a-z])(?:lives?|living) alone(?![a-z])|獨居|一個人住|自己住|每一?[戶家]/iu.test(text)) quantity = null
     if (quantity !== null && (!Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantity)) quantity = null
-    if (quantity === null) issues.push({ field: 'items', code: 'quantity', capability, found: counts.get(capability)?.slice(0, 4) })
+    const parts = perPerson ? [] : sums.get(capability) ?? []
+    // "A maths teacher" is no class of one.
+    const choices = unique([...counts.get(capability) ?? [], ...parts.map(String)]).filter(value => capability !== 'teaching' || value !== '1').slice(0, 4)
+    if (quantity === null) issues.push({ field: 'items', code: 'quantity', capability, found: parts.length ? [...choices, parts.join(' + ')] : choices.length ? choices : undefined })
     return needItem(capability, quantity)
   })
   const state = (field: 'power' | 'internet') => {
     const doubts = status[field].filter(value => typeof value === 'string')
     const values = unique(status[field].filter(value => typeof value === 'boolean'))
     if (doubts.length || values.length > 1) {
-      issues.push({ field, code: 'unclear', found: doubts.slice(0, 2) })
+      issues.push({ field, code: 'unclear', found: unique(doubts).slice(0, 2) })
       return null
     }
     return values[0] ?? null
@@ -801,13 +879,18 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
   // "Not computers. We want a place to teach" refuses one thing and still asks for another.
   const lastCue = (cue: Stance) => events.findLastIndex(event => 'cue' in event && event.cue === cue)
   const asking = lastCue('need') > lastCue('refuse') || (!refused.length && (events.some(event => 'thing' in event) || /(?<![a-z])(?:this|next) (?:year|time|term)(?![a-z])|今年|明年|這次|這回|想再|想辦/iu.test(text)))
-  return { items, power: state('power'), internet: state('internet'), issues, offering, refused, asking, notAsked: [...held].filter(thing => !open.has(thing)) }
+  return { items, power: state('power'), internet: state('internet'), issues, offering, refused, asking, mentions, extras, notAsked: [...held].filter(thing => !open.has(thing)) }
 }
 
 /** The clauses that take something back. They are blanked in the live text, and still say what is no longer wanted. */
 const takenOff = (spelled: string, voided: Voided[]) => voided.filter(part => part.code === 'not-current').map(part => ({ start: part.start, words: spelled.slice(part.start, part.end) }))
-/** Kinds of help the text only names as something they have, refuse, take back or offer. */
-export const notAskedIn = (spelled: string) => { const { text, voided } = live(spelled, 'need'); return readItems(text, readPeople(text), true, takenOff(spelled, voided)).notAsked }
+/** What a request names, for a reading that was made elsewhere. `notAsked` holds the kinds it only names as something they have, refuse, take back or offer. */
+export function namedIn(request: string): Named & { notAsked: Capability[] } {
+  const words = unpack(request)
+  const { text, voided } = live(words, 'need')
+  const { mentions, extras, notAsked } = readItems(text, readPeople(text), true, takenOff(words, voided))
+  return { text, words, mentions, extras, notAsked }
+}
 
 // ---------------------------------------------------------------- places
 
@@ -901,9 +984,13 @@ function relearned(text: string, issues: NeedIssue[]): NeedForm['languages'] {
   return again ? [] : read
 }
 
-export function finishReading(form: NeedForm, issues: NeedIssue[], today: string): NeedReading {
+/** The same safety net for a reading that came from somewhere else. */
+export const checkMentions = (request: string, form: NeedForm, issues: NeedIssue[], today: string) => unusedIn(namedIn(dropInstructions(clean(request))), form, issues, today)
+
+export function finishReading(form: NeedForm, found: NeedIssue[], today: string, named?: Named): NeedReading {
+  const { issues, unused } = named ? unusedIn(named, form, found, today) : { issues: found }
   const questions = needQuestions(needFormSchema.parse(form), issues, today)
-  return { form, issues, questions, next: questions[0] ?? null }
+  return { form, issues, questions, next: questions[0] ?? null, ...unused && { unused } }
 }
 
 /**
@@ -920,7 +1007,7 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
   const { text, voided } = live(spelled, 'need')
   const issues: NeedIssue[] = []
   const people = readPeople(text)
-  const { items, power, internet, issues: itemIssues, offering, refused, asking } = readItems(text, people, people.values.length > 0 || findPlaces(text).length > 0,
+  const { items, power, internet, issues: itemIssues, offering, refused, asking, mentions, extras } = readItems(text, people, people.values.length > 0 || findPlaces(text).length > 0,
     takenOff(spelled, voided))
   if (offering) return finishReading(emptyNeedForm(), [{ field: 'text', code: 'offer' }], today)
   if (!items.length && !asking && (voided.length || refused.length)) {
@@ -938,5 +1025,5 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
     hours: agreed('hours', rehoured(text), issues, ([start, end]) => `${start}:00–${end}:00`),
     languages: relearned(text, issues), power, internet, items,
   }
-  return finishReading(form, [...issues, ...itemIssues], today)
+  return finishReading(form, [...issues, ...itemIssues], today, { text, words: spelled, mentions, extras })
 }

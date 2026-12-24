@@ -98,19 +98,21 @@ const quantityQuestions: Record<NeedItem['capability'], NeedQuestion['text']> = 
 function wording({ field, code, capability, found = [] }: NeedIssue): NeedQuestion['text'] {
   const seen = found.join(', ')
   const seenZh = found.join('、')
-  const list = supportedCountries()
   if (code === 'personal') return { en: 'Please remove phone numbers and email addresses. They are not needed here, and the text has not been sent to a language model.', zh: '請先移除電話或電子郵件。這裡用不到，這段文字也還沒有送給語言模型。' }
   if (code === 'offer') return { en: 'This sounds like an offer of help. Do you want to give help, or ask for it?', zh: '這看起來是想提供幫忙。你是要提供，還是要提出需求？' }
   switch (field) {
     case 'country':
-      if (code === 'unsupported') return { en: `We cannot plan for ${seen || 'this country'} yet, because we have no checked power, plug and time-zone data for it. Supported: ${list.map(item => item.en).join(', ')}.`,
-        zh: `目前還不能規劃${seenZh || '這個國家'}，因為沒有核對過的電壓、插頭與時區資料。支援的國家：${list.map(item => item.zh).join('、')}。` }
+      if (code === 'unsupported') {
+        const list = supportedCountries()
+        return { en: `We cannot plan for ${seen || 'this country'} yet, because we have no checked power, plug and time-zone data for it. Supported: ${list.map(item => item.en).join(', ')}.`,
+          zh: `目前還不能規劃${seenZh || '這個國家'}，因為沒有核對過的電壓、插頭與時區資料。支援的國家：${list.map(item => item.zh).join('、')}。` }
+      }
       if (code === 'origin') return { en: `Help seems to come from ${seen}. In which country is it needed?`, zh: `${seenZh}看起來是東西或人的出發地。需要幫忙的地點在哪一個國家？` }
       if (code === 'several') return { en: `The text mentions ${seen}. Which country is the help for?`, zh: `內容提到${seenZh}。需要幫忙的地點在哪一國？` }
       return { en: 'Which country is the help needed in?', zh: '需要幫忙的地點在哪一個國家？' }
     case 'city': return code === 'several' ? { en: `Which town is it: ${seen}?`, zh: `是哪一個城鎮：${seenZh}？` } : { en: 'Which town or city is it in or nearest to? A street address is not needed.', zh: '在哪個城鎮，或離哪個城鎮最近？不需要地址。' }
     case 'people':
-      if (code === 'approximate') return { en: `You wrote “${seen}”. What number should the plan cover?`, zh: `你寫的是「${seenZh}」。計畫要以幾個人來算？` }
+      if (code === 'approximate' || code === 'unclear') return { en: `You wrote “${seen}”. What number should the plan cover?`, zh: `你寫的是「${seenZh}」。計畫要以幾個人來算？` }
       if (code === 'several') return { en: `The text gives different numbers: ${seen}. How many people is this for?`, zh: `內容有不同的人數：${seenZh}。這次總共幾個人？` }
       if (code === 'out-of-range') return { en: `One request can cover 1 to ${maxPeople} people. How many are in the first group?`, zh: `一個需求可以涵蓋 1 到 ${maxPeople} 人。第一批有幾個人？` }
       return { en: 'How many people is this for?', zh: '總共有幾個人需要？' }

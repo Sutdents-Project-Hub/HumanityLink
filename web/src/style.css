@@ -490,6 +490,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .field-label { font: 700 1.1rem var(--font-head); }
 .small-title { font-size: 1rem; margin-top: 8px; }
 .notice { margin: 0; font-size: 0.9375rem; background: var(--sea-soft); border-radius: 12px; padding: 8px 12px; color: var(--ink); }
+.ask-also { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.ask-also .btn { padding-inline: 8px; }
 .reading { margin: 0; display: flex; align-items: center; gap: 12px; font-weight: 600; }
 .reading-spinner { width: 32px; height: 32px; flex: none; }
 .read-by { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }

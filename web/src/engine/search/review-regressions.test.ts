@@ -78,14 +78,21 @@ test.each(['我們有網路，需要 10 台。', 'We have power. We need 10.'])(
   expect(read(`7 adults in Berlin, 3 weeks. ${words}`).form.items).toEqual([])
 })
 
-test.each([
-  ['We have no computers, only phones. We need 6 laptops.', 6],
-  ['有平板，但還需要 4 台筆電，另需 2 台給老師。', 6],
-  ['We have tablets but need 3 laptops and another 2 for staff.', 5],
-])('tablets and phones they already have change nothing: %s', (words, quantity) => {
-  const { form, questions } = read(`7 adults in Berlin, 3 weeks. ${words}`)
-  expect(form.items).toMatchObject([{ capability: 'laptop', quantity }])
+test('tablets and phones they already have change nothing', () => {
+  const { form, questions } = read('7 adults in Berlin, 3 weeks. We have no computers, only phones. We need 6 laptops.')
+  expect(form.items).toMatchObject([{ capability: 'laptop', quantity: 6 }])
   expect(questions.some(question => question.field === 'items')).toBe(false)
+})
+
+test.each([
+  ['有平板，但還需要 4 台筆電，另需 2 台給老師。', ['4', '2', '4 + 2']],
+  ['We have tablets but need 3 laptops and another 2 for staff.', ['3', '2', '3 + 2']],
+  ['We need 8 laptops for adults and 4 for kids.', ['8', '4', '8 + 4']],
+  ['需要 5 台筆電給學生，另外 3 台給老師，還要 2 台。', ['5', '3', '2', '5 + 3 + 2']],
+])('counts are never added up without asking: %s', (words, found) => {
+  const { form, questions } = read(`7 adults in Berlin, 3 weeks. ${words}`)
+  expect(form.items).toMatchObject([{ capability: 'laptop', quantity: null }])
+  expect(questions.find(question => question.capability === 'laptop')?.found).toEqual(found)
 })
 
 const en = 'We are 12 adults in Kisumu, Kenya, within 4 weeks.'

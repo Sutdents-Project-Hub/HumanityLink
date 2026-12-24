@@ -47,8 +47,9 @@ function longestFirst<T extends Span>(found: T[]): T[] {
 const collect = <T>(text: string, source: string, make: (found: string) => T) =>
   [...text.matchAll(rx(source, 'giu'))].map(hit => ({ start: hit.index, end: hit.index + hit[0].length, ...make(hit[0]) }))
 
-/** Every kind of help these words name. "Laptop chargers" name none. */
-export const kindsIn = (text: string): (Capability | 'other')[] => unique(longestFirst(kinds.flatMap(([kind, source]) => collect(text, source, () => ({ kind })))).map(thing => thing.kind))
+/** Every kind of help these words name, with its place. "Laptop chargers" name none. */
+export const kindSpans = (text: string) => longestFirst(kinds.flatMap(([kind, source]) => collect(text, source, () => ({ kind }))))
+export const kindsIn = (text: string): (Capability | 'other')[] => unique(kindSpans(text).map(thing => thing.kind))
 
 // ---------------------------------------------------------------- what is said about it
 

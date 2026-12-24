@@ -139,6 +139,8 @@ The readers for offers and needs, the charger, the delivery and the class days a
 
 - `search/reserve.ts` holds the shared judgment. `holdsBack` knows the words that deny, end, doubt, limit, time or take back a value, in English and Chinese, and leaves out phrases that only sound like it ("no problem", 不只). `remarks` finds the short clauses after a value that still speak about it, such as "but it no longer works" or 但白天不能用, and stops where another subject begins.
 - A number belongs to the noun it can count. 十台 is never ten classrooms. When it fits none of the things named, or several, the page asks what it was for.
+- Numbers are never added up for the person. "5 laptops, and another 3" is asked as 5, 3 or 5 + 3 = 8, because the first five may have come last year.
+- `search/mentioned.ts` is the safety net under the need reader, whoever read the text. It compares the words with the result: every kind of help and every count with a unit has to be on the card, in a question, or plainly there already or refused. What is left goes back to the page, which shows one line, "You also mentioned: projector, 3 teachers". A press adds the thing. Nothing waits for it. The net does not explain why something was missed, so it also catches what no rule thought of. Its test goes through all saved sentences with its own list of words, and nine in ten of the labelled ones must show no line.
 - A number, date, hour or language that is taken back ("Sorry, 9", 改成12台) is never used. The page asks, with the new number first.
 - `search/marks.ts` finds each value's words in the text as it was typed, full-width characters included, so everything that enters a plan is marked on the card.
 

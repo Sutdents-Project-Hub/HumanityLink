@@ -1,9 +1,9 @@
 {
-  "reader": "458c03b1d2ed350f",
+  "reader": "54238d6eff28eb1b",
   "today": "2026-12-24",
   "tuned": {
     "cases": 252,
-    "allCorrect": 223,
+    "allCorrect": 221,
     "fields": {
       "country": {
         "correct": 252,
@@ -69,16 +69,16 @@
         "read": 12
       },
       "items": {
-        "correct": 232,
-        "blank": 20,
+        "correct": 230,
+        "blank": 22,
         "wrong": 0,
         "stated": 167,
-        "read": 147
+        "read": 145
       }
     },
     "total": {
-      "correct": 2480,
-      "blank": 40,
+      "correct": 2478,
+      "blank": 42,
       "wrong": 0
     },
     "misses": [
@@ -132,15 +132,6 @@
         "kind": "blank",
         "expected": 1,
         "got": null
-      },
-      {
-        "id": "en-round1-h7",
-        "field": "items",
-        "kind": "blank",
-        "expected": {
-          "laptop": 12
-        },
-        "got": {}
       },
       {
         "id": "en-round1-h8",
@@ -439,7 +430,40 @@
         }
       },
       {
+        "id": "en-review-11",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 12
+        },
+        "got": {
+          "laptop": null
+        }
+      },
+      {
+        "id": "zh-review-14",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 12
+        },
+        "got": {
+          "laptop": null
+        }
+      },
+      {
         "id": "en-variation-18",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 10
+        },
+        "got": {
+          "laptop": null
+        }
+      },
+      {
+        "id": "en-variation-21",
         "field": "items",
         "kind": "blank",
         "expected": {
@@ -1270,11 +1294,11 @@
               "read": 20
             },
             "people": {
-              "correct": 19,
-              "blank": 1,
+              "correct": 20,
+              "blank": 0,
               "wrong": 0,
               "stated": 17,
-              "read": 16
+              "read": 17
             },
             "audience": {
               "correct": 19,
@@ -1319,16 +1343,16 @@
               "read": 4
             },
             "items": {
-              "correct": 18,
-              "blank": 2,
+              "correct": 19,
+              "blank": 1,
               "wrong": 0,
               "stated": 20,
-              "read": 18
+              "read": 19
             }
           },
           "total": {
-            "correct": 195,
-            "blank": 5,
+            "correct": 197,
+            "blank": 3,
             "wrong": 0
           },
           "misses": [
@@ -1352,30 +1376,10 @@
             },
             {
               "id": "held2-zh-ordinary-8",
-              "field": "people",
-              "kind": "blank",
-              "expected": 16,
-              "got": null,
-              "asked": true
-            },
-            {
-              "id": "held2-zh-ordinary-8",
               "field": "audience",
               "kind": "blank",
               "expected": "general",
               "got": null,
-              "asked": true
-            },
-            {
-              "id": "held2-zh-ordinary-8",
-              "field": "items",
-              "kind": "blank",
-              "expected": {
-                "teaching": 16
-              },
-              "got": {
-                "teaching": null
-              },
               "asked": true
             }
           ]

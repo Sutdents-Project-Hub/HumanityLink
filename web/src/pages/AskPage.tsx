@@ -1,8 +1,9 @@
-import { ArrowRight, HandHeart, PencilLine, ShieldAlert } from 'lucide-react'
+import { ArrowRight, HandHeart, PencilLine, Plus, ShieldAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NeedQuestion } from '../engine'
-import { clearAsk, dayWords, insistAsk, keepBoth, namesDay, readAsk, saysWeekends, stopAsk, useAsk, writeAsk } from '../app/ask'
+import { addMentioned, clearAsk, dayWords, insistAsk, keepBoth, namesDay, readAsk, saysWeekends, stopAsk, useAsk, writeAsk } from '../app/ask'
 import type { SiteFacts } from '../app/engine-api'
+import { isAskable, stillUnused } from '../engine/search/need-units'
 import { engine } from '../app/engine-client'
 import { fromOffer } from '../app/give-draft'
 import { modelLabel, readNeedText, today } from '../app/reader'
@@ -72,13 +73,16 @@ export default function AskPage() {
 
 function Card() {
   const i18n = useI18n()
-  const { t, lang, fmt } = i18n
+  const { t, cap, lang, fmt } = i18n
   const draft = useAsk()
   const ready = useStore(state => state.phase === 'ready')
   const busy = useStore(state => state.busy)
   const notice = useStore(state => state.notice)
   const old = useStore(state => draft.replaces && state.saved ? needById(state.saved.run, draft.replaces) : undefined)
-  const { form, issues, quotes, by } = draft.reading!
+  const { form, issues, quotes, by, unused } = draft.reading!
+  const { items: named, counts } = unused ? stillUnused(unused, form) : { items: [], counts: [] }
+  const toAdd = named.map(item => item.capability).filter(isAskable)
+  const planned = named.map(item => item.capability).filter(capability => !isAskable(capability))
   // Asked about when nothing else was read. Beside other needs, a line says it is not in the plan.
   const leftOut = issues.find(issue => issue.field === 'items' && issue.code === 'unsupported')?.found
   const [checked, setChecked] = useState<{ questions: NeedQuestion[]; site?: SiteFacts } | undefined>()
@@ -189,6 +193,17 @@ function Card() {
 
         {!stop && <section className="card ask-card" aria-labelledby="ask-card-title">
           <h2 id="ask-card-title">{t('ask.card.lead')}</h2>
+          {named.length + counts.length > 0 && (
+            <p className="notice ask-also">
+              <span>{t('ask.also')}</span>
+              {toAdd.map(capability => (
+                <button key={capability} type="button" className="btn btn-quiet" aria-label={t('ask.also.add', { thing: cap(capability) })} onClick={() => { addMentioned(capability); done() }}><Plus aria-hidden="true" /> {cap(capability)}</button>
+              ))}
+              {counts.length > 0 && <strong>{counts.map(count => count.words).join(t('ask.leftOut.join'))}</strong>}
+              {toAdd.length + counts.length > 0 && <span>{t('ask.also.hint')}</span>}
+              {planned.length > 0 && <span>{t('ask.also.plan', { things: planned.map(cap).join(t('ask.leftOut.join')) })}</span>}
+            </p>
+          )}
           <NeedCard draft={draft} site={checked?.site} editing={editing} onEdit={setEditing} />
           {form.items.length > 0 && !!leftOut?.length && <p className="notice">{t('ask.leftOut', { things: leftOut.join(t('ask.leftOut.join')) })}</p>}
           {form.hours && namesDay(draft.text) && <p className="notice">{t('ask.oneDay')}</p>}

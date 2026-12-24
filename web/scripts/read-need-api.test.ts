@@ -222,6 +222,23 @@ describe('checking what the model said', () => {
     expect(accept(laptop(17, '17 laptops'), 'We need 17 laptops, give or take a couple').items).toEqual([{ capability: 'laptop', quantity: null, unit: 'laptops' }])
   })
 
+  test('hands back what the words mention and the model left out', () => {
+    const both = '桃園，想借場地，30 人左右，下個月第一個週六，要有投影機。'
+    const room = { items: [{ capability: 'room', quantity: 1, quote: '想借場地' }] }
+    expect(acceptModelReading({ ...nothing, ...room }, both, '2026-12-25')!.unused).toEqual({ items: [{ capability: 'screen' }], counts: [] })
+    expect(acceptModelReading({ ...nothing, items: [...room.items, { capability: 'screen', quantity: 1, quote: '要有投影機' }] }, both, '2026-12-25')!.unused).toEqual({ items: [], counts: [] })
+    const teachers = 'We are 3 teachers in Lilongwe with 60 pupils. Could we get 10 laptops?'
+    const reading = acceptModelReading({ ...nothing, people: { value: 60, quote: '60 pupils' }, items: [{ capability: 'laptop', quantity: 10, quote: '10 laptops' }] }, teachers, '2026-12-25')!
+    expect(reading.form).toMatchObject({ people: 60, items: [{ capability: 'laptop', quantity: 10 }] })
+    expect(reading.unused!.counts.map(count => count.words)).toEqual(['3 teachers'])
+  })
+
+  test('a sum a model made is asked about', () => {
+    const { form, questions } = acceptModelReading({ ...nothing, items: [{ capability: 'laptop', quantity: 8, quote: '5 laptops and 3 more' }] }, 'We need 5 laptops and 3 more for the evening group in Leeds.', '2026-12-25')!
+    expect(form.items).toEqual([{ capability: 'laptop', quantity: null, unit: 'laptops' }])
+    expect(questions).toContainEqual(expect.objectContaining({ code: 'quantity', capability: 'laptop', found: ['5', '3', '5 + 3'] }))
+  })
+
   test('the schema stays inside what strict output supports', () => {
     const allowed = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'anyOf', 'pattern', 'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems'])
     const visit = (node: Record<string, unknown>) => {

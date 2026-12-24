@@ -1,11 +1,11 @@
 import { Check, CircleHelp, Minus, Plus, X } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import type { NeedField, NeedForm, NeedItem, NeedQuestion } from '../../engine'
-import { answerAsk, answerItem, setWeekends, useAsk } from '../../app/ask'
+import { answerAsk, answerItem, setWeekends, startingItem, useAsk } from '../../app/ask'
 import { today } from '../../app/reader'
 import { DAY } from '../../app/view'
 import { toWrittenCount, writtenNumber } from '../../engine/search/need-numbers'
-import { askable, needUnits } from '../../engine/search/need-units'
+import { askable, sumOf } from '../../engine/search/need-units'
 import { useI18n, type TKey } from '../../i18n'
 import { SceneTile } from '../art/extras'
 import { countryLanguages, factsFor, placeFacts } from '../geo/places'
@@ -18,7 +18,7 @@ function Choice({ pressed, onClick, children, className = '' }: { pressed: boole
   return <button type="button" className={`choice ${className}`} aria-pressed={pressed} onClick={onClick}>{children}</button>
 }
 
-function Numbers({ label, value, suggestions, max, onSave }: { label: string; value: number | null; suggestions: number[]; max: number; onSave: (value: number) => void }) {
+function Numbers({ label, value, suggestions, sums = {}, max, onSave }: { label: string; value: number | null; suggestions: number[]; sums?: Record<number, string>; max: number; onSave: (value: number) => void }) {
   const { t, fmt } = useI18n()
   const id = useId()
   const [raw, setRaw] = useState(value === null ? '' : String(value))
@@ -29,7 +29,7 @@ function Numbers({ label, value, suggestions, max, onSave }: { label: string; va
   return (
     <form className="number-editor" onSubmit={event => { event.preventDefault(); if (valid) onSave(number) }}>
       {hasSuggestions && (
-        <div className="choices">{suggestions.map(item => <Choice key={item} pressed={value === item} onClick={() => onSave(item)}>{fmt.n(item)}</Choice>)}</div>
+        <div className="choices">{suggestions.map(item => <Choice key={item} pressed={value === item} onClick={() => onSave(item)}>{sums[item] ? `${sums[item]} = ${fmt.n(item)}` : fmt.n(item)}</Choice>)}</div>
       )}
       <div className="stepper">
         {hasSuggestions && <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label={t('ask.less')}><Minus aria-hidden="true" /></button>}
@@ -201,14 +201,12 @@ function Utility({ field, form, onDone }: EditorProps & { field: 'power' | 'inte
   )
 }
 
-/** Counted once per site, so there is no number to ask for. */
-const single = new Set<NeedItem['capability']>(['room', 'screen', 'power', 'internet', 'home-help'])
 function Items({ form, onDone }: EditorProps) {
   const { t, cap } = useI18n()
   const [picked, setPicked] = useState<NeedItem[]>(form.items)
   const toggle = (capability: NeedItem['capability']) => setPicked(current => current.some(item => item.capability === capability)
     ? current.filter(item => item.capability !== capability)
-    : [...current, { capability, quantity: single.has(capability) ? 1 : capability === 'teaching' ? form.people : null, unit: needUnits[capability] }])
+    : [...current, startingItem(capability, form)])
   return (
     <form className="city-editor" onSubmit={event => { event.preventDefault(); if (picked.length) { answerAsk('items', picked); onDone() } }}>
       <div className="choices picture-choices">
@@ -228,8 +226,10 @@ function Quantity({ form, question, capability, onDone }: EditorProps & { capabi
   const found = written(question, useAsk().reading?.quotes[`item:${capability}`])
   const item = form.items.find(entry => entry.capability === capability)
   const usual = capability === 'laptop' || capability === 'teaching' ? [form.people, form.people && Math.ceil(form.people / 2)] : [1, 2]
-  const suggestions = [...new Set(found ?? usual)].filter((value): value is number => !!value)
-  return <Numbers label={cap(capability)} value={item?.quantity ?? null} max={1000} suggestions={suggestions} onSave={value => { answerItem(capability, value, rounded(question)); onDone() }} />
+  const counts = [...new Set(found ?? usual)].filter((value): value is number => !!value)
+  // A sum says how it was made, and never stands in for a number that was written.
+  const sums = Object.fromEntries((question?.found ?? []).flatMap(words => { const sum = sumOf(words); return sum && sum <= 1000 && !counts.includes(sum) ? [[sum, words]] : [] }))
+  return <Numbers label={cap(capability)} value={item?.quantity ?? null} max={1000} suggestions={[...counts, ...Object.keys(sums).map(Number)]} sums={sums} onSave={value => { answerItem(capability, value, rounded(question)); onDone() }} />
 }
 
 export type Editing = { field: NeedField; capability?: NeedItem['capability'] }
