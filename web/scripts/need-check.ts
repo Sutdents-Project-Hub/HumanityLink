@@ -15,7 +15,7 @@ const byKind = (cases: NeedCase[]) => Object.fromEntries((['ordinary', 'hard'] a
   const asks = ({ id, field }: { id: string; field: string }) => readNeed(cases.find(item => item.id === id)!.text, { today: caseToday }).questions.some(question => question.field === field)
   return [kind, { ...result, misses: result.misses.map(miss => ({ ...miss, asked: asks(miss) })) }]
 }))
-const sources = ['search/read-need.ts', 'search/standing.ts', 'search/packs.ts', 'search/offer-text.ts', 'search/need-numbers.ts', 'knowledge/gazetteer.ts'].map(path => new URL(`../src/engine/${path}`, import.meta.url))
+const sources = ['search/read-need.ts', 'search/standing.ts', 'search/packs.ts', 'search/offer-text.ts', 'search/characters.ts', 'search/reserve.ts', 'search/need-numbers.ts', 'knowledge/gazetteer.ts'].map(path => new URL(`../src/engine/${path}`, import.meta.url))
 const reader = digest((await Promise.all(sources.map(file => readFile(file, 'utf8')))).join('\n'))
 const heldOutSet = digest(JSON.stringify(heldOutNeeds))
 const saved = await readFile(output, 'utf8').then(text => JSON.parse(text), () => undefined)

@@ -2,6 +2,7 @@ import { CalendarDays, CircleHelp, Languages, Pencil, Wifi, WifiOff, Zap, ZapOff
 import { Fragment, type ReactNode } from 'react'
 import type { NeedField, NeedForm } from '../../engine'
 import type { AskDraft } from '../../app/ask'
+import { findWords } from '../../engine/search/marks'
 import type { SiteFacts } from '../../app/engine-api'
 import { useI18n, type TKey } from '../../i18n'
 import { SceneTile } from '../art/extras'
@@ -10,14 +11,14 @@ import { Flag } from './Flag'
 import { DayStrip, type Editing } from './NeedEditors'
 
 /** Which tile a field belongs to, so words and tiles share one colour. */
-const tones: Record<string, number> = { country: 1, city: 1, people: 2, audience: 2, by: 3, hours: 4, weekends: 4, languages: 5, power: 6, internet: 6 }
+const tones: Record<string, number> = { country: 1, city: 1, people: 2, audience: 2, by: 3, hours: 4, weekends: 4, weekdays: 4, languages: 5, power: 6, internet: 6 }
 const toneOf = (key: string) => tones[key] ?? 0
 
 /** The person's own sentence, with the words we used marked in the colour of their tile. */
 export function MarkedWords({ text, quotes }: { text: string; quotes: Record<string, string> }) {
   const spans = Object.entries(quotes).flatMap(([key, quote]) => {
-    const start = text.toLowerCase().indexOf(quote.toLowerCase())
-    return start >= 0 ? [{ key, start, end: start + quote.length }] : []
+    const found = findWords(text, quote)
+    return found ? [{ key, start: found[0], end: found[1] }] : []
   }).sort((a, b) => a.start - b.start || (a.end - a.start) - (b.end - b.start))
   const parts: ReactNode[] = []
   let at = 0

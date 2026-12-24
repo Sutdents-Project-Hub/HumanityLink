@@ -132,6 +132,15 @@ Screens, in `src/pages/`: World, Ask, Needs, Need, Plan, Partner, Give, Results.
 
 The in-app board uses the same states as the [Hermes Agent](https://github.com/NousResearch/hermes-agent) Kanban (MIT): ready, running, review, blocked, done. `pnpm hermes:sync <run.json>` copies a run onto a local Hermes installation through its command line. The app never claims to run Hermes in the browser.
 
+## When a value is filled in
+
+The readers for offers and needs, the charger, the delivery and the class days all follow one rule: a value is filled in only when the text states it plainly. Otherwise the box stays empty or the page asks. One question too many is fine, a wrong value nobody notices is not.
+
+- `search/reserve.ts` holds the shared judgment. `holdsBack` knows the words that deny, end, doubt, limit, time or take back a value, in English and Chinese, and leaves out phrases that only sound like it ("no problem", 不只). `remarks` finds the short clauses after a value that still speak about it, such as "but it no longer works" or 但白天不能用, and stops where another subject begins.
+- A number belongs to the noun it can count. 十台 is never ten classrooms. When it fits none of the things named, or several, the page asks what it was for.
+- A number, date, hour or language that is taken back ("Sorry, 9", 改成12台) is never used. The page asks, with the new number first.
+- `search/marks.ts` finds each value's words in the text as it was typed, full-width characters included, so everything that enters a plan is marked on the card.
+
 ## Reading offers in plain language
 
 "We have 40 used laptops in Taipei, ready in two weeks" becomes a form the giver confirms. Two readers produce the same form:

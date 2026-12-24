@@ -43,7 +43,7 @@ export interface Api {
   /** Reads a request with the built-in rules. `today` is the writer's calendar date. */
   readNeed: (text: string, today: string) => NeedDraft
   /** Checks a reading that came back from the server before anything uses it. */
-  acceptNeed: (reading: unknown, text: string) => NeedDraft
+  acceptNeed: (reading: unknown, text: string, today: string) => NeedDraft
   /** What is still open on the card, and what our country table knows about the site. */
   checkNeed: (form: NeedForm, issues: NeedIssue[], today: string) => { questions: NeedQuestion[]; site?: SiteFacts }
   /** Sockets and voltage where an offer comes from. */

@@ -87,3 +87,98 @@ test.each([
   expect(form.items).toMatchObject([{ capability: 'laptop', quantity }])
   expect(questions.some(question => question.field === 'items')).toBe(false)
 })
+
+const en = 'We are 12 adults in Kisumu, Kenya, within 4 weeks.'
+const zh = '我們在肯亞基蘇木，有15個大人，30天內要用。'
+const items = (text: string) => Object.fromEntries(read(text).form.items.map(item => [item.capability, item.quantity]))
+const left = (text: string) => read(text).issues.find(issue => issue.field === 'items' && issue.code === 'unsupported')?.found
+
+test.each([
+  ['internet', `${en} We need 3 laptops. We have electricity. We have internet but it no longer works.`],
+  ['power', '我們在肯亞基蘇木，有15個大人，30天內需要8台筆電。有電但白天不能用。'],
+  ['power', `${en} We have power, except on Fridays.`], ['power', `${en} There is electricity but it goes off a lot.`], ['power', `${en} Power is on only from 6 to 9 pm.`],
+  ['internet', `${en} We need 3 laptops. We have wifi, though not in the classroom.`], ['internet', `${en} We used to have internet.`], ['internet', `${en} We have electricity and wifi. Neither works after 6pm.`],
+  ['power', `${zh}有電，下雨就會停。`], ['power', `${zh}電一天只來兩小時。`], ['internet', `${zh}有網路但要錢。`], ['internet', `${zh}有網路，但教室收不到。`], ['power', `${zh}学校有电，但是白天不能用。`], ['power', `${zh}有電，也有網路，但都不穩。`],
+] as const)('asks about %s that is stopped, limited or shared: %s', (field, text) => {
+  const { form, issues } = read(text)
+  expect(form[field]).toBeNull()
+  expect(issues).toContainEqual(expect.objectContaining({ field, code: 'unclear' }))
+})
+
+test.each([
+  [`${en} We have electricity and wifi, both work well.`, true, true], [`${en} We have power now. The roof is broken.`, true, null], [`${en} There is power, no problem with that.`, true, null], [`${en} We have no internet, but we do have power.`, true, false],
+  [`${zh}有電有網路，學生週末不能來。`, true, true], [`${zh}有電，隨時可以用。`, true, null], [`${zh}有電，但沒有教室。`, true, null], [`${zh}沒有網路，但有電。`, true, false],
+])('takes a plain statement about power and internet: %s', (text, power, internet) => expect(read(text).form).toMatchObject({ power, internet }))
+
+test.each([
+  ['我們在肯亞基蘇木，有15個大人。30天內要用。我們有筆電和教室，需要10台。有電。', { laptop: 10 }], [`${zh}我們有教室跟筆電，還要3間。`, { room: 3 }], [`${zh}教室有了，筆電還缺8台。`, { laptop: 8 }], [`${zh}需要筆電，10台。`, { laptop: 10 }],
+  [`${zh}我們缺筆電、教室，要12台、1間。`, { laptop: 12, room: 1 }], [`${zh}要一間教室，另外5台給老師用的筆電。`, { room: 1, laptop: 5 }], [`${en} We have 4 laptops but need 10.`, { laptop: 10 }],
+  [`${en} We need 6 laptops, 4 for adults and 2 for staff.`, { laptop: 6 }], [`${en} We need 5 laptops and 2 rooms, one for girls and one for boys.`, { laptop: 5, room: 2 }],
+])('puts a count without a noun with the thing it can count: %s', (text, expected) => expect(items(text)).toEqual(expected))
+
+test.each([
+  [`${zh}我們有教室，需要10台。`, '需要10台'], [`${zh}我們有投影機和筆電，還缺10台。`, '還缺10台'], [`${en} We have laptops and a classroom. We need 10.`, '10'], [`${zh}要一間教室。我們有投影機和筆電，還缺10台。`, '還缺10台'],
+])('asks when a count fits nothing or several things: %s', (text, found) => {
+  const { form, questions } = read(text)
+  expect(form.items.every(item => item.quantity === 1)).toBe(true)
+  expect(questions).toContainEqual(expect.objectContaining({ field: 'items', code: 'unclear', found: [found], required: true }))
+})
+
+test.each([
+  ['We are 12 adults in Kisumu, Kenya. We need 6 laptops and a projector. Sorry, 9 laptops. Within 4 weeks. We have electricity.', ['9', '6'], { laptop: null, screen: 1 }],
+  ['我們在肯亞基蘇木，有15個大人，30天內需要8台筆電，改成12台。有電。', ['12', '8'], { laptop: null }],
+  [`${en} We need 6 laptops. Sorry, 9.`, ['9', '6'], { laptop: null }], [`${en} We need six laptops. Oops, I meant nine laptops.`, ['9', '6'], { laptop: null }], [`${en} We need 6 laptops. 9, not 6.`, ['9', '6'], { laptop: null }], [`${en} We need 6 laptops. 9.`, ['9', '6'], { laptop: null }],
+  [`${zh}需要8台筆電。喔不，9台。`, ['9', '8'], { laptop: null }], [`${zh}需要八台筆電，更正：十二台。`, ['12', '8'], { laptop: null }], [`${zh}需要8台筆電，抱歉是12台才對。`, ['12', '8'], { laptop: null }], [`${zh}需要8台筆電和1台投影機，筆電改10台。`, ['10', '8'], { laptop: null, screen: 1 }],
+])('never keeps a number that was taken back, and offers the new one: %s', (text, found, expected) => {
+  const { form, questions } = read(text)
+  expect(items(text)).toEqual(expected)
+  expect(form.people).not.toBeNull()
+  expect(questions).toContainEqual(expect.objectContaining({ capability: 'laptop', code: 'quantity', found }))
+})
+
+test.each([`${en} Sorry to bother you. We need 6 laptops.`, `${en} We need 6 laptops. Sorry for the short notice, thank you.`, `${zh}不好意思打擾，需要6台筆電。`])('keeps a count when nothing is taken back: %s', text => expect(items(text)).toEqual({ laptop: 6 }))
+
+test('asks again when a date, an hour or a language is taken back', () => {
+  expect(read('We are 12 adults in Kisumu, Kenya. We need 6 laptops within 30 days. Sorry, 20 days.').form).toMatchObject({ by: null, people: 12, items: [{ quantity: 6 }] })
+  expect(read(`${en} We are free from 9:00 to 12:00. Actually 10 to 12. We need lessons in English.`).form).toMatchObject({ hours: null, people: 12 })
+  expect(read(`${en} We need lessons in English. Sorry, Swahili.`).form.languages).toEqual([])
+})
+
+test.each([
+  ['We are 14 adults in Kisumu, Kenya. We need 4 phones and 3 laptops within 4 weeks. We have electricity.', ['phones'], { laptop: 3 }], ['我們在肯亞基蘇木，有15個大人，30天內要一間教室。我們有筆電，平板需要10台。有電。', ['平板'], { room: 1 }],
+  [`${en} Phones are needed too. We need 5 laptops.`, ['Phones'], { laptop: 5 }], [`${en} We need 5 laptops, 20 books and 10 chairs.`, ['books', 'chairs'], { laptop: 5 }], [`${zh}需要5台筆電。手機也需要10支。`, ['手機'], { laptop: 5 }], [`${zh}需要5台筆電。平板也不夠。`, ['平板'], { laptop: 5 }],
+  [`${en} We need 5 laptops. Please phone us.`, undefined, { laptop: 5 }], [`${en} We need 5 laptops. We have phones.`, undefined, { laptop: 5 }], [`${zh}需要5台筆電，我們有手機。`, undefined, { laptop: 5 }],
+])('says what cannot be planned, and only that: %s', (text, found, expected) => {
+  expect(left(text)).toEqual(found)
+  expect(items(text)).toEqual(expected)
+})
+
+test.each([
+  [`${en} We need 2 rooms and a projector. We do not need the projector any more.`, { room: 2 }], [`${en} We need 2 rooms and a projector. Forget the projector.`, { room: 2 }], [`${en} We need a projector and 5 laptops. Skip the projector, just the laptops.`, { laptop: 5 }],
+  [`${zh}要兩間教室和一台投影機，投影機不用了。`, { room: 2 }], [`${zh}要5台筆電和一台投影機。投影機算了。`, { laptop: 5 }], [`${zh}要5台筆電，沒缺投影機。`, { laptop: 5 }],
+  // Somebody else's no takes nothing off the list by itself.
+  [`${en} The children need 5 laptops. The teachers do not need laptops.`, { laptop: null }],
+])('takes a thing off the list when it is no longer wanted: %s', (text, expected) => expect(items(text)).toEqual(expected))
+
+test.each([
+  [`${en} We need 6 laptops. Never mind, 4 is enough.`, ['4', '6']], [`${en} We need 6 laptops, wait no, just the 4.`, ['4', '6']], [`${zh}需要6台筆電，算了，4台就好。`, ['4', '6']],
+])('changes the count and keeps the request: %s', (text, found) => {
+  expect(items(text)).toEqual({ laptop: null })
+  expect(read(text).questions).toContainEqual(expect.objectContaining({ capability: 'laptop', code: 'quantity', found }))
+})
+
+test('asks about both when a correction names another thing', () => expect(items(`${zh}我們要4台筆電，不是，我是說4間教室。`)).toEqual({ laptop: null, room: null }))
+
+test.each([
+  [`${en} Electricity yes, internet: no.`, { power: true, internet: false }], [`${zh}電有網路沒有。`, { power: true, internet: false }], [`${zh}有網路沒電。`, { power: false, internet: true }], [`${en} We dont have wifi yet.`, { internet: false }],
+  [`${en} We need 5 laptops, power only in the mornings.`, { power: null }], [`${zh}需要5台筆電，網路是跟鄰居借的。`, { internet: null }], [`${en} Wifi broken since August.`, { internet: null }],
+])('reads an answer that comes after the noun: %s', (text, expected) => {
+  expect(read(text).form).toMatchObject(expected)
+  expect(items(text)).not.toHaveProperty('power')
+  expect(items(text)).not.toHaveProperty('internet')
+})
+
+test.each([[`${zh}手機12支、平板6台、筆電4台。`, ['手機', '平板'], { laptop: null }], ['手機12支、平板6台、筆電4台，肯亞基蘇木', ['手機', '平板'], { laptop: 4 }], [`${zh}有桌椅也有教室，還差6台。`, undefined, {}], [`${zh}有電，投影機沒有。`, undefined, { screen: null }]])('leaves nothing in a list unsaid: %s', (text, found, expected) => {
+  expect(left(text)).toEqual(found)
+  expect(items(text)).toEqual(expected)
+})

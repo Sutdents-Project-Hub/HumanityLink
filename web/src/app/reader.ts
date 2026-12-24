@@ -60,7 +60,7 @@ export async function readNeedText(text: string, model: string | null, signal: A
     if (response.ok && isJson(response)) {
       const body = (await response.json()) as { mode?: string; model?: string; reason?: string; reading?: unknown }
       reason = body.reason
-      if (body.mode === 'model' && typeof body.model === 'string') return { draft: await engine.acceptNeed(body.reading, text), by: { kind: 'model', model: body.model } }
+      if (body.mode === 'model' && typeof body.model === 'string') return { draft: await engine.acceptNeed(body.reading, text, day), by: { kind: 'model', model: body.model } }
     }
   } catch { /* the rules already have an answer */ }
   rethrowIfCancelled(signal)

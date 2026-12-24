@@ -4,6 +4,7 @@ import {
   addNeed, addOffer, applyReply, confirmedNeed, confirmedOffer, createReply, DAY, formSchema, issueInvitation, keystone, needFormSchema, needIssuesSchema, needQuestions,
   needQuotes, personalDetails, readInvitation, readmitPartner, readNeed, readOfferDetails, recheckRun, refreshPlan, removeNeed, repairPlan, reportPartner, siteFacts, startRun, type World,
 } from './index'
+import { findWords } from './search/marks'
 
 /** The demo world with every deadline moved so the scenario starts at `at`. */
 function rebase(at: number): World {
@@ -50,12 +51,12 @@ const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K
     const reading = readNeed(text, { today })
     return { form: reading.form, issues: reading.issues, quotes: reading.quotes ?? needQuotes(text, reading, today) }
   },
-  acceptNeed: (reading, text) => {
+  acceptNeed: (reading, text, today) => {
     const found = reading as { form?: unknown; issues?: unknown; quotes?: unknown } | null
-    const plain = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
-    // A quote is only shown when the person really wrote it.
-    const quotes = Object.entries(found?.quotes ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && plain(text).includes(plain(entry[1])))
-    return { form: needFormSchema.parse(found?.form), issues: needIssuesSchema.parse(found?.issues), quotes: Object.fromEntries(quotes) }
+    const form = needFormSchema.parse(found?.form)
+    // A quote is only shown when the person really wrote it. A value that comes without one gets the words the rules read it from.
+    const quotes = Object.entries(found?.quotes ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !!findWords(text, entry[1]))
+    return { form, issues: needIssuesSchema.parse(found?.issues), quotes: { ...needQuotes(text, { form }, today), ...Object.fromEntries(quotes) } }
   },
   checkNeed: (form, issues, today) => ({ questions: needQuestions(form, issues, today), site: form.country ? siteFacts(form.country) : undefined }),
   siteFacts: country => siteFacts(country as Parameters<typeof siteFacts>[0]),

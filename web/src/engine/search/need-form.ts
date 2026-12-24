@@ -158,6 +158,9 @@ export function needQuestions(form: NeedForm, issues: NeedIssue[] = [], today?: 
   if (first) ask(why!)
   if (!form.country) empty('country')
   if (!form.items.length && !first) ask(why ?? { field: 'items', code: 'missing' })
+  // "We need 10" beside a laptop and a projector: nothing else on the card shows that it was not used.
+  const unplaced = form.items.length ? issues.find(issue => issue.field === 'items' && issue.code === 'unclear' && !issue.capability) : undefined
+  if (unplaced) ask(unplaced)
   for (const { capability, quantity } of form.items) if (quantity === null) ask({ ...reason('items', capability), field: 'items', code: 'quantity', capability })
   if (form.people === null) empty('people')
   if (!form.audience) empty('audience')

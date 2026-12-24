@@ -203,6 +203,16 @@ describe('checking what the model said', () => {
     })
   })
 
+  test('a model does not get past a reservation later in the text', () => {
+    expect(accept({ internet: { value: true, quote: 'We have internet' } }, 'We need 5 laptops. We have internet but it no longer works.').internet).toBeNull()
+    expect(accept({ power: { value: true, quote: '有電' } }, '需要8台筆電。有電但白天不能用。').power).toBeNull()
+    const both = { items: [{ capability: 'laptop', quantity: 5, quote: '5 laptops' }, { capability: 'screen', quantity: 1, quote: 'a projector' }] }
+    for (const ending of ['Skip the projector.', 'Forget the projector.']) expect(accept(both, `We need 5 laptops and a projector. ${ending}`).items.map(item => item.capability)).toEqual(['laptop'])
+    // What the rules could not place or plan is still said.
+    const { issues } = acceptModelReading({ ...nothing, items: [{ capability: 'room', quantity: 1, quote: '一間教室' }] }, '要一間教室，還要平板。我們有投影機和筆電，還缺10台。', '2026-12-24')!
+    expect(issues).toEqual(expect.arrayContaining([{ field: 'items', code: 'unclear', found: ['還缺10台'] }, { field: 'items', code: 'unsupported', found: ['平板'] }]))
+  })
+
   test('reads nothing from words that are quoted, refused or a stock count', () => {
     const laptop = (quantity: number, quote: string) => ({ items: [{ capability: 'laptop', quantity, quote }] })
     expect(accept(laptop(7, '7 laptops'), 'The old notice says "we need 7 laptops". We need 2 rooms.').items).toEqual([])

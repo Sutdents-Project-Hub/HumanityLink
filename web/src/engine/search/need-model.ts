@@ -157,7 +157,10 @@ export function acceptModelReading(value: unknown, input: string, today: string)
   if (keep('country')) form.country = raw.country!.value
   if (raw.city && keep('city') && !(doubted('country') && !form.country) && citySchema.safeParse(raw.city.value).success) form.city = raw.city.value.trim()
 
-  const notAsked = notAskedIn(text)
+  // What the rules could not plan or could not place stays said, whoever reads.
+  issues.push(...rules.issues.filter(issue => issue.field === 'items' && !issue.capability))
+  const dropped: NeedIssue[] = []
+  const notAsked = notAskedIn(spoken)
   const seen = new Set<string>()
   for (const item of raw.items) {
     if (seen.has(item.capability) || !backed(item.quote)) continue
@@ -165,7 +168,7 @@ export function acceptModelReading(value: unknown, input: string, today: string)
     const named = namedItems(toTraditional(clean(item.quote))).filter(thing => thing.capability === item.capability)
     const known = rules.form.items.find(other => other.capability === item.capability)
     // Words that name something else, or a thing they have or refuse, ask for nothing.
-    if (!named.length || (!known && notAsked.includes(item.capability))) { issues.push({ field: 'items', code: 'unclear', found: [item.quote.trim()] }); continue }
+    if (!named.length || (!known && notAsked.includes(item.capability))) { dropped.push({ field: 'items', code: 'unclear', found: [item.quote.trim()] }); continue }
     const { quantity } = item
     const counted = quantity !== null && (known?.quantity === quantity || (known?.quantity == null && (
       ['power', 'internet', 'home-help'].includes(item.capability) ? quantity === 1
@@ -176,6 +179,7 @@ export function acceptModelReading(value: unknown, input: string, today: string)
     const question = rules.issues.find(issue => issue.field === 'items' && issue.code === 'quantity' && issue.capability === item.capability)
     if (!counted && question) issues.push(question)
   }
+  if (!form.items.length) issues.push(...dropped)
   // Show the person the words behind each value that survived the checks.
   const quotes: Record<string, string> = {}
   for (const field of ['country', 'city', 'people', 'audience', 'by', 'hours', 'languages', 'power', 'internet'] as const) {

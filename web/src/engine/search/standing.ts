@@ -1,3 +1,4 @@
+import { number } from './need-numbers.js'
 import { clauses, rx, sentences, type Span, toTraditional, within } from './offer-text.js'
 
 /**
@@ -161,6 +162,8 @@ const blank = (text: string, { start, end }: Span) => text.slice(0, start) + tex
 /** The same text with these parts blanked out. */
 export const without = (text: string, spans: Span[]) => spans.reduce(blank, text)
 
+const restarts = /never ?mind|forget|scratch|算了/iu
+const restated = rx(`^[\\s,，。.!:-]*(?:(?:還是|就|只要|要|改成?|make (?:it|that)|only|just|we (?:only |just )?need|it(?:'s| is))\\s*)*${number}`, 'iu')
 export function live(input: string, kind: Kind): Live {
   const voided: Voided[] = []
   let text = toTraditional(input)
@@ -187,6 +190,8 @@ export function live(input: string, kind: Kind): Live {
       // "5 of them are taken" speaks of a part. The count is asked for, the rest still stands.
       if ((rule.reach === 'back' || rule.reach === 'clause') && part.test(source.slice(own.start, own.end))) continue
       if (!own.end || rule.unless?.test(source.slice(own.start, hit.index))) continue
+      // 算了，8台就好 and "scratch that, 8" change a number. The request still stands.
+      if (restarts.test(hit[0]) && restated.test(source.slice(hit.index + hit[0].length))) continue
       const reason = (span: Span) => drop(span, rule.code, hit[0])
       if (rule.reach === 'all') reason({ start: 0, end: source.length })
       else if (rule.reach === 'rest') {

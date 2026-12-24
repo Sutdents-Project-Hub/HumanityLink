@@ -6,9 +6,10 @@ import {
 import { number, toNumber, toWrittenCount, writtenNumber } from './need-numbers.js'
 import { unpack } from './packs.js'
 import { personalDetails } from './personal.js'
-import { corrected, openEnded, partlyWorking } from './offer-text.js'
+import { openEnded, partlyWorking, sentences, within } from './offer-text.js'
 import { accessory as accessoryWords, accessoryHan } from './offer-things.js'
-import { live, without } from './standing.js'
+import { holdsBack, names, pieceAt, pieces, remarks } from './reserve.js'
+import { live, without, type Voided } from './standing.js'
 
 export { personalDetails }
 
@@ -49,6 +50,8 @@ function agreed<T>(field: NeedField, { values, issue }: Values<T>, issues: NeedI
 export function clean(input: string) {
   // Hidden and control characters can disguise text; line breaks end a sentence.
   return input.normalize('NFKC').replace(/[\r\n]+/g, '\n').replace(/[^\P{C}\n]/gu, '').replace(/[’‘]/g, "'")
+    // People leave the apostrophe out: "we dont have wifi".
+    .replace(/\b(do|does|did|is|are|was|were|has|have|had|could|would|should|wo|ca)nt\b/giu, "$1n't")
 }
 
 // ---------------------------------------------------------------- people
@@ -121,10 +124,9 @@ export function readPeople(text: string): Values<number> & { learners: boolean; 
   }
   const others = values.length ? othersToo.exec(text) : null
   if (others) flag('approximate', others[0])
-  const retold = values.length ? corrected.exec(text) : null
   // "Make that 4 laptops" takes back a number of things, not of people.
-  const recounted = retold && /^[\d一二兩三四五六七八九十百千,]*\s*(?:[台臺顆副]|部(?!分)|(?:laptops?|computers?|tablets?|screens?|projectors?|adapters?|converters?)(?![a-z]))/iu.test(text.slice(retold.index + retold[0].length))
-  if (retold && !recounted && !values.includes(1)) flag('several', retold[0])
+  const [retold] = values.length ? corrections(text).filter(({ counts }) => counts === 'people' || counts === undefined) : []
+  if (retold && !values.includes(1) && (values.some(value => value !== retold.value) || /should|應該/iu.test(retold.text))) flag('several', retold.text)
   if (!values.length && !issue && /\b(?:lives?|living) (?:alone|by (?:him|her)self|on (?:his|her) own)\b|獨居|一個人住|自己住/iu.test(text)) values.push(1)
   learners ||= unique(values).length === 1 && rx(`(?<![a-z])(?:they|who|we)(?![a-z])[^.!?\\n]{0,40}(?:${learnVerb})`, 'iu').test(text)
   // A share of the group is not the group.
@@ -394,11 +396,12 @@ export function readLanguages(text: string): string[] {
 // ---------------------------------------------------------------- items, power and internet
 
 type Stance = 'need' | 'lack' | 'have' | 'refuse' | 'offer' | 'other'
-type Event = { start: number; end: number; text: string } & ({ cue: Stance | 'stop' | 'clause' } | { thing: Capability; learn?: boolean } | { more: string; added: boolean } | { skip: true; accessory?: true; goods?: 'device' | 'furniture' })
+type Event = { start: number; end: number; text: string } & ({ cue: Stance | 'stop' | 'clause' } | { thing: Capability; learn?: boolean } | { more: string; added: boolean; alone?: true } | { skip: true; accessory?: true; goods?: Unplanned })
 
+type Unplanned = 'device' | 'machine' | 'furniture'
 const cues: [Stance | 'stop' | 'clause', string][] = [
   ['offer', "(?:(?:want|like|wish|hope|happy|able|ready|willing) to |can |could |will |we |I )(?:donate|give away|offer)(?![a-z])|donating|giving away|(?:we|i) (?:can|could) (?:give|provide|teach|lend)|(?:我|我們)?(?:想要?|要|願意|可以|能)(?:捐|提供|送出|捐贈)|我有.{0,12}可以(?:借|給|送)"],
-  ['refuse', "(?:anything|everything|all|any help) (?:but|except(?: for)?|other than|apart from)|except(?: for)?|(?:used|have) (?:to )?(?:need|want)(?:ed)?|(?:is|are|am)n't|not|以前(?:需要|想要|要|有|缺)|不是(?:想要|需要|要|缺)?|(?:do(?:es)?(?:n't| not)|no longer|not|never) (?:really )?(?:need|want|require|looking for|after|asking for|seeking|short of)|(?:is|are|am)(?:n't| not) (?:currently |really |actively )?(?:looking for|after|asking for|seeking|short of|in need of)|(?<=(?:we|they|i)'(?:re|m) )not (?:looking for|after|asking for|seeking|short of|in need of)|no need (?:for|of)|no more(?= [a-z]+ ?[,.;!]| [a-z]+ please)|不需要|不用|不必|不缺|不要|無需|不想要?"],
+  ['refuse', "(?:anything|everything|all|any help) (?:but|except(?: for)?|other than|apart from)|except(?: for)?|(?:used|have) (?:to )?(?:need|want)(?:ed)?|(?:is|are|am)n't|not|以前(?:需要|想要|要|有|缺)|不是(?:想要|需要|要|缺)?|(?:do(?:es)?(?:n't| not)|no longer|not|never) (?:really )?(?:need|want|require|looking for|after|asking for|seeking|short of)|(?:is|are|am)(?:n't| not) (?:currently |really |actively )?(?:looking for|after|asking for|seeking|short of|in need of)|(?<=(?:we|they|i)'(?:re|m) )not (?:looking for|after|asking for|seeking|short of|in need of)|(?:skip|drop|scratch|leave out|cancel|remove)(?= (?:the|that|those|our) )|(?:actually|sorry|wait),? no(?= [a-z])|no need (?:for|of)|no more(?= [a-z]+ ?[,.;!]| [a-z]+ please)|不需要|沒有要(?!求)|不用|不必|(?:不|沒有?)缺|不要|無需|不想要?"],
   ['lack', "(?:do(?:es)?(?:n't| not)|did(?:n't| not)|never) (?:yet |even )?have(?: any| enough)?|ha(?:ve|s) no|got no|ha(?:ve|s)n't(?: got)?(?: any)?|never had|neither|nor|no longer ha(?:ve|s)|(?:nobody|no one|none)(?: [a-z]+){0,3} ha(?:ve|s)|there (?:is|are)(?: currently| still)?(?:n't| not)(?: any)?|without(?: any)?|lack(?:s|ing)?|not enough|short of|(?:is|are) no|there's no|(?<![a-z])no(?= [a-z])|nobody|no one|沒有|没有|沒人|没人|沒|没|缺乏|缺少|缺|不夠|不足"],
   ['need', "(?<=不是[^。,]{1,12}[,，]\\s*)(?:而)?是|(?:want|wants|need|needs|would like|hope|hopes|like) to (?:have|get|borrow|rent|hire|use|receive|buy|find|set up)|needs?|needed|wants?|would like|(?:we'd|i'd|they'd) like|looking for|searching for|hop(?:e|es|ing) for|would (?:love|appreciate|welcome)(?! to)|requires?|requesting|could (?:use|do with)|what(?:'s| is) missing is|please (?:send|give|bring|provide|donate|lend)|asking for|seeking|(?:love|happy|glad) to (?:have|get|borrow)|(?:lend|give|send|bring|get) (?:us|me|them)|借(?:給)?我們?|需要|需|(?:幫忙|想|想要|在|請|急)找|想在[^,.。;]{1,8}找|(?:少|欠缺)的(?:就)?是|想要|想借|想找|希望有|希望能有|急需|徵求|募集|募捐|請捐|請提供|求助|(?<![主重不只需想])要(?![求是不學教])"],
   ['have', "(?:there (?:is|are) )?(?:no (?:shortage|lack) of|plenty of)|(?:already |do |we've |i've )?ha(?:ve|s)(?: got)?(?: already)?|we've got|there (?:is|are)|there's|got|received|(?:was|were|been) (?:given|lent|donated|promised)|owns?|rents?|bought|booked|borrowed|rented|hired|returned|sold|hosted|(?:借|用|租|買|辦|捐)過|收到|拿到|買了|買到|借到|已經有|已有|現有|擁有|(?<![沒没還只希])有(?![人沒])|只有"],
@@ -412,9 +415,10 @@ const accessory = [
   `(?:筆電|筆記型電腦|筆記本電腦|手提電腦|電腦)(?:的|用|專用)?(?:${accessoryHan})|(?:平板|手機)(?:的|用|專用)?(?:${accessoryHan})|(?:投影機|投影幕|螢幕|發電機|教室|場地|會議室|網路|熱點)(?:的|用|專用)?(?:燈泡|支架|吊架|遙控器|線(?!上)|布|桌椅?|椅子?|費|佈置|清潔|租金|維修|卡|攝影機|保護|貼|架)`,
 ]
 /** Things schools often ask for that we cannot plan. Naming them tells people so, and keeps "need 10" from landing on something else. */
-const unplannable: ['device' | 'furniture', string][] = [
-  ['device', "(?:tablets?|ipads?|(?:smart|mobile |cell ?)phones?(?! (?:data|hotspots?|numbers?|signal|network|internet|class|lessons?|skills?)))(?![a-z])|平板(?:電腦|电脑)?|(?:智慧型?)?手機(?!網路|網絡|熱點|上網|訊號|課|號碼|教學|版)"],
-  ['furniture', "(?:printers?|desks?|chairs?|head(?:phones?|sets?))(?![a-z])|印表機|課?桌椅|[書課]桌|桌子|椅子|耳機"],
+const unplannable: [Unplanned, string][] = [
+  ['device', "(?:tablets?|ipads?|(?:smart|mobile |cell ?)?phones?(?! (?:data|hotspots?|numbers?|calls?|signal|network|internet|class|lessons?|skills?|us|me|him|her|them)))(?![a-z])|平板(?:電腦|电脑)?|(?:智慧型?)?手機(?!網路|網絡|熱點|上網|訊號|課|號碼|教學|版)"],
+  ['machine', "(?:printers?|(?:web)?cams?|(?:web)?cameras?|microphones?|loud ?speakers)(?![a-z])|印表機|相機|攝影機|麥克風|喇叭|音響"],
+  ['furniture', "(?:desks?|chairs?|tables|head(?:phones?|sets?)|(?:text|exercise |school )?books|(?:white|black)boards?|uniforms?)(?![a-z])|課?桌椅|[書課]桌|桌子|椅子|耳機|課本|書本|繪本|[白黑]板|制服|文具"],
 ]
 /** "Repair 8 laptops" asks for a repair. */
 const service = [
@@ -449,8 +453,10 @@ function scan(text: string): Event[] {
   for (const source of [...accessory, ...service]) collect(latinWord(source), () => ({ skip: true, accessory: true }), /\p{Script=Han}/u.test(source) ? /\p{Script=Han}/u : /[a-z]/iu)
   for (const [kind, source] of unplannable) collect(latinWord(source), () => ({ skip: true, goods: kind }))
   collect(`(?<more>${number}) (?:more|new ones|more ones|others)(?=\\s*(?:for|in|at|by|,|\\.|!|$))`, hit => ({ more: hit.groups!.more, added: false }), /more|new ones|others/iu)
-  collect(`(?<=(?<![a-z])(?:we|i|they) (?:only |just |still |now )?(?:need|want|lack) )(?<more>${number})(?=\\s*(?:[,.;!)]|$|in (?!\\d)|for (?!\\d|[a-z]+ (?:hours|days|weeks))))`, hit => ({ more: hit.groups!.more, added: false }), /(?<![a-z])(?:need|want|lack) (?:\d[\d,]*|[a-z]+(?:[ -][a-z]+){0,3}?)\s*(?:[,.;!)]|$|in |for )/iu)
-  collect(`還?(?:需要|要|缺|差)\\s*(?<more>${number})\\s*[台臺部間间](?=\\s*(?:[,。.!]|$|給))`, hit => ({ more: hit.groups!.more, added: false }), /(?:需要|要|缺|差)\s*[\d零一二兩三四五六七八九十百千]/u)
+  collect(`(?<=(?<![a-z])(?:we|i|they|but|and) (?:only |just |still |now |actually )?(?:need|want|lack) )(?<more>${number})(?=\\s*(?:[,.;!)]|$|in (?!\\d)|for (?!\\d|[a-z]+ (?:hours|days|weeks))))`, hit => ({ more: hit.groups!.more, added: false }), /(?<![a-z])(?:need|want|lack) (?:\d[\d,]*|[a-z]+(?:[ -][a-z]+){0,3}?)\s*(?:[,.;!)]|$|in |for )/iu)
+  collect(`還?(?:需要|要|缺|差)\\s*(?<more>${number})\\s*[台臺部間间](?:(?:全?新|二手|舊|備用)的)?(?=\\s*(?:[,。.;!、]|$|給))`, hit => ({ more: hit.groups!.more, added: false }), /(?:需要|要|缺|差)\s*[\d零一二兩三四五六七八九十百千]/u)
+  // 需要筆電，10台 and "We need 6 laptops. 9." leave the number on its own.
+  collect(`(?<=[,.;!。、]\\s*)(?<more>${number})(?:\\s*[台臺部間间](?=\\s*(?:[,。.;!、]|$))|(?=\\s*(?:[.;!]\\s|[.;!]?$)))`, hit => ({ more: hit.groups!.more, added: false, alone: true }))
   // "Plus another 6 for staff" and 職員另需六台 come on top of what was asked for before.
   collect(`(?:(?:plus|and) )?(?:another|an? (?:additional|extra)|plus|additional) (?<more>${number})(?= (?:for|in|at|to|on)(?![a-z])|\\s*(?:[,.;!)]|$))|(?<=[a-z] )(?:and|plus) (?<more4>${number})(?= for (?!\\d|about|hours|days|weeks|months))|(?<more3>${number}) (?:additional|extra)(?= (?:for|in|at)(?![a-z]))|(?:另外?|再|外加|加上|還)(?:還|再|也)?(?:需要?|要)?\\s*(?<more2>${number})\\s*[台臺部間间](?=\\s*(?:[,。.;!]|$|給|是))`,
     hit => ({ more: hit.groups!.more ?? hit.groups!.more2 ?? hit.groups!.more3 ?? hit.groups!.more4, added: true }),
@@ -463,21 +469,28 @@ function scan(text: string): Event[] {
     const last = kept.at(-1)
     if (!last || event.start >= last.end) kept.push(event)
     // "There is no" contains "there is": the negation decides.
-    else if (event.end - event.start > last.end - last.start || (negates(event) && !negates(last) && !/no (?:shortage|lack)|have to/iu.test(last.text))) kept[kept.length - 1] = event
+    else if (event.end - event.start > last.end - last.start || (negates(event) && 'cue' in last && !negates(last) && !/no (?:shortage|lack)|have to/iu.test(last.text))) kept[kept.length - 1] = event
   }
   return kept
 }
 
 const measure = '[台臺部間间個个面場场組组堂位名]'
 const adjectives = '(?:(?:used|refurbished|working|spare|new|more|extra|additional|second-?hand|old|donated|basic|small|large|big|quiet|cheap)\\s+){0,2}'
-const amountBefore = rx(`(?<range>${range})?(?<n>${number})(?<loose>${loose})?\\s*${measure}?\\s*(?:二手|全新|舊|新)?的?\\s*${adjectives}$`, 'iu')
-const amountAfter = rx(`^\\s*(?:[x×*:(]\\s*)?(?<range>${range})?(?<n>${number})(?<loose>${loose})?\\s*(?:${measure}|units?|pcs|\\)|$|(?=[,.]))`, 'iu')
+const amountBefore = rx(`(?<range>${range})?(?<n>${number})(?<loose>${loose})?\\s*(?<unit>${measure})?\\s*(?:二手|全新|舊|新)?的?\\s*${adjectives}$`, 'iu')
+const amountAfter = rx(`^\\s*(?:[x×*:(]\\s*)?(?<range>${range})?(?<n>${number})(?<loose>${loose})?\\s*(?:(?<unit>${measure})|units?|pcs|\\)|$|(?=[,.]))`, 'iu')
 
 /** 一間可以坐三十人的教室: the count stands before a description. */
-const amountHan = rx(`(?<range>${range})?(?<n>${number})(?<loose>${loose})?\\s*[台臺部間个個](?:可以?|能夠?|[^,.。;]{1,14}的)$`, 'iu')
+const amountHan = rx(`(?<range>${range})?(?<n>${number})(?<loose>${loose})?\\s*(?<unit>[台臺部間个個])(?:可以?|能夠?|[^,.。;]{1,14}的)$`, 'iu')
+
+type Goods = Capability | Unplanned
+/** Which things a measure word can count: 十台 is never ten classrooms. Words that fit many things say nothing. */
+const measures: [RegExp, Goods[]][] = [
+  [/[台臺部]/u, ['laptop', 'screen', 'power', 'internet', 'device', 'machine']], [/[間间堂場场]/u, ['room', 'teaching']], [/面/u, ['screen']], [/[位名]/u, ['teaching', 'home-help']],
+]
+const fits = (measureWord: string, thing: Goods) => measures.every(([words, kinds]) => !words.test(measureWord) || kinds.includes(thing))
 
 const writtenAmount = rx(`(?<count>${writtenNumber})\\s*${measure}?\\s*${adjectives}$`, 'iu')
-function amountOf(text: string, start: number, end: number): number | 'vague' | undefined {
+function amountOf(text: string, start: number, end: number, thing?: Capability): number | 'vague' | undefined {
   const before = text.slice(Math.max(0, start - 60), start)
   const written = writtenAmount.exec(before)?.groups?.count
   if (written && Number.isNaN(toWrittenCount(written))) return 'vague'
@@ -485,6 +498,8 @@ function amountOf(text: string, start: number, end: number): number | 'vague' | 
   // Chinese puts the number after the noun as well: 教室兩間.
   const match = hit ?? (/[以能夠的]$/u.test(before) ? amountHan.exec(before) : null) ?? amountAfter.exec(text.slice(end, end + 30))
   if (!match) return /(?<![a-z])an? (?:[a-z]+ )?$/iu.test(before) && !/such an? $/iu.test(before) ? 1 : /(?:some|several|few|many|幾台|幾間|一些)\s*$/iu.test(before) ? 'vague' : undefined
+  // 筆電和教室10台 does not count classrooms.
+  if (thing && !fits(match.groups!.unit ?? '', thing)) return undefined
   const value = toNumber(match.groups!.n)
   const lead = hit ? before.slice(0, hit.index) : ''
   return match.groups!.range || match.groups!.loose || Number.isNaN(value) || approximateBefore.test(lead) ? 'vague' : value
@@ -493,40 +508,110 @@ function amountOf(text: string, start: number, end: number): number | 'vague' | 
 export const shaky = /(?<![a-z])(?:slow|slowly|weak|unstable|unreliable|spotty|patchy|poor|bad|sometimes|intermittent|limited|often|cuts?|outages?|rarely|expensive|down|broken|few hours|some|just|only|minutes?|per day|a day|daily|every (?:day|other)|once|twice|solar only|shared?|sharing|borrowed?|neighbou?r'?s?|next door|upstairs|downstairs|at work|in town|nearby|phone data|mobile data|drops?|dropping|keeps|lags?|laggy|goes out|unusable|only (?:at|in|after|until|from|during|for)|at night|(?:from|between|until|after) \d+(?::\d\d)?(?: ?[ap]m)?|hours a day|half (?:of )?(?:the|every|each) (?:day|time|week)|part of the day|hardly|barely|scarcely)(?![a-z])|慢|不穩|不稳|很差|太差|常斷|常停|停電|有時|偶爾|時有時無|斷斷續續|才有|只有|僅|只供|只能|分鐘|小時|一天|每天|每日|輪流|隔壁|樓上|樓下|鄰居|鎮上|附近(?!的?(?:學校|中心|村|社區|教室|部落))|手機|共用|借用|白天|夜間|很貴|限時|壞|卡|爛|弱/iu
 /** "We have internet at home but the school has none" says nothing sure about the place that asks. */
 const homeOnly = /(?<![a-z])(?:at (?:home|(?:my|her|his|our|their|[a-z]+'s) (?:house|place|flat|apartment|home)s?)|(?:our|my|their|his|her) homes?)(?![a-z])|家裡|家裏|家中|家里|宿舍/iu
-/** A short clause can qualify an explicitly named utility through "it" or an omitted subject. */
-const unusable = /^(?:\s|[,.;，。；])*(?:(?:but|however|yet|unfortunately)\b\s*|但(?:是)?|可是|不過|卻)?[\s,，]*(?:(?:it(?:'s| is| was)?|we)\s+)?(?:(?:is|was|has been|still|now|currently|completely|totally|really)\s+)*(?:disconnected\b|(?:turned|switched|shut|cut) off\b|unavailable\b|unusable\b|not (?:working|usable|available|connected)\b|(?:does not|doesn't|will not|won't) (?:work|connect)\b|(?:cannot|can't|could not) (?:use|access|connect to) (?:it|that)\b)|^(?:\s|[,.;，。；])*(?:但(?:是)?|可是|不過|卻)?\s*(?:它|我們)?\s*(?:現在|目前|完全|根本|都|已經|暫時|還是|無法再)*(?:不能用|無法使用|無法連線|用不了|連不上|已斷線|已停用|斷電了|不通)(?=[\s,，。；.!?！？]|$)/iu
+/** "Electricity yes, wifi: no" and 電有網路沒有 give the answer after the noun. */
+function toldAfter(before: string, after: string) {
+  if (/^\s*[:=-]?\s*(?:no|none|nope)\s*(?:[,.;!]|$)|^[這那邊裡目前現在是都也倒還]*(?:沒有?|無)\s*(?:[,。.;!?]|$)/iu.test(after)) return false
+  if (/^\s*[:=-]?\s*(?:yes|yep|yeah)\s*(?:[,.;!]|$)|^[這那邊裡目前現在是都也倒還]*有\s*(?:[,。.;!?]|$)/iu.test(after)) return true
+  return /(?:^|[,。.;!?\n])\s*$/u.test(before) && /^有(?=[電網])/u.test(after) ? true : undefined
+}
+const blurs = ['doubt', 'part', 'time', 'corrected'] as const
 /** "The office has wifi, our classroom has none": the yes is about another place. */
 const noneHere = /(?<![a-z])(?:has|have|got|with) (?:none|nothing)(?![a-z])|(?<![a-z])(?:do|does)(?:n't| not)(?: have (?:any|it|one|that))?\s*(?:[.,;!]|$)|(?:教室|學校|中心|社區|這裡|這邊|我們|村裡|村子)(?:這邊|這裡|裡)?(?:則|卻|就|完全|都|還)*(?:沒有|沒)(?=[,.。;!]|$)/iu
 const institution = /(?<![a-z])(?:schools?|classrooms?|cent(?:er|re)s?|librar(?:y|ies)|clinics?|clubs?|halls?|church|shelters?|office)(?![a-z])|學校|教室|中心|圖書館|診所|社團|教會|國小|國中|高中|辦公室/iu
 const steady = /^\s*(?:supply |connection |access )?(?:is|are|works?|很|都|也)?\s*(?:very |quite |totally )?(?:fine|ok(?:ay)?|good|reliable|stable|available|working|well|fast|穩定|沒問題|正常|很快)/iu
 
 /** The kinds of help these words name, with the count beside each. "Laptop chargers" name none. */
-export const namedItems = (words: string) => scan(words).flatMap(event => 'thing' in event ? [{ capability: event.thing, amount: amountOf(words, event.start, event.end) }] : [])
+export const namedItems = (words: string) => scan(words).flatMap(event => 'thing' in event ? [{ capability: event.thing, amount: amountOf(words, event.start, event.end, event.thing) }] : [])
 
 /** "We may need 12 laptops" is no firm count. */
 const perhaps = /(?<![a-z])(?:may|might|could|probably|possibly|perhaps|maybe) (?:also |still |even |we |they |i |you )*(?:need|want|require)(?![a-z])|(?:可能|也許|或許|說不定)(?:會|還|也|就)*(?:需要|要(?!是)|缺)/iu
 /** Cheap words to look for before the long pattern below runs. */
 const settling = /(?:n't|not|no longer|thought|originally|first)(?![a-z])[^.;!?]*(?:only|just|but) |(?<![a-z])(?:enough|plenty|sufficient|do(?= *(?:[,.;!]|$)))(?![a-z])|[夠好行]|可以/iu
-const settled = rx(`(?:(?:n't|not|no longer|thought|originally|first) [^.;!?]{0,60}?(?:only|just|but) (${number})(?=\\s*(?:[,.;!]|$|in |for |of |will |is |are ))|(?<![\\d:/])(${number}) (?:of them |laptops? |screens? |projectors? |rooms? )?(?:is|are|will be|would be|should be|will|would) (?:be |also be )?(?:enough|plenty|sufficient|do(?= *[,.;!]|$))|(${number})\\s*[台臺部間个個]?(?:筆電|投影機|教室)?(?:就|也|便|已經)(?:足?夠|好(?!像)|行|可以)了?)`)
+const settled = rx(`(?:(?:n't|not|no longer|thought|originally|first) [^.;!?]{0,60}?(?:only|just|but) (${number})(?=\\s*(?:[,.;!]|$|in |for |of |will |is |are ))|(?<![\\d:/])(${number}) (?:of them |laptops? |screens? |projectors? |rooms? )?(?:is|are|will be|would be|should be|will|would|should) (?:be |also be )?(?:enough|plenty|sufficient|do(?= *[,.;!]|$))|(${number})\\s*[台臺部間个個]?(?:筆電|投影機|教室)?(?:就|也|便|已經)(?:足?夠|好(?!像)|行|可以)了?)`)
 
 const choice = rx(`^\\s*(?:or|或(?:是|者)?|還是|不然)\\s*(?:an? |some |maybe |perhaps |要|需要)?(?:${number})?\\s*(?:[a-z]+ )?[台臺部間个個位]?$`, 'iu')
 
-const correctedQuantity = rx(`\\b(?:instead of|rather than|not)\\s+${number}(?:\\s+[a-z-]+){0,3}?[, ]+\\s*(?:please\\s+)?(?:deliver|send|bring|give|provide|make it)\\s+${number}|(?:不要|不是|不用)\\s*${number}\\s*${measure}?[^。；!?]{0,12}(?:改成|改為|換成|只要|給|送|提供)\\s*${number}`, 'iu')
+const takenBack = `(?:(?<![a-z])(?:sorry|actually|correction|i mean(?:t)?|scratch that|(?:no|oh|sorry|hang on),? wait|wait,? no|(?:wait|no)(?=,)|typo|oops|never ?mind|forget (?:it|that)|counted (?:again|wrong)|(?:or )?rather|instead|(?:change|changed) (?:that|it)? ?to|make (?:that|it)|(?:it|that) should (?:say|be|read)|(?:should|must) be|(?:is|are) actually)(?![a-z])|[喔哦噢啊欸]\\s*不|不是?(?=,)|算了|是說|不對|更正|[說寫打記數搞弄算]錯|又數了一次|重新數過|抱歉|對不起|不好意思|應該是|等等|改(?:成|為|要|用|需要)?)`
+const bridge = `(?:[\\s:,.!~-]|[了啦喔唷吧]|(?<![a-z])(?:(?:we|i)(?: (?:actually|really|only|now))? (?:need|want|meant?)|it(?:'s| is)|that(?:'s| is)|(?:the )?(?:right |correct |real )?(?:number|count|total)(?: is)?|only|just|now|please|it|to|the)(?![a-z])|我們?|其實|總共|一共|應該|只|需要|要|是|為|數量)*`
+/** Numbers that take an earlier one back: "Sorry, 9 laptops", "make that 9", "9, not 6", 改成12台, 不是六台，請送兩台. */
+const correction = rx(`${takenBack}(?:${bridge}${takenBack})*${bridge}(?<a>${number})|(?<![a-z])(?:instead of|rather than|not) (?<old1>${number})(?: [a-z-]+){0,3}?[, ]+(?:please )?(?:deliver|send|bring|give|provide|make it) (?<b>${number})|(?<c>${number})(?: [a-z]+)?,? (?:not|instead of) (?<old2>${number})|(?:不要|不是|不用)\\s*(?<old3>${number})\\s*${measure}?[^。；!?]{0,12}?(?:改成|改為|換成|只要|給|送|提供|而?是)\\s*(?<d>${number})|(?<e>${number})\\s*${measure}?(?:筆電|電腦|投影機|教室)?才(?:對|是|正確)`, 'giu')
+/** What a number counts, from the word after it. */
+const countsDays = /^\s*(?:days?|weeks?|months?)(?![a-z])|^\s*(?:[天日週周月]|個(?:星期|禮拜|月))/iu
+const countsHours = /^\s*(?:hours?|hrs|[ap]\.?m\.?|o'clock)(?![a-z])|^\s*(?:[點時:]|個小時)|^\s*(?:to|until|till|到|至|[-–~])\s*\d/iu
+const countsGoods = /^\s*(?:[台臺顆副間间]|部(?!分)|(?:laptops?|computers?|tablets?|screens?|projectors?|(?:class)?rooms?|adapters?|converters?)(?![a-z]))|^\s*個?(?:筆電|電腦|投影機|螢幕|教室)/iu
+const countsPeople = rx(`^\\s*(?:${peopleAdjectives}(?:${peopleNouns})(?![a-z])|[個位名]?(?:${peopleHan})|[位名])`, 'iu')
+type Counted = 'days' | 'hours' | 'goods' | 'people'
+interface Correction { start: number; end: number; text: string; value: number; counts: Counted | undefined; days: boolean }
+function corrections(text: string): Correction[] {
+  if (!/sorry|actually|mind|forget|算了|是說|correction|mean|scratch|wait|(?<![a-z])no[ ,]|typo|oops|counted|rather|instead|chang|make|should|not \d|不|更正|錯|數|抱歉|對不起|應該|等等|改|才/iu.test(text)) return []
+  return [...text.matchAll(correction)].map(hit => {
+    const { a, b, c, d, e, old1, old2, old3 } = hit.groups!
+    const raw = (a ?? b ?? c ?? d ?? e)!
+    const start = hit.index + (c ? 0 : hit[0].lastIndexOf(raw))
+    const kind = (at: number) => { const rest = text.slice(at); return countsDays.test(rest) ? 'days' : countsHours.test(rest) ? 'hours' : countsGoods.test(rest) ? 'goods' : countsPeople.test(rest) ? 'people' : undefined }
+    // "We need 6 laptops. Sorry, 9." takes back the laptops: a bare number means what the last sentence counted, or what the old number did.
+    const earlier = [...text.slice(0, hit.index).matchAll(rx(number, 'giu'))]
+    const old = old1 ?? old2 ?? old3
+    const from = old ? 0 : within(sentences(text), earlier.at(-1)?.index ?? 0).start
+    const could = unique(earlier.filter(item => old ? toNumber(item[0]) === toNumber(old) : item.index >= from).map(item => kind(item.index + item[0].length)))
+    const meant = could.filter(item => item !== 'days')
+    const said = kind(start + raw.length)
+    return { start: hit.index, end: start + raw.length, text: text.slice(hit.index, start + raw.length), value: toNumber(raw), counts: said ?? (meant.length === 1 ? meant[0] : undefined), days: said ? said === 'days' : could.includes('days') }
+  })
+}
 
-function readItems(text: string, people: ReturnType<typeof readPeople>, hasContext: boolean) {
+const shared = rx(`(${number}) (?:for|to) [^,.;!?]*$`)
+/** "Tablets are needed too" and 平板不夠: the noun comes first. */
+const wantedAfter = /^\s*(?:are |is |還|也|都)?\s*(?:urgently |badly |really )?(?:needed|required|wanted|missing)(?![a-z])|^\s*would (?:be (?:great|nice|good|perfect|helpful|lovely|wonderful|enough|appreciated)|help)(?![a-z])|^\s*(?:that )?(?:we|i|they)(?: are|'re| am|'m) (?:after|looking for|missing|short of)(?![a-z])|^\s*(?:目前|現在)?[也還都]*(?:不夠|不足|(?:需要|要|缺|沒有?)(?=\s*(?:[,。.;!]|$)))/iu
+/** 手機也需要10支, with any measure word. */
+const wantedCount = rx(`^\\s*[也還都]*(?:需要|要|缺)\\s*${number}`, 'iu')
+
+const countNext = rx(`^\\s*${number}`, 'iu')
+
+/** 投影機不用了 and "projector not needed": the noun comes first. */
+const droppedAfter = /^\s*(?:is |are )?(?:not|no longer) (?:needed|required|necessary)(?![a-z])|^[就都先也可以]*(?:不用|不要|不需要?|不必|算了|取消|免了|刪掉|拿掉)了?\s*(?:[,。.;!]|$)/iu
+/** "The teachers need none", "last year's request": about somebody or something else, so it does not simply take the thing off the list. */
+const elsewhere = (words: string) => names(words, 'people') || holdsBack(words, 'part', 'time', 'doubt') || /\d|(?<![a-z])(?:last|old|earlier|previous|other)(?![a-z])|去年|上次|之前|舊|另/iu.test(words)
+
+/** `over` holds the clauses that take something back, such as "forget the projector". */
+function readItems(text: string, people: ReturnType<typeof readPeople>, hasContext: boolean, over: { start: number; words: string }[] = []) {
   const events = scan(text)
+  const clausesOf = pieces(text)
   const counts = new Map<NeedItem['capability'], string[]>()
-  const asked = new Map<Capability, (number | 'vague' | undefined)[]>()
+  const asked = new Map<Capability, { amount: number | 'vague' | undefined; at: number }[]>()
   const status = { power: [] as (boolean | string)[], internet: [] as (boolean | string)[] }
   const anyCue = events.some(event => 'cue' in event && (['need', 'lack', 'have', 'offer'].includes(event.cue) || (event.cue === 'refuse' && /need|want|require|要|用|缺/iu.test(event.text)))) || events.some(event => 'learn' in event && event.learn)
   let stance: Stance | 'none' = 'none'
   let aside = false
   let unsure = false
   let listed = false
-  let lastGoods: Capability | undefined
-  const ask = (capability: Capability, amount: number | 'vague' | undefined) => asked.set(capability, [...asked.get(capability) ?? [], amount])
+  /** Goods named so far, with the number of their sentence. A count without a noun looks for its own among them. */
+  const goods: { thing: Goods; text: string; end: number; sentence: number }[] = []
+  let sentence = 0
+  const ask = (capability: Capability, amount: number | 'vague' | undefined, at: number) => asked.set(capability, [...asked.get(capability) ?? [], { amount, at }])
   const unplanned: string[] = []
+  const unplaced: string[] = []
+  /**
+   * 需要10台 after 筆電和教室 can only mean laptops. The noun in the same clause comes first, then the last sentence that names one.
+   * With none or several to choose from, nobody can tell, so the person is asked.
+   */
+  const place = (start: number, words: string, unit: string, added: boolean, noun: Capability | undefined, take: (thing: Capability) => void) => {
+    if (noun && fits(unit, noun)) { take(noun); return }
+    const able = goods.filter(item => fits(unit, item.thing))
+    const beside = (added ? able.filter(item => asked.has(item.thing as Capability)) : able).filter(item => !/[,，.。;；!?、]|(?<![a-z])(?:but|and)(?![a-z])|但|可是|不過|還有/iu.test(text.slice(item.end, start)))
+    const last = able.filter(item => item.sentence === able.at(-1)!.sentence)
+    // "Another 6 for staff" adds to something that was asked for.
+    const wanted = added ? last.filter(item => asked.has(item.thing as Capability)) : []
+    const near = beside.length ? beside : wanted.length ? wanted : last
+    const kinds = unique(near.map(item => item.thing))
+    if (kinds.length !== 1) { unplaced.push(words); return }
+    const [thing] = kinds
+    if (thing === 'device' || thing === 'machine' || thing === 'furniture') unplanned.push(near[0].text)
+    else take(thing)
+  }
   const refused: string[] = []
+  const loose: { thing: Capability; amount: number; at: number }[] = []
+  const dropped = over.flatMap(({ start, words }) => namedItems(words).map(({ capability }) => ({ thing: capability, start, words })))
   /** Kinds seen as something they have, refuse or offer, and kinds seen in any other way. */
   const held = new Set<Capability>()
   const open = new Set<Capability>()
@@ -534,18 +619,22 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     if ('skip' in event) {
       if (event.accessory && !aside && ['need', 'lack', 'none'].includes(stance)) unplanned.push(event.text)
       if (event.goods) {
-        lastGoods = undefined
-        if (!aside && (stance === 'need' || (stance === 'lack' && event.goods === 'device'))) unplanned.push(event.text)
+        goods.push({ thing: event.goods, text: event.text, end: event.end, sentence })
+        if (!aside && (stance === 'need' || (stance === 'lack' && event.goods === 'device')) || ['none', 'have'].includes(stance) && (wantedAfter.test(text.slice(event.end)) || wantedCount.test(text.slice(event.end)))
+          // 手機15支、平板5台 is a list of wishes when no other word says what it is.
+          || stance === 'none' && (amountOf(text, event.start, event.end) !== undefined || countNext.test(text.slice(event.end)))) unplanned.push(event.text)
       }
       continue
     }
     const after = text.slice(event.end)
     if ('cue' in event) {
-      if (event.cue === 'stop') { stance = 'none'; aside = false; unsure = false; listed = false }
+      if (event.cue === 'stop') { sentence++; stance = 'none'; aside = false; unsure = false; listed = false }
       else if (event.cue === 'clause') {
         // "…for pupils and a projector" returns to the list, "…for pupils and teachers" does not.
         if (/^[,，]/.test(event.text) || rx(`^\\s*(?:an? |some |also |${number})`, 'iu').test(after) || !/^(?:and|跟|和|、)$/iu.test(event.text)) aside = false
         if (/^[,，]|but|但|可是|不過/iu.test(event.text)) unsure = false
+        // "Skip the projector, just the rooms" goes back to what they want.
+        if (stance === 'refuse' && /^\s*(?:just|only|but|we|i)(?![a-z])|^\s*(?:只|但|我)/iu.test(after)) stance = 'none'
         // "We have power but the wifi keeps dropping": having one says nothing about the other.
         if (/but|但|可是|不過/iu.test(event.text) && stance === 'have') stance = 'none'
       } else if (event.cue === 'other') {
@@ -555,21 +644,33 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       continue
     }
     if ('more' in event) {
-      const earlier = lastGoods && asked.get(lastGoods)
+      // On its own, a number belongs to what was just asked for.
+      if (event.alone && !(asked.size && ['need', 'lack', 'none'].includes(stance))) continue
       const amount = toNumber(event.more)
       const firm = !/^[^.。;!?]{0,40}(?:would be|if possible|optional|ideally|最好|更好|可以的話|如果可以)/iu.test(after)
-      if (event.added && earlier && typeof earlier.at(-1) === 'number' && firm) earlier.push((earlier.pop() as number) + amount)
-      else if (lastGoods) ask(lastGoods, firm ? amount : 'vague')
+      // In 另外5台給老師用的筆電 the noun follows.
+      const ahead = events.slice(index + 1).find(other => 'thing' in other && /^[^,.。;!?]*的$/u.test(text.slice(event.end, other.start)))
+      const noun = ahead && 'thing' in ahead ? ahead.thing : undefined
+      // "4 for adults and 2 for staff" shares out what was asked for.
+      const share = event.added ? shared.exec(text.slice(0, event.start))?.[1] : undefined
+      if (share && [...asked.values()].some(amounts => amounts.at(-1)?.amount === toNumber(share) + amount)) continue
+      place(event.start, event.text, /[台臺部間间]/u.exec(event.text)?.[0] ?? '', event.added || !!event.alone, noun, thing => {
+        const last = asked.get(thing)?.at(-1)
+        if (share && typeof last?.amount === 'number') last.amount = 'vague'
+        else if (event.added && typeof last?.amount === 'number' && firm) last.amount += amount
+        else ask(thing, firm ? amount : 'vague', event.start)
+        if (Number.isInteger(amount)) counts.set(thing, event.alone ? [String(amount), ...counts.get(thing) ?? []] : [...counts.get(thing) ?? [], String(amount)])
+      })
       stance = 'need'
       continue
     }
     const { thing } = event
     const before = text.slice(0, event.start)
     // "We have internet. We need 10" does not ask for ten connections.
-    if (!['teaching', 'power', 'internet'].includes(thing)) lastGoods = thing
+    if (!['teaching', 'home-help', 'internet'].includes(thing) && (thing !== 'power' || /generator|發電機/iu.test(event.text))) goods.push({ thing, text: event.text, end: event.end, sentence })
     if (event.learn) {
       // "Somebody to teach them and 9 computers" goes on with the list.
-      if (stance !== 'offer' && stance !== 'refuse') { ask('teaching', undefined); listed = stance === 'need'; stance = 'other' }
+      if (stance !== 'offer' && stance !== 'refuse') { ask('teaching', undefined, event.start); listed = stance === 'need'; stance = 'other' }
       aside = true
       continue
     }
@@ -577,32 +678,48 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     if (/^\s*(?:已經|都|也)?(?:很|太|相當)?(?:夠多|夠了|足夠了?|太多|很多)了?/u.test(after)) { held.add(thing); refused.push(event.text); continue }
     const owned = thing !== 'home-help' && /(?<![a-z])(?:the|our|my|his|her|their|this|these|those|your|its)\s+(?:[a-z]+\s+)?$|(?:我們|我|他們|這|那|自己|學校)的?$/iu.test(before) && !/^(?:power|internet)$/.test(thing)
     ;(owned || ['have', 'refuse', 'offer'].includes(stance) ? held : open).add(thing)
-    const wanted = /^\s*(?:are |is |還|也|都)?\s*(?:urgently |badly |really )?(?:needed|required|wanted|missing)(?![a-z])|^\s*(?:that )?(?:we|i|they)(?: are|'re| am|'m) (?:after|looking for|missing|short of)(?![a-z])|^\s*(?:不夠|不足)/iu.test(after)
+    // 教室在里朗威 tells where they are.
+    if (thing === 'room' && /^\s*(?:就|都)?(?:在|位於)|^ (?:is|are) (?:in|at|on|near)(?![a-z])/iu.test(after)) { held.add(thing); continue }
+    const wanted = wantedAfter.test(after)
     if (thing === 'power' || thing === 'internet') {
       const nextStop = events.slice(index + 1).find(other => !('thing' in other) && ('cue' in other && ['stop', 'clause'].includes(other.cue)))
-      const segment = text.slice(Math.max(...[0, ...events.slice(0, index).filter(other => 'cue' in other && ['stop', 'clause'].includes(other.cue)).map(other => other.end)]), nextStop?.start ?? text.length)
+      const from = Math.max(...[0, ...events.slice(0, index).filter(other => 'cue' in other && ['stop', 'clause'].includes(other.cue)).map(other => other.end)])
+      const segment = text.slice(from, nextStop?.start ?? text.length)
       const lacksGood = stance === 'lack' && /(?:stable|reliable|good|fast|better|steady|decent|strong|穩定|夠快|足夠|好|快)的?\s*$/iu.test(before)
       const only = stance !== 'need' && (thing === 'internet' && homeOnly.test(segment) && institution.test(text) || stance === 'have' && noneHere.test(text.slice(event.end)))
-      const qualification = stance !== 'need' ? unusable.exec(after)?.[0] : undefined
-      if (lacksGood || only || qualification || (stance !== 'need' && shaky.test(segment))) {
-        status[thing].push((qualification ? event.text + qualification : segment).trim().slice(0, 60))
+      // "We have internet but it no longer works": what follows can take back a yes, and only blur a no.
+      const later = remarks(text, event.end, thing === 'power' ? [thing, 'voltage'] : [thing], clausesOf)
+      const answer = toldAfter(before, after)
+      const wants = stance === 'need' && answer === undefined
+      const taken = !wants && holdsBack(later.text, ...stance === 'lack' || answer === false ? blurs : [])
+      // "We need 5 laptops, power only at night" tells what is there. It asks for nothing.
+      // 網路是跟隔壁借的 is one statement, so 跟 does not end it. The next thing does.
+      const rest = /^[^,.。;!?\n]*/u.exec(text.slice(event.end, events.slice(index + 1).find(other => 'thing' in other)?.start ?? text.length))![0]
+      const described = wants && !events.some(other => 'cue' in other && other.cue === 'need' && other.start >= from && other.end <= event.start) && (shaky.test(rest) || holdsBack(rest, 'denied', 'past', 'only'))
+      if (lacksGood || only || taken || described || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
+        status[thing].push((taken ? text.slice(event.start, later.end) : described ? event.text + rest : segment).trim().slice(0, 60))
         continue
       }
+      if (answer !== undefined) { status[thing].push(answer); continue }
       if (unsure) continue
       if (steady.test(after)) { status[thing].push(true); continue }
       if (stance === 'lack' && !wanted) { status[thing].push(false); continue }
       if (stance === 'have' && !aside) { status[thing].push(true); continue }
     }
-    if (stance === 'refuse') refused.push(event.text)
+    if (stance === 'refuse' || droppedAfter.test(after)) {
+      refused.push(event.text)
+      dropped.push({ thing, start: event.start, words: clausesOf[pieceAt(clausesOf, event.start)]?.text ?? '' })
+      if (stance !== 'refuse') continue
+    }
     if (owned || aside || (stance === 'lack' && wanted)) continue
     const nextThing = events.slice(index + 1).find(other => 'thing' in other && !other.learn || 'cue' in other && other.cue === 'stop')
     const nextNamed = events.slice(index + 1).find(other => 'thing' in other && !other.learn)
     // "We need 20. 5 have arrived" leaves the count open across the full stop.
     const unsettled = openEnded.test(text.slice(event.end, nextThing?.start ?? text.length)) || partlyWorking.test(text.slice(event.end, nextNamed?.start ?? text.length))
-    const counted = amountOf(text, event.start, event.end)
+    const counted = amountOf(text, event.start, event.end, thing)
     if (stance === 'need' || stance === 'lack') {
       const written = writtenAmount.exec(before.slice(-60))?.groups?.count
-      if (written) counts.set(thing, [...(counts.get(thing) ?? []), written])
+      if (written || typeof counted === 'number') counts.set(thing, [...(counts.get(thing) ?? []), written ?? String(counted)])
     }
     // "5 laptops or 3 projectors" asks for one of them, and nobody said which.
     const [previous, following] = [events[index - 1], events[index + 1]]
@@ -610,23 +727,61 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     const amount = either || unsettled && counted !== undefined ? 'vague' : counted
     // A list such as "20 laptops, Nairobi" is a request. A lone noun is not.
     const bare = stance === 'none' && !anyCue && (amount !== undefined || (!['teaching', 'power', 'internet'].includes(thing) && hasContext))
-    if (listed && stance === 'other' && !aside && typeof amount === 'number' || stance === 'need' || (stance === 'lack' && !['power', 'internet'].includes(thing)) || bare || (wanted && stance === 'none')) ask(thing, amount)
+    if (listed && stance === 'other' && !aside && typeof amount === 'number' || stance === 'need' || (stance === 'lack' && !['power', 'internet'].includes(thing)) || bare || (wanted && ['none', 'have'].includes(stance))) ask(thing, amount, event.start)
+    else if (stance === 'none' && typeof amount === 'number' && !['teaching', 'power', 'internet'].includes(thing)) loose.push({ thing, amount, at: event.start })
   }
 
-  // A number taken back, or a count for each person or group, needs an answer.
-  const perPerson = correctedQuantity.test(text) || corrected.test(text) || perhaps.test(text) || /各(?:自)?(?:需要?|要|缺|有|用)?\s*[\d一二兩三四五六七八九十]+\s*[台臺部間個]|(?<![a-z])(?:each(?! other)|(?:every|per) (?:person|student|child|pupil|learner|one|family|home|class|group|box|crate|carton|pack|room|school))(?![a-z])|每人|每一?個?(?:人|學生|孩子|小孩|學員|小朋友|長輩|老師|家庭|成員)|每位|一人一|每一?[箱盒袋批組間校戶家班][^,.。;\d]{0,6}[\d一二兩三四五六七八九十]+[^,.。;]{0,3}[台臺部間個支]/iu.test(text)
+  // "30 kids. 20 laptops. We have power." can only be a wish, but no word says so. It is asked about and not left out.
+  if (!asked.size && !refused.length && !over.length && !events.some(event => 'cue' in event && event.cue === 'offer')) for (const { thing, amount, at } of loose) {
+    ask(thing, 'vague', at)
+    counts.set(thing, [String(amount)])
+  }
+
+  // "We do not need the projector" after asking for one.
+  for (const { thing, start, words } of dropped) {
+    const amounts = asked.get(thing)
+    if (!amounts?.some(({ at }) => at < start) || amounts.some(({ at }) => at > start)) continue
+    if (elsewhere(words)) ask(thing, 'vague', start)
+    else { asked.delete(thing); held.add(thing); open.delete(thing) }
+  }
+
+  // A number taken back is never used. The person picks, with the new number first.
+  for (const { start, end, value, counts: unit } of corrections(text)) {
+    if (unit && unit !== 'goods') continue
+    const before = [...asked].filter(([thing, amounts]) => thing !== 'teaching' && amounts.some(({ amount, at }) => amount !== undefined && at < end))
+    const fitting = before.filter(([thing]) => fits(/^\s*([台臺部間间])/u.exec(text.slice(end))?.[1] ?? '', thing))
+    const earlier = fitting.length ? fitting : before
+    const [next] = events.filter(event => 'thing' in event && event.start >= end)
+    // "Sorry, 9 laptops" names the thing after the number, 筆電改10台 before it.
+    const pause = /[,，.。;；!?]/
+    const beside = events.findLast(event => 'thing' in event && event.end <= start && !pause.test(text.slice(event.end, start)))
+    const subject = next && 'thing' in next && !pause.test(text.slice(end, next.start)) ? next.thing : beside && 'thing' in beside ? beside.thing : undefined
+    const named = earlier.filter(([thing]) => thing === subject)
+    // "No, I mean 6 classrooms" names another thing. Whether it replaces the first or joins it is for the person to say.
+    const swapped = before.length && subject && subject !== 'teaching' && !asked.has(subject) ? [[subject] as const] : []
+    for (const [thing] of [...swapped, ...named.length ? named : earlier]) {
+      ask(thing, 'vague', start)
+      counts.set(thing, unique([...Number.isInteger(value) ? [String(value)] : [], ...counts.get(thing) ?? []]))
+    }
+  }
+
+  // A count for each person or group needs an answer.
+  const perPerson = perhaps.test(text) || /各(?:自)?(?:需要?|要|缺|有|用)?\s*[\d一二兩三四五六七八九十]+\s*[台臺部間個]|(?<![a-z])(?:each(?! other)|(?:every|per) (?:person|student|child|pupil|learner|one|family|home|class|group|box|crate|carton|pack|room|school))(?![a-z])|每人|每一?個?(?:人|學生|孩子|小孩|學員|小朋友|長輩|老師|家庭|成員)|每位|一人一|每一?[箱盒袋批組間校戶家班][^,.。;\d]{0,6}[\d一二兩三四五六七八九十]+[^,.。;]{0,3}[台臺部間個支]/iu.test(text)
   const issues: NeedIssue[] = []
   // Chargers, bags and repairs are nothing we can plan. They are named here, so a person can say what they are for.
   if (unplanned.length) issues.push({ field: 'items', code: 'unsupported', found: unique(unplanned).slice(0, 4) })
+  if (unplaced.length) issues.push({ field: 'items', code: 'unclear', found: unique(unplaced).slice(0, 4) })
   const items = [...asked].map(([capability, amounts]) => {
-    const numbers = amounts.filter(value => value !== undefined)
+    const numbers = amounts.map(({ amount }) => amount).filter(value => value !== undefined)
     // The same count twice may be one request said again, or two of them.
     const known = numbers.length > 1 && numbers.every(value => value === numbers[0]) && numbers[0] !== 1 ? ['vague' as const] : unique(numbers)
     let quantity: number | null = null
     if (capability === 'teaching') quantity = people.learners && !people.issue && unique(people.values).length === 1 ? people.values[0] : null
     else if (known.length === 1 && known[0] !== 'vague' && !perPerson) quantity = known[0]
     // "We won't need 12, only 9" and 本來以為要十台，六台就夠了 give the real count somewhere else.
-    if (quantity !== null && capability !== 'teaching' && settling.test(text) && [...text.matchAll(settled)].some(hit => toNumber(hit[1] ?? hit[2] ?? hit[3]) !== quantity)) quantity = null
+    const enough = capability !== 'teaching' && settling.test(text) ? [...text.matchAll(settled)].map(hit => toNumber(hit[1] ?? hit[2] ?? hit[3])).filter(value => value !== quantity) : []
+    if (enough.length) quantity = null
+    if (enough.length) counts.set(capability, unique([...enough.map(String), ...counts.get(capability) ?? []]))
     // One site is the unit here, so asking for it is asking for one.
     if (['power', 'internet', 'home-help'].includes(capability)) quantity = known.every(value => value === 1) ? 1 : null
     if (quantity !== null && (!Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantity)) quantity = null
@@ -649,8 +804,10 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
   return { items, power: state('power'), internet: state('internet'), issues, offering, refused, asking, notAsked: [...held].filter(thing => !open.has(thing)) }
 }
 
-/** Kinds of help the text only names as something they have, refuse or offer. */
-export const notAskedIn = (text: string) => readItems(text, readPeople(text), true).notAsked
+/** The clauses that take something back. They are blanked in the live text, and still say what is no longer wanted. */
+const takenOff = (spelled: string, voided: Voided[]) => voided.filter(part => part.code === 'not-current').map(part => ({ start: part.start, words: spelled.slice(part.start, part.end) }))
+/** Kinds of help the text only names as something they have, refuse, take back or offer. */
+export const notAskedIn = (spelled: string) => { const { text, voided } = live(spelled, 'need'); return readItems(text, readPeople(text), true, takenOff(spelled, voided)).notAsked }
 
 // ---------------------------------------------------------------- places
 
@@ -718,6 +875,32 @@ function readPlace(text: string): { country: Values<NonNullable<NeedForm['countr
 
 // ----------------------------------------------------------------
 
+/** "Within 30 days. Sorry, 20 days." drops the word that makes it a date, so the second one is read as if it were there. */
+function retimed(text: string, today: string): Values<string> {
+  const read = readDeadline(text, today)
+  if (!read.values.length || read.issue) return read
+  for (const { end, value, text: found, days } of corrections(text)) if (days) {
+    const unit = /^\s*(days?|weeks?|months?|天|日|個?(?:星期|禮拜|月)|[週周])/iu.exec(text.slice(end))?.[1]
+    if (!unit) return { ...read, issue: { field: 'by', code: 'several', found: [found] } }
+    read.values.push(...readDeadline(/\p{Script=Han}/u.test(unit) ? `${value}${unit}內` : `within ${value} ${unit}`, today).values)
+  }
+  return read
+}
+
+/** "9:00 to 12:00. Actually 10 to 12" and "in English. Sorry, Swahili" take a first answer back. */
+function rehoured(text: string): Values<[number, number]> {
+  const read = readHours(text)
+  const again = read.values.length && !read.issue ? corrections(text).find(({ counts }) => counts === 'hours') : undefined
+  return again ? { ...read, issue: { field: 'hours', code: 'several', found: [again.text + /^[^,.。;!?\n]{0,20}/u.exec(text.slice(again.end))![0]] } } : read
+}
+const renamed = rx(`${takenBack}${bridge}(.{2,24})`, 'giu')
+function relearned(text: string, issues: NeedIssue[]): NeedForm['languages'] {
+  const read = readLanguages(text)
+  const again = read.length ? [...text.matchAll(renamed)].find(hit => readableLanguages.some(code => !read.includes(code) && namesLanguage(hit[1], code))) : undefined
+  if (again) issues.push({ field: 'languages', code: 'several', found: [again[0].trim()] })
+  return again ? [] : read
+}
+
 export function finishReading(form: NeedForm, issues: NeedIssue[], today: string): NeedReading {
   const questions = needQuestions(needFormSchema.parse(form), issues, today)
   return { form, issues, questions, next: questions[0] ?? null }
@@ -737,7 +920,8 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
   const { text, voided } = live(spelled, 'need')
   const issues: NeedIssue[] = []
   const people = readPeople(text)
-  const { items, power, internet, issues: itemIssues, offering, refused, asking } = readItems(text, people, people.values.length > 0 || findPlaces(text).length > 0)
+  const { items, power, internet, issues: itemIssues, offering, refused, asking } = readItems(text, people, people.values.length > 0 || findPlaces(text).length > 0,
+    takenOff(spelled, voided))
   if (offering) return finishReading(emptyNeedForm(), [{ field: 'text', code: 'offer' }], today)
   if (!items.length && !asking && (voided.length || refused.length)) {
     const [first] = voided
@@ -750,9 +934,9 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
     city: agreed('city', place.city, issues),
     people: agreed('people', people, issues),
     audience: agreed('audience', readAudience(text, items.some(item => item.capability === 'teaching')), issues),
-    by: agreed('by', readDeadline(text, today), issues),
-    hours: agreed('hours', readHours(text), issues, ([start, end]) => `${start}:00–${end}:00`),
-    languages: readLanguages(text), power, internet, items,
+    by: agreed('by', retimed(text, today), issues),
+    hours: agreed('hours', rehoured(text), issues, ([start, end]) => `${start}:00–${end}:00`),
+    languages: relearned(text, issues), power, internet, items,
   }
   return finishReading(form, [...issues, ...itemIssues], today)
 }

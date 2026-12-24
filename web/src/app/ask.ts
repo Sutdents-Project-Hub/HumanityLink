@@ -100,9 +100,15 @@ export function answerAsk<K extends NeedField>(field: K, value: NeedForm[K], opt
   if (!draft.reading) return
   const quoteKey = options.quoteKey ?? field
   const quotes = Object.fromEntries(Object.entries(draft.reading.quotes).filter(([key]) => key !== quoteKey))
+  // Choosing what is needed settles a count that fitted nothing. It is offered again for whatever has no number yet.
+  const unplaced = field === 'items' && !options.quoteKey ? draft.reading.issues.find(issue => issue.field === 'items' && issue.code === 'unclear' && !issue.capability) : undefined
+  const issues = unplaced ? [
+    ...draft.reading.issues.filter(issue => issue !== unplaced),
+    ...(value as NeedItem[]).filter(item => item.quantity === null).map(({ capability }) => ({ field: 'items' as const, code: 'quantity' as const, capability, found: unplaced.found })),
+  ] : draft.reading.issues
   set({
     ...draft,
-    reading: { ...draft.reading, form: { ...draft.reading.form, [field]: value }, quotes },
+    reading: { ...draft.reading, form: { ...draft.reading.form, [field]: value }, issues, quotes },
     estimates: options.estimate ? [...new Set([...draft.estimates, quoteKey])] : draft.estimates.filter(item => item !== quoteKey),
     unknown: options.unknown ? [...new Set([...draft.unknown, field])] : draft.unknown.filter(item => item !== field),
   })

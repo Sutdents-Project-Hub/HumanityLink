@@ -1,5 +1,5 @@
 {
-  "reader": "31c3a6db406114af",
+  "reader": "458c03b1d2ed350f",
   "today": "2026-12-24",
   "tuned": {
     "cases": 252,
@@ -188,6 +188,7 @@
           "teaching": 2
         },
         "got": {
+          "laptop": 1,
           "teaching": null
         }
       },
@@ -313,7 +314,9 @@
         "expected": {
           "laptop": 100
         },
-        "got": {}
+        "got": {
+          "laptop": null
+        }
       },
       {
         "id": "en-round3-k9",
@@ -442,7 +445,9 @@
         "expected": {
           "laptop": 10
         },
-        "got": {}
+        "got": {
+          "laptop": null
+        }
       }
     ]
   },
