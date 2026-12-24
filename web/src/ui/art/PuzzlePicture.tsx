@@ -1,10 +1,15 @@
-import { useId, useMemo, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import type { Capability } from '../../engine'
 import { cutJigsaw, type PieceShape } from './jigsaw'
 import { audienceSceneFor, sceneFor, type Audience, type Room } from './scenes'
 
-export type PieceState = 'empty' | 'hidden' | 'proposed' | 'filled' | 'lost'
-export interface PuzzleSlot { id: string; capability: Capability; state: PieceState }
+/**
+ * `unneeded`: a hidden piece the plan no longer requires, kept in place so the picture is not re-cut.
+ * `unseen`: a cell reserved for a hidden piece the agents have not found yet.
+ * `returning` and `dropping` are the moment a proposed or confirmed piece leaves; the next state is `empty` or `lost`.
+ */
+export type PieceState = 'empty' | 'hidden' | 'proposed' | 'filled' | 'lost' | 'unneeded' | 'unseen' | 'returning' | 'dropping'
+export interface PuzzleSlot { id: string; capability: Capability; state: PieceState; flag?: readonly [string, string, string] }
 
 /** Rooms read from the roof down: sky pieces on top, the front door at the bottom. */
 const height: Record<Capability, number> = {
@@ -12,7 +17,7 @@ const height: Record<Capability, number> = {
   room: 3, 'home-help': 3, 'local-companion': 4, receiver: 4,
 }
 
-const layer: Record<PieceState, number> = { filled: 0, proposed: 1, hidden: 2, empty: 3, lost: 3 }
+const layer: Record<PieceState, number> = { filled: 0, unneeded: 0, proposed: 1, hidden: 2, unseen: 2, returning: 3, dropping: 3, empty: 3, lost: 3 }
 
 /** Keeps every known slot where it was. Only slots that were not in `previous` are placed at the end. */
 export function arrangeSlots<T extends { id: string; capability: Capability }>(slots: readonly T[], previous: readonly string[] = []): T[] {
@@ -48,13 +53,17 @@ export interface PuzzlePictureProps {
   /** Describes the whole picture. Leave out when a list next to it already says the same thing. */
   label?: string
   className?: string
+  /** Draws a ring around one piece, for the piece the agents are talking about. */
+  focus?: string
+  /** Pieces become tappable. Keyboard users get the same action from the list next to the picture. */
+  onSelect?: (id: string) => void
 }
 
 /**
  * One picture made of the people who asked plus one piece per slot. Pass slots through `arrangeSlots` first.
  * Every piece is a group with `data-slot` and `data-state`, so the app can animate it with CSS transforms.
  */
-export function PuzzlePicture({ slots, audience, label, className }: PuzzlePictureProps) {
+export function PuzzlePicture({ slots, audience, label, className, focus, onSelect }: PuzzlePictureProps) {
   const scope = useId().replaceAll(':', '')
   const puzzle = useMemo(() => cutJigsaw(slots.length), [slots.length])
   const people = audienceSceneFor(audience)
@@ -63,9 +72,14 @@ export function PuzzlePicture({ slots, audience, label, className }: PuzzlePictu
   const painted = [...entries].sort((a, b) => layer[a.slot.state] - layer[b.slot.state])
   const margin = 14
 
+  // A piece is "fresh" when its state differs from the previous render, so CSS can play one animation for it.
+  const seen = useRef<Map<string, PieceState> | undefined>(undefined)
+  const before = seen.current
+  useEffect(() => { seen.current = new Map(slots.map(slot => [slot.id, slot.state])) })
+
   return (
     <svg className={className} viewBox={`${-margin} ${-margin} ${puzzle.width + margin * 2} ${puzzle.height + margin * 2}`}
-      role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} data-cells={slots.length}>
       <defs>
         <clipPath id={`${scope}-people`}><path d={puzzle.people.path} /></clipPath>
         {entries.map(({ slot, piece }) => <clipPath key={slot.id} id={`${scope}-${piece.index}`}><path d={piece.path} /></clipPath>)}
@@ -84,29 +98,51 @@ export function PuzzlePicture({ slots, audience, label, className }: PuzzlePictu
       </g>
       {painted.map(({ slot, piece, scene }) => {
         const { x, y, width, height: tall } = piece.cell
-        const drawn = slot.state === 'filled' || slot.state === 'proposed'
+        const state = slot.state
+        const drawn = state === 'filled' || state === 'proposed' || state === 'unneeded'
+        const leaving = state === 'returning' || state === 'dropping'
+        const open = state === 'empty' || state === 'lost' || state === 'returning' || state === 'dropping'
+        const fresh = before !== undefined && before.get(slot.id) !== state
+        const art = (
+          <g clipPath={`url(#${scope}-${piece.index})`} opacity={state === 'proposed' || state === 'returning' ? 0.72 : state === 'unneeded' ? 0.4 : 1}
+            style={state === 'unneeded' ? { filter: 'grayscale(1)' } : undefined}>
+            <use href={`#${scope}-rooms`} />
+            <Drawing piece={piece} box={300}>{scene.art}</Drawing>
+          </g>
+        )
         return (
-          <g key={slot.id} data-slot={slot.id} data-state={slot.state} className="puzzle-piece" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
-            {drawn ? (
-              <g clipPath={`url(#${scope}-${piece.index})`} opacity={slot.state === 'proposed' ? 0.72 : 1}>
-                <use href={`#${scope}-rooms`} />
-                <Drawing piece={piece} box={300}>{scene.art}</Drawing>
-              </g>
-            ) : (
-              <path d={piece.path} fill={slot.state === 'hidden' ? '#F6B73C' : '#FFF4F0'} />
-            )}
-            <path d={piece.path} fill="none" strokeLinejoin="round"
-              stroke={slot.state === 'filled' ? '#FFFFFF' : slot.state === 'proposed' ? '#2A5FC4' : slot.state === 'hidden' ? '#17233C' : '#D9472B'}
-              strokeWidth={slot.state === 'filled' ? 4 : 5} strokeDasharray={slot.state === 'filled' ? undefined : slot.state === 'hidden' ? undefined : '14 12'} />
-            {!drawn && (
+          <g key={slot.id} data-slot={slot.id} data-state={state} data-fresh={fresh ? 'true' : undefined} className="puzzle-piece"
+            style={{ transformBox: 'fill-box', transformOrigin: 'center', cursor: onSelect ? 'pointer' : undefined }}
+            onClick={onSelect ? () => onSelect(slot.id) : undefined}>
+            {state === 'unseen' && <path d={piece.path} fill="#EAF0F8" />}
+            {(state === 'hidden') && <path d={piece.path} fill="#F6B73C" />}
+            {open && <path d={piece.path} fill={state === 'lost' || leaving ? '#FFE3DB' : '#FFF4F0'} />}
+            {drawn && art}
+            {leaving && <g className="piece-ghost">{art}</g>}
+            <path d={piece.path} fill="none" strokeLinejoin="round" className={state === 'lost' ? 'piece-march' : undefined}
+              stroke={state === 'filled' ? '#FFFFFF' : state === 'proposed' ? '#2A5FC4' : state === 'hidden' ? '#17233C' : state === 'unneeded' ? '#8A96AD' : state === 'unseen' ? '#B9C6DB' : '#D9472B'}
+              strokeWidth={state === 'filled' ? 4 : state === 'lost' ? 7 : 5}
+              strokeDasharray={state === 'filled' || state === 'hidden' ? undefined : state === 'unseen' ? '3 10' : '14 12'}
+              strokeLinecap={state === 'unseen' ? 'round' : undefined} />
+            {!drawn && state !== 'unseen' && (
               <g transform={`translate(${x + width / 2} ${y + tall / 2})`}>
                 <circle r="88" fill="#FFFFFF" />
-                <g transform="scale(0.5) translate(-150 -140)" opacity={slot.state === 'hidden' ? 1 : 0.55}>{scene.art}</g>
+                <g transform="scale(0.5) translate(-150 -140)" opacity={state === 'hidden' ? 1 : state === 'lost' ? 0.75 : 0.55}>{scene.art}</g>
+              </g>
+            )}
+            {slot.flag && drawn && (
+              <g transform={`translate(${x + 18} ${y + 18})`} aria-hidden="true">
+                <rect x="-3" y="-3" width="78" height="52" rx="9" fill="#FFFFFF" />
+                {slot.flag.map((color, index) => <rect key={index} x={index * 24} y="0" width="24" height="46" fill={color} rx={index === 1 ? 0 : 5} />)}
+                <rect x="0" y="0" width="72" height="46" rx="6" fill="none" stroke="#17233C" strokeOpacity="0.25" strokeWidth="2" />
               </g>
             )}
           </g>
         )
       })}
+      {focus && entries.filter(({ slot }) => slot.id === focus).map(({ slot, piece }) => (
+        <path key={slot.id} d={piece.path} className="piece-focus" fill="none" stroke="#2A5FC4" strokeWidth="9" strokeLinejoin="round" pointerEvents="none" />
+      ))}
     </svg>
   )
 }

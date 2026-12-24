@@ -30,7 +30,10 @@ function coordinateNeed(world: World, need: Need, options: Options, repair: bool
     if (additions.length) {
       emit('Planner', 'discovered', 'running', `Opened ${additions.length} hidden pieces.`, { attempt, slotIds: additions.map(slot => slot.id) })
     }
-    emit('Planner', 'planned', 'review', `Assembled ${next.pieces.length} assignments.`, { attempt, assignmentCount: next.pieces.length, searchExhausted: next.searchExhausted })
+    emit('Planner', 'planned', 'review', `Assembled ${next.pieces.length} assignments.`, {
+      attempt, assignmentCount: next.pieces.length, searchExhausted: next.searchExhausted,
+      assignments: next.pieces.map(piece => ({ slotId: piece.slotId, offerId: piece.offerId, quantity: piece.quantity })),
+    })
     const findings = reviewPlan(need, next, world.offers, world.at, [], options.asOf ?? world.at)
     if (!findings.length && next.complete) {
       emit('Reviewer', 'approved', 'done', 'The proposed plan passed the feasibility checks.', { attempt })

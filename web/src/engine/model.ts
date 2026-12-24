@@ -82,6 +82,7 @@ export const eventSchema = z.object({
     findings: z.array(findingSchema).optional(), partner: text.optional(),
     candidateCount: z.number().int().nonnegative().optional(), assignmentCount: z.number().int().nonnegative().optional(),
     missingCount: z.number().int().nonnegative().optional(), searchExhausted: z.boolean().optional(),
+    assignments: z.array(z.object({ slotId: id, offerId: id, quantity })).optional(),
   }).default({}),
 })
 export const runSchema = z.object({
