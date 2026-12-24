@@ -1,0 +1,725 @@
+{
+  "summary": {
+    "oneGiver": {
+      "looksComplete": {
+        "mean": 1.46,
+        "interval95": [
+          1.29,
+          1.635
+        ],
+        "worlds": 200
+      },
+      "fullyMet": {
+        "mean": 0.435,
+        "interval95": [
+          0.33,
+          0.555
+        ],
+        "worlds": 200
+      },
+      "people": {
+        "mean": 6.605,
+        "interval95": [
+          4.93,
+          8.4
+        ],
+        "worlds": 200
+      },
+      "urgent": {
+        "mean": 0.235,
+        "interval95": [
+          0.165,
+          0.315
+        ],
+        "worlds": 200
+      },
+      "partnersPerNeed": {
+        "mean": 1,
+        "interval95": [
+          1,
+          1
+        ],
+        "worlds": 200
+      },
+      "costPerNeed": {
+        "mean": 18.701149425287355,
+        "interval95": [
+          15.434782608695652,
+          22.17543859649123
+        ],
+        "worlds": 200
+      },
+      "daysPerNeed": {
+        "mean": 2.0344827586206895,
+        "interval95": [
+          1.6986301369863013,
+          2.3763440860215055
+        ],
+        "worlds": 200
+      },
+      "localShare": {
+        "mean": 1,
+        "interval95": [
+          1,
+          1
+        ],
+        "worlds": 200
+      },
+      "restored": {
+        "mean": 0.055,
+        "interval95": [
+          0.02,
+          0.1
+        ],
+        "worlds": 200
+      },
+      "confirmedKept": {
+        "mean": 0.215,
+        "interval95": [
+          0.14,
+          0.305
+        ],
+        "worlds": 200
+      },
+      "piecesChanged": {
+        "mean": 3.46,
+        "interval95": [
+          3.17,
+          3.765
+        ],
+        "worlds": 200
+      },
+      "planningMs": {
+        "mean": 1.8941516400000433,
+        "interval95": [
+          0.7381413700000349,
+          3.3942872350000584
+        ],
+        "worlds": 200
+      }
+    },
+    "bestPerPiece": {
+      "looksComplete": {
+        "mean": 2.25,
+        "interval95": [
+          2.11,
+          2.38
+        ],
+        "worlds": 200
+      },
+      "fullyMet": {
+        "mean": 0.69,
+        "interval95": [
+          0.56,
+          0.825
+        ],
+        "worlds": 200
+      },
+      "people": {
+        "mean": 10.15,
+        "interval95": [
+          8.185,
+          12.18
+        ],
+        "worlds": 200
+      },
+      "urgent": {
+        "mean": 0.305,
+        "interval95": [
+          0.23,
+          0.385
+        ],
+        "worlds": 200
+      },
+      "partnersPerNeed": {
+        "mean": 1.5289855072463767,
+        "interval95": [
+          1.4234234234234233,
+          1.6444444444444444
+        ],
+        "worlds": 200
+      },
+      "costPerNeed": {
+        "mean": 18.420289855072465,
+        "interval95": [
+          16.066666666666666,
+          20.680851063829788
+        ],
+        "worlds": 200
+      },
+      "daysPerNeed": {
+        "mean": 2.1159420289855073,
+        "interval95": [
+          1.855072463768116,
+          2.3488372093023258
+        ],
+        "worlds": 200
+      },
+      "localShare": {
+        "mean": 1,
+        "interval95": [
+          1,
+          1
+        ],
+        "worlds": 200
+      },
+      "restored": {
+        "mean": 0.145,
+        "interval95": [
+          0.085,
+          0.21
+        ],
+        "worlds": 200
+      },
+      "confirmedKept": {
+        "mean": 0.645,
+        "interval95": [
+          0.49,
+          0.805
+        ],
+        "worlds": 200
+      },
+      "piecesChanged": {
+        "mean": 2.875,
+        "interval95": [
+          2.62,
+          3.145
+        ],
+        "worlds": 200
+      },
+      "planningMs": {
+        "mean": 0.2972468200000321,
+        "interval95": [
+          0.19386421500002143,
+          0.43097073500004623
+        ],
+        "worlds": 200
+      }
+    },
+    "swarm": {
+      "looksComplete": {
+        "mean": 2.425,
+        "interval95": [
+          2.295,
+          2.55
+        ],
+        "worlds": 200
+      },
+      "fullyMet": {
+        "mean": 1.955,
+        "interval95": [
+          1.825,
+          2.075
+        ],
+        "worlds": 200
+      },
+      "people": {
+        "mean": 29.82,
+        "interval95": [
+          27.365,
+          32.44
+        ],
+        "worlds": 200
+      },
+      "urgent": {
+        "mean": 0.975,
+        "interval95": [
+          0.86,
+          1.085
+        ],
+        "worlds": 200
+      },
+      "partnersPerNeed": {
+        "mean": 2.186700767263427,
+        "interval95": [
+          2.0861618798955615,
+          2.2989690721649483
+        ],
+        "worlds": 200
+      },
+      "costPerNeed": {
+        "mean": 25.406649616368288,
+        "interval95": [
+          23.45925925925926,
+          27.231552162849873
+        ],
+        "worlds": 200
+      },
+      "daysPerNeed": {
+        "mean": 3.3273657289002556,
+        "interval95": [
+          3.1198979591836733,
+          3.5386533665835413
+        ],
+        "worlds": 200
+      },
+      "localShare": {
+        "mean": 0.940755873340143,
+        "interval95": [
+          0.9265143992055611,
+          0.9545454545454546
+        ],
+        "worlds": 200
+      },
+      "restored": {
+        "mean": 0.395,
+        "interval95": [
+          0.305,
+          0.49
+        ],
+        "worlds": 200
+      },
+      "confirmedKept": {
+        "mean": 3.355,
+        "interval95": [
+          3.025,
+          3.69
+        ],
+        "worlds": 200
+      },
+      "piecesChanged": {
+        "mean": 3,
+        "interval95": [
+          2.725,
+          3.28
+        ],
+        "worlds": 200
+      },
+      "planningMs": {
+        "mean": 25.07315948,
+        "interval95": [
+          21.4492528,
+          28.92631351999999
+        ],
+        "worlds": 200
+      }
+    },
+    "exact": {
+      "looksComplete": {
+        "mean": 1.28125,
+        "interval95": [
+          1.0625,
+          1.5
+        ],
+        "worlds": 32
+      },
+      "fullyMet": {
+        "mean": 1.28125,
+        "interval95": [
+          1.0625,
+          1.5
+        ],
+        "worlds": 32
+      },
+      "people": {
+        "mean": 19.75,
+        "interval95": [
+          15.96875,
+          23.59375
+        ],
+        "worlds": 32
+      },
+      "urgent": {
+        "mean": 0.625,
+        "interval95": [
+          0.40625,
+          0.875
+        ],
+        "worlds": 32
+      },
+      "partnersPerNeed": {
+        "mean": 1.8780487804878048,
+        "interval95": [
+          1.5609756097560976,
+          2.2142857142857144
+        ],
+        "worlds": 32
+      },
+      "costPerNeed": {
+        "mean": 25.317073170731707,
+        "interval95": [
+          19.047619047619047,
+          32.891891891891895
+        ],
+        "worlds": 32
+      },
+      "daysPerNeed": {
+        "mean": 3.6341463414634148,
+        "interval95": [
+          3,
+          4.351351351351352
+        ],
+        "worlds": 32
+      },
+      "localShare": {
+        "mean": 0.9339622641509434,
+        "interval95": [
+          0.897196261682243,
+          0.9702970297029703
+        ],
+        "worlds": 32
+      },
+      "restored": {
+        "mean": 0.03125,
+        "interval95": [
+          0,
+          0.09375
+        ],
+        "worlds": 32
+      },
+      "confirmedKept": {
+        "mean": 1.65625,
+        "interval95": [
+          1.0625,
+          2.25
+        ],
+        "worlds": 32
+      },
+      "piecesChanged": {
+        "mean": 1.6875,
+        "interval95": [
+          1.3125,
+          2.125
+        ],
+        "worlds": 32
+      },
+      "planningMs": {
+        "mean": 16.536678656249904,
+        "interval95": [
+          4.893663906249884,
+          31.73975628124994
+        ],
+        "worlds": 32
+      }
+    }
+  },
+  "swarmDeltas": {
+    "oneGiver": {
+      "looksComplete": {
+        "mean": 0.9649999999999999,
+        "interval95": [
+          0.7950000000000002,
+          1.1400000000000001
+        ],
+        "worlds": 200
+      },
+      "fullyMet": {
+        "mean": 1.52,
+        "interval95": [
+          1.38,
+          1.6649999999999998
+        ],
+        "worlds": 200
+      },
+      "people": {
+        "mean": 23.215,
+        "interval95": [
+          20.685000000000002,
+          25.775
+        ],
+        "worlds": 200
+      },
+      "urgent": {
+        "mean": 0.74,
+        "interval95": [
+          0.635,
+          0.85
+        ],
+        "worlds": 200
+      },
+      "partnersPerNeed": {
+        "mean": 1.186700767263427,
+        "interval95": [
+          1.0837563451776648,
+          1.287598944591029
+        ],
+        "worlds": 200
+      },
+      "costPerNeed": {
+        "mean": 6.705500191080933,
+        "interval95": [
+          3.6808673469387756,
+          9.733380314775665
+        ],
+        "worlds": 200
+      },
+      "daysPerNeed": {
+        "mean": 1.2928829702795661,
+        "interval95": [
+          0.9196428571428572,
+          1.6556558478970616
+        ],
+        "worlds": 200
+      },
+      "localShare": {
+        "mean": -0.05924412665985701,
+        "interval95": [
+          -0.07307307307307309,
+          -0.04530744336569581
+        ],
+        "worlds": 200
+      },
+      "restored": {
+        "mean": 0.34,
+        "interval95": [
+          0.25,
+          0.43
+        ],
+        "worlds": 200
+      },
+      "confirmedKept": {
+        "mean": 3.14,
+        "interval95": [
+          2.805,
+          3.5
+        ],
+        "worlds": 200
+      },
+      "piecesChanged": {
+        "mean": -0.45999999999999996,
+        "interval95": [
+          -0.8050000000000002,
+          -0.1349999999999998
+        ],
+        "worlds": 200
+      },
+      "planningMs": {
+        "mean": 23.179007839999958,
+        "interval95": [
+          19.406200684999902,
+          26.96773987999992
+        ],
+        "worlds": 200
+      }
+    },
+    "bestPerPiece": {
+      "looksComplete": {
+        "mean": 0.17499999999999982,
+        "interval95": [
+          0.0950000000000002,
+          0.2549999999999999
+        ],
+        "worlds": 200
+      },
+      "fullyMet": {
+        "mean": 1.2650000000000001,
+        "interval95": [
+          1.1199999999999999,
+          1.4000000000000001
+        ],
+        "worlds": 200
+      },
+      "people": {
+        "mean": 19.67,
+        "interval95": [
+          17.285,
+          22.27
+        ],
+        "worlds": 200
+      },
+      "urgent": {
+        "mean": 0.6699999999999999,
+        "interval95": [
+          0.5700000000000001,
+          0.7749999999999999
+        ],
+        "worlds": 200
+      },
+      "partnersPerNeed": {
+        "mean": 0.6577152600170504,
+        "interval95": [
+          0.5346868321551865,
+          0.784812030075188
+        ],
+        "worlds": 200
+      },
+      "costPerNeed": {
+        "mean": 6.986359761295823,
+        "interval95": [
+          4.8012384966027355,
+          9.174028682071576
+        ],
+        "worlds": 200
+      },
+      "daysPerNeed": {
+        "mean": 1.2114236999147483,
+        "interval95": [
+          0.942147613762486,
+          1.5094332267872457
+        ],
+        "worlds": 200
+      },
+      "localShare": {
+        "mean": -0.05924412665985701,
+        "interval95": [
+          -0.07297830374753456,
+          -0.04585152838427953
+        ],
+        "worlds": 200
+      },
+      "restored": {
+        "mean": 0.25,
+        "interval95": [
+          0.15999999999999998,
+          0.34
+        ],
+        "worlds": 200
+      },
+      "confirmedKept": {
+        "mean": 2.71,
+        "interval95": [
+          2.37,
+          3.08
+        ],
+        "worlds": 200
+      },
+      "piecesChanged": {
+        "mean": 0.125,
+        "interval95": [
+          -0.16500000000000004,
+          0.4349999999999996
+        ],
+        "worlds": 200
+      },
+      "planningMs": {
+        "mean": 24.775912659999968,
+        "interval95": [
+          21.240554329999934,
+          28.628148349999986
+        ],
+        "worlds": 200
+      }
+    },
+    "exact": {
+      "looksComplete": {
+        "mean": 0.28125,
+        "interval95": [
+          0.09375,
+          0.5
+        ],
+        "worlds": 32
+      },
+      "fullyMet": {
+        "mean": 0,
+        "interval95": [
+          0,
+          0
+        ],
+        "worlds": 32
+      },
+      "people": {
+        "mean": -1,
+        "interval95": [
+          -2.3125,
+          0
+        ],
+        "worlds": 32
+      },
+      "urgent": {
+        "mean": 0,
+        "interval95": [
+          0,
+          0
+        ],
+        "worlds": 32
+      },
+      "partnersPerNeed": {
+        "mean": -0.024390243902438824,
+        "interval95": [
+          -0.11428571428571432,
+          0.05263157894736836
+        ],
+        "worlds": 32
+      },
+      "costPerNeed": {
+        "mean": 1.2439024390243922,
+        "interval95": [
+          -0.33333333333333215,
+          2.9761904761904745
+        ],
+        "worlds": 32
+      },
+      "daysPerNeed": {
+        "mean": -0.12195121951219523,
+        "interval95": [
+          -0.32432432432432456,
+          0
+        ],
+        "worlds": 32
+      },
+      "localShare": {
+        "mean": -0.0006289308176100628,
+        "interval95": [
+          -0.002752752752752774,
+          0
+        ],
+        "worlds": 32
+      },
+      "restored": {
+        "mean": -0.03125,
+        "interval95": [
+          -0.09375,
+          0
+        ],
+        "worlds": 32
+      },
+      "confirmedKept": {
+        "mean": 0.125,
+        "interval95": [
+          -0.0625,
+          0.3125
+        ],
+        "worlds": 32
+      },
+      "piecesChanged": {
+        "mean": 0.78125,
+        "interval95": [
+          0.3125,
+          1.25
+        ],
+        "worlds": 32
+      },
+      "planningMs": {
+        "mean": 5.728001312500098,
+        "interval95": [
+          -4.129769062499932,
+          13.52012315625008
+        ],
+        "worlds": 32
+      }
+    }
+  },
+  "ceilings": {
+    "worlds": 32,
+    "meanGap": 0,
+    "largestGap": 0,
+    "matched": 32
+  },
+  "losses": [
+    {
+      "world": 84,
+      "method": "oneGiver",
+      "swarm": 1,
+      "other": 2
+    },
+    {
+      "world": 91,
+      "method": "oneGiver",
+      "swarm": 1,
+      "other": 2
+    },
+    {
+      "world": 130,
+      "method": "oneGiver",
+      "swarm": 0,
+      "other": 1
+    },
+    {
+      "world": 130,
+      "method": "bestPerPiece",
+      "swarm": 0,
+      "other": 1
+    }
+  ],
+  "elapsedMs": 7252
+}
