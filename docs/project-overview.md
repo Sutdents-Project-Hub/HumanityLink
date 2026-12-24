@@ -34,7 +34,7 @@ It differs from CivicBridge, the team's WAICY project, which matches one volunte
 
 | Must work for the submission | Only if time remains | Out of scope |
 | --- | --- | --- |
-| Globe, three stories and about 18 needs, about 80 offers, multi-partner solver, hidden pieces, fairness review, partner links, drop-out replanning, offering help in free text, experiment, English and Traditional Chinese | Language model reading of offers, on-device multilingual matching, Hermes board sync | Real organizations, payments, contacting anyone, accounts, medical advice, personal data |
+| Globe, three stories and about 18 needs, about 80 offers, multi-partner solver, hidden pieces, fairness review, partner links, drop-out replanning, asking for and offering help in free text, experiment, English and Traditional Chinese | Language model reading of needs and offers, on-device multilingual matching, Hermes board sync | Real organizations, payments, contacting anyone, accounts, medical advice, personal data |
 
 ## Acceptance
 

@@ -64,7 +64,7 @@ When a partner drops out, accepted and delivered pieces stay fixed and only the 
 
 | Agent | Does | Never |
 | --- | --- | --- |
-| Need finder | Ranks signals and open needs, turns a request into slots | Presents an indicator as a person's need |
+| Need finder | Ranks signals and open needs, reads a request into a form, turns the confirmed form into slots | Presents an indicator as a person's need |
 | Resource finder | Reads offers, finds candidates by capability, place, language and time | Contacts anyone |
 | Planner | Assembles partners and opens hidden slots | Approves its own plan |
 | Reviewer | Rechecks quantity, dates, power, language and hours from raw data, and whether a more urgent need loses out | Repairs the plan |
@@ -80,6 +80,18 @@ The in-app board uses the same states as the [Hermes Agent](https://github.com/N
 ## Reading offers in plain language
 
 "We have 40 used laptops in Taipei, ready in two weeks" becomes a form the giver confirms. A rule-based reader covers English and Chinese and leaves a field empty when unsure. It never decides that someone is vetted. The coordinator ticks that box after a real check, and confirms the site and the countries served. Two optional upgrades: `paraphrase-multilingual-MiniLM-L12-v2` through Transformers.js on the device after the user chooses to download it, and `api/read-offer.ts`, off unless `LLM_API_KEY` is set on the server. Both return the same form and never decide a match.
+
+## Reading needs in plain language
+
+"We have 30 students in rural Kenya who want to learn coding, no computers, slow internet, before March" becomes a form the person corrects and confirms. Only then does it turn into a `Need`.
+
+- `search/read-need.ts` reads English and Chinese with rules. It fills a field only when the text states it once and clearly, and otherwise returns a question. Slow or unmentioned internet is unknown, not missing.
+- `api/read-need.ts` can read with a model instead, `gpt-6-luna` through the OpenAI Responses API with strict JSON and `store: false`. It needs `OPENAI_API_KEY` on the server, and `OPENAI_MODEL` changes the model. OpenAI may still keep abuse-monitoring logs for up to 30 days. Every value must come with the words it was read from, and code drops it unless those words, and any number, are in the text. The model has no field for partners, feasibility or vetting. Without a key, or when it refuses, times out after 15 seconds, is rate limited or answers badly, the rules answer in the same shape. Real model quality is **not verified yet**. `pnpm model:check` measures it once a key exists.
+- The time zone, voltage and plugs come from the country table. Other countries are refused with the supported list.
+- The form has no name, phone or address field. Text with a phone number or email address is refused before any model call.
+- `addNeed` plans the new need from what is left, so existing plans never change. A power, internet or screen piece that was asked for also serves the pieces that depend on it.
+
+The per-minute limit counts calls in one running instance and same-origin checks only stop browsers. The spending limit in the OpenAI project is the real cap.
 
 ## Limits
 

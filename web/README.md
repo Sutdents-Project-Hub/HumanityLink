@@ -22,6 +22,8 @@ pnpm build
 pnpm test:e2e
 ```
 
+`pnpm need:check` scores the reader for needs in plain language. `pnpm model:check` does the same with the real model and needs `OPENAI_API_KEY` in the environment or `.env.local`. It costs money, uses five fixed sentences by default and all of them with `--all`. Without a key it sends nothing and exits with code 2.
+
 Playwright uses Chromium. The model integration test uses a fake loopback HTTP server. The Hermes test uses an executable created in a temporary directory.
 
 ## Data and evidence
@@ -34,6 +36,7 @@ Playwright uses Chromium. The model integration test uses a fake loopback HTTP s
 
 - `pnpm hermes:sync <run.json> --board <slug>` imports an exported simulation into a local Hermes Kanban board. It creates unassigned cards keyed to the saved event history and moves them to the latest status through the CLI. The automated test uses a fake Hermes executable. A real installation has not been tested. [Official Hermes Kanban guide](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/kanban.md)
 - `api/read-offer.ts` provides a server-side Fetch handler for optional model reading. The static demo uses rules. A host must wire the handler and set `ENABLE_OFFER_MODEL=true` and `LLM_API_KEY` to activate model calls. It requires explicit consent and validates output before presenting an editable form. The on-device language model is outside this phase.
+- `api/read-need.ts` reads a need the same way and stays on the rules until `OPENAI_API_KEY` is set. See [the engine API](src/engine/README.md#a-need-in-someones-own-words). Tests use a fake server. The real model has not been tried.
 - Reply codes are signed by the simulation coordinator. Invite URLs carry only one organization's assignments, plus scoped decision signatures, in the fragment. The coordinator secret stays in its browser's storage. Anyone who receives the link can respond as that simulated partner, so handle the link as a bearer capability. Links do not establish identity, contact anyone or prove delivery.
 
 ## Credits
