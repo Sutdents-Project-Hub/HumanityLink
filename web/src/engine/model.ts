@@ -74,6 +74,8 @@ export const worldSchema = z.object({ at: instant, needs: z.array(needSchema), o
 export const pieceSchema = z.object({
   slotId: id, offerId: id, quantity, plannedAt: instant, arrives: instant, session: instant.optional(),
   status: z.enum(['proposed', 'accepted', 'delivered']),
+  /** The class hours a partner said yes to. Answers from before this was kept do not have it. */
+  classes: z.array(instant).max(40).optional(),
 })
 export const boardStatusSchema = z.enum(['ready', 'running', 'review', 'blocked', 'done'])
 export const planSchema = z.object({

@@ -315,7 +315,7 @@ export function repairFrames(run: Run, need: Need, before: Plan, after: Plan, ev
   for (const id of layoutBefore) {
     const slot = before.slots.find(item => item.id === id)
     if (!slot) continue
-    const state = stateOf(before, slot)
+    const state = stateOf(run, before, slot)
     stage.state.set(id, state === 'hidden' || state === 'empty' ? 'lost' : state)
     stage.holders.set(id, before.pieces.filter(piece => piece.slotId === id).map(piece => ({ offerId: piece.offerId, quantity: piece.quantity })))
   }
@@ -383,7 +383,7 @@ export function repairFrames(run: Run, need: Need, before: Plan, after: Plan, ev
   for (const id of arrivals) {
     const slot = afterSlots.get(id)
     if (!slot) continue
-    const next = stateOf(after, slot)
+    const next = stateOf(run, after, slot)
     const pieces = after.pieces.filter(piece => piece.slotId === id)
     if (next === 'proposed' || next === 'filled') {
       stage.holders.set(id, pieces.map(piece => ({ offerId: piece.offerId, quantity: piece.quantity })))
@@ -410,7 +410,7 @@ export function repairFrames(run: Run, need: Need, before: Plan, after: Plan, ev
   const lost = new Set(after.missing.map(slot => slot.id))
   const finalSlots = planSlots(run, after, layoutAfter, lost)
   // A piece that was open and now has someone counts as a change too.
-  const closed = missingBefore.filter(id => afterSlots.has(id) && ['proposed', 'filled'].includes(stateOf(after, afterSlots.get(id)!)))
+  const closed = missingBefore.filter(id => afterSlots.has(id) && ['proposed', 'filled'].includes(stateOf(run, after, afterSlots.get(id)!)))
   const changedSlots = new Set([...affected, ...closed, ...fresh.map(slot => slot.id), ...retiredNow.map(slot => slot.id)])
   const total = finalSlots.length
   const redated = partner || offerOrg ? 0 : events.find(event => event.type === 'replanned')?.data.redatedCount ?? 0

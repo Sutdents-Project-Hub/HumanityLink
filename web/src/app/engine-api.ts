@@ -4,7 +4,7 @@ export type Decision = 'accept' | 'decline'
 export type Report = 'withdrawn' | 'delivered' | 'delivery-failed'
 export interface InviteBody {
   version: 1; id: string; needId: string; partner: string; issued: number; expires: number
-  assignments: { slotId: string; offerId: string; quantity: number; plannedAt: number; arrives: number; session?: number; capability: string; city: string; country: string; conversion?: { from: number; to: number } | { plug: string; socket: string }; classes?: number[] }[]
+  assignments: { slotId: string; offerId: string; quantity: number; plannedAt: number; arrives: number; session?: number; capability: string; city: string; country: string; conversion?: { from: number; to: number } | { plug: string; socket: string }; agreed?: number[]; classes?: number[] }[]
 }
 export interface OfferDetails {
   id: string; org: string; languages: string[]; site?: Place; reach?: string[]; vetted?: boolean

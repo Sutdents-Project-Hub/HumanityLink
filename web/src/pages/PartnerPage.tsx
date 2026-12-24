@@ -156,6 +156,7 @@ export default function PartnerPage() {
                       </dl>
                     </div>
                   </div>
+                  {!!item.agreed?.length && <p className="notice">{t('partner.moved', { was: item.agreed.map(at => fmt.dateTime(at, siteZone)).join(t('ask.leftOut.join')) })}</p>}
                   {classes.map(at => (
                     <div key={at} className="clocks">
                       <figure className="clock"><Clock at={at} zone={siteZone} /><figcaption><strong>{fmt.time(at, siteZone)}</strong><span>{fmt.city(item.city, item.country)}</span></figcaption></figure>

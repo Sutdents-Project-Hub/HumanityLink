@@ -1,4 +1,4 @@
-import { isGoods, type Capability, type Need, type Offer, type Plan, type Slot } from '../model'
+import { isGoods, type Capability, type Need, type Offer, type Piece, type Plan, type Slot } from '../model'
 
 export const policy = {
   borderDays: 7,
@@ -36,18 +36,31 @@ export function supportId(capability: Capability, slotId: string, offer: Offer) 
 export const servedSlot = (id: string) => id.split(':').slice(2, -1).join(':')
 
 /**
- * When somebody has to be in the room: every class for a companion, and the classes of the teachers an interpreter speaks for.
- * Undefined for help that only has to be there by a date.
+ * When help has to be in the room: every class for a companion and for the room itself, and the classes of the teachers an
+ * interpreter speaks for. Undefined for help that only has to be there by a date.
  */
 export function classesFor(plan: Pick<Plan, 'pieces' | 'slots'>, slotId: string, offers: ReadonlyMap<string, Offer>): number[] | undefined {
   const capability = plan.slots.find(slot => slot.id === slotId)?.capability
-  if (capability !== 'local-companion' && capability !== 'interpreter') return undefined
+  if (capability !== 'local-companion' && capability !== 'interpreter' && capability !== 'room') return undefined
   const classes = plan.pieces.filter(piece => {
     const teacher = offers.get(piece.offerId)
-    return piece.session !== undefined && teacher && (capability === 'local-companion' || supportId(capability, piece.slotId, teacher) === slotId)
+    return piece.session !== undefined && teacher && (capability !== 'interpreter' || supportId(capability, piece.slotId, teacher) === slotId)
   }).map(piece => piece.session!)
-  return [...new Set(classes)].sort((a, b) => a - b)
+  // A room that is not for a class has no hours to agree on.
+  return capability === 'room' && !classes.length ? undefined : [...new Set(classes)].sort((a, b) => a - b)
 }
+
+/**
+ * A yes to other class hours than the plan has now. The partner still holds the piece, and has to be asked again. `was` is missing
+ * when the hours were not kept with the answer, so nobody can tell what they agreed to.
+ */
+export function movedClasses(plan: Pick<Plan, 'pieces' | 'slots'>, piece: Piece, offers: ReadonlyMap<string, Offer>): { was?: number[]; now: number[] } | undefined {
+  const now = piece.status === 'accepted' ? classesFor(plan, piece.slotId, offers) : undefined
+  return !now?.length || now.join() === piece.classes?.join() ? undefined : { was: piece.classes, now }
+}
+/** Pieces that still need an answer from their partner. */
+export const unanswered = (plan: Pick<Plan, 'pieces' | 'slots'>, offers: ReadonlyMap<string, Offer>) =>
+  (piece: Piece) => piece.status === 'proposed' || movedClasses(plan, piece, offers) !== undefined
 
 export const crossesBorder = (offer: Offer, slot: Slot) =>
   isGoods(offer.capability) && offer.from.country !== slot.place.country

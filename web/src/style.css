@@ -420,6 +420,7 @@ button.read-tile:hover, .read-tile[aria-pressed="true"] { border-color: var(--se
 .partner-side { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .partner-links { display: flex; gap: 6px; }
 .partner-links .btn { font-size: 0.875rem; padding-inline: 12px; }
+.partner-moved { grid-column: 1 / -1; margin: 0; font-size: 0.9375rem; }
 .partner-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Plan */

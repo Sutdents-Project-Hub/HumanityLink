@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { z } from 'zod'
 import { countryCodes } from '../knowledge/countries'
-import { classesFor } from '../knowledge/policy'
+import { classesFor, movedClasses, unanswered } from '../knowledge/policy'
 import { waitingFor } from '../knowledge/rules'
 import { inTime, pieceIsOver } from '../knowledge/time'
 import { reviewPlan } from '../review/reviewer'
@@ -16,10 +16,12 @@ const conversion = z.union([
   z.object({ plug: z.string().max(500), socket: z.string().max(500) }).strict(),
   z.object({ from: z.number().int().positive(), to: z.number().int().positive() }).strict(),
 ])
-const assignment = pieceSchema.omit({ status: true }).extend({
+const assignment = pieceSchema.omit({ status: true, classes: true }).extend({
   capability: capabilitySchema, city: z.string().max(500), country: z.enum(countryCodes), conversion: conversion.optional(),
-  /** Class hours for people who have to be there without teaching. Links from before this was added do not have it. */
+  /** Class hours for people and rooms that have to be there. Links from before this was added do not have it. */
   classes: z.array(z.number().int().positive()).max(40).optional(),
+  /** The hours this partner said yes to before the class moved. */
+  agreed: z.array(z.number().int().positive()).max(40).optional(),
 }).strict()
 const timestamp = z.number().int().min(0).max(4_102_444_800_000)
 const inviteSchema = z.object({
@@ -81,9 +83,13 @@ function invitationId(run: Run, needId: string, partner: string, at: number, sec
   return 'invitation-' + bytesToHex(hmac(sha256, hexToBytes(digest.parse(secret)), new TextEncoder().encode(`HumanityLink/invitation/v1:${origin}`))).slice(0, 24)
 }
 
+const offersOf = (run: Run) => new Map(run.world.offers.map(offer => [offer.id, offer]))
+/** What this partner still has to answer: pieces nobody has said yes to, and a yes to a class that has moved since. */
+const waitingOn = (run: Run, plan: Plan, partner: string) => partnerPieces(run, plan, partner).filter(unanswered(plan, offersOf(run)))
+
 function publicAssignments(run: Run, plan: Plan, partner: string, secret: string) {
-  const offers = new Map(run.world.offers.map(offer => [offer.id, offer]))
-  return partnerPieces(run, plan, partner).filter(piece => piece.status === 'proposed').map(piece => {
+  const offers = offersOf(run)
+  return waitingOn(run, plan, partner).map(piece => {
     const slot = plan.slots.find(item => item.id === piece.slotId)!
     const { from, to, plug, socket } = offers.get(piece.offerId)?.conversion ?? {}
     const specification = slot.capability === 'plug-adapter' && plug && socket ? { plug, socket } :
@@ -91,7 +97,7 @@ function publicAssignments(run: Run, plan: Plan, partner: string, secret: string
     return assignment.parse({
       slotId: slotCode(secret, plan.needId, piece.slotId), offerId: piece.offerId, quantity: piece.quantity, plannedAt: piece.plannedAt,
       arrives: piece.arrives, session: piece.session, capability: slot.capability, city: slot.place.city, country: slot.place.country, conversion: specification,
-      classes: classesFor(plan, piece.slotId, offers),
+      classes: classesFor(plan, piece.slotId, offers), agreed: movedClasses(plan, piece, offers)?.was,
     })
   })
 }
@@ -102,13 +108,15 @@ const team = (plan: Plan) => plan.pieces.map(piece => [piece.slotId, piece.offer
 const list = (slots: Slot[]) => [...new Set(slots.map(slot => slot.capability.replaceAll('-', ' ')))].join(', ')
 
 /** Nobody is asked for, or held to, a date that has gone by. A deadline and a promise hold until that day is over at the site. */
-function checkDates(plan: Plan, pieces: Piece[], at: number) {
+function checkDates(run: Run, plan: Plan, pieces: Piece[], at: number) {
   for (const piece of pieces) {
     const { zone } = plan.slots[0].place
     const asked = plan.slots.filter(slot => slot.origin === 'asked')
     const by = asked.find(slot => slot.id === piece.slotId)?.by ?? Math.max(...asked.map(slot => slot.by))
     if (!inTime(at, by, zone)) throw new Error(`The deadline for this help was ${day(by, zone)}. Agree on a new deadline with the people who asked, then plan again.`)
-    if (pieceIsOver(piece, at, zone)) throw new Error(`The planned date for this help was ${day(piece.session ?? piece.arrives, zone)}. Plan again to get a new date, then ask this partner again.`)
+    // Somebody who said yes is there already, so only the class itself can be over.
+    const classes = movedClasses(plan, piece, offersOf(run))?.now
+    if (classes ? classes.every(start => start < at) : pieceIsOver(piece, at, zone)) throw new Error(`The planned date for this help was ${day(classes?.at(-1) ?? piece.session ?? piece.arrives, zone)}. Plan again to get a new date, then ask this partner again.`)
   }
 }
 
@@ -140,18 +148,17 @@ export function issueInvitation(input: Run, needId: string, partner: string, at:
   const before = findPlan(input, needId)
   if (!before.complete) throw new Error('Only reviewed plans can invite partners')
   if (at < input.world.at) throw new Error('The invitation predates the run')
-  const waiting = (run: Run, plan: Plan) => partnerPieces(run, plan, partner).filter(piece => piece.status === 'proposed')
-  if (!waiting(input, before).length) throw new Error('This partner has no unanswered piece in the plan')
+  if (!waitingOn(input, before, partner).length) throw new Error('This partner has no unanswered piece in the plan')
   const { zone } = before.slots[0].place
   const run = refreshPlan(input, needId, at)
   const plan = findPlan(run, needId)
   if (!plan.complete || team(plan) !== team(before)) {
     const by = Math.max(...before.slots.filter(slot => slot.origin === 'asked').map(slot => slot.by))
-    if (!inTime(at, by, zone)) checkDates(before, before.pieces, at)
+    if (!inTime(at, by, zone)) checkDates(input, before, before.pieces, at)
     throw new Error(plan.complete ? 'Some dates in this plan have gone by, and this team can no longer make them. Plan again to see who can, then ask.' :
       `Counted from today, this plan can no longer be finished before the deadline of ${day(by, zone)}. Still open: ${list(plan.missing)}. Agree on a later date with the people who asked, or find help that is ready sooner.`)
   }
-  checkDates(plan, waiting(run, plan), at)
+  checkDates(run, plan, waitingOn(run, plan, partner), at)
   const fault = objection(run, plan, at)
   if (fault) throw new Error(`This plan does not pass the checks any more. ${fault} Plan again before asking anyone.`)
   const id = invitationId(run, needId, partner, at, secret)
@@ -194,14 +201,14 @@ export function applyReply(input: Run, reply: string, at: number, secret: string
     const current = publicAssignments(run, findPlan(run, needId), partner, secret)
     // Earlier v1 links omitted conversion details and class hours. Compare the terms those links actually carried.
     const terms = current.map((item, index) => {
-      const { conversion, classes } = body.assignments[index] ?? {}
-      return { ...item, conversion: conversion && item.conversion, classes: classes && item.classes }
+      const { conversion, classes, agreed } = body.assignments[index] ?? {}
+      return { ...item, conversion: conversion && item.conversion, classes: classes && item.classes, agreed: agreed && item.agreed }
     })
     return JSON.stringify(terms) === JSON.stringify(body.assignments)
   }
   if (closed || !unchanged(input)) throw new Error('This reply is stale or has already been applied')
   if (decision === 'decline') return removePartner(input, needId, partner, at, 'declined', body.id)
-  checkDates(findPlan(input, needId), partnerPieces(input, findPlan(input, needId), partner).filter(piece => piece.status === 'proposed'), at)
+  checkDates(input, findPlan(input, needId), waitingOn(input, findPlan(input, needId), partner), at)
   const run = refreshPlan(input, needId, at)
   const plan = findPlan(run, needId)
   if (!unchanged(run)) throw new Error('Other help in this plan can no longer be there by the time this partner agreed to. Plan again, then ask with the new date.')
@@ -209,17 +216,18 @@ export function applyReply(input: Run, reply: string, at: number, secret: string
   if (gaps.length) throw new Error(`This help cannot start without: ${list(gaps)}. Nobody can provide that in time yet. Fill the gap first, then use this reply again before the invitation ends.`)
   const fault = plan.complete && objection(run, plan, at)
   if (fault) throw new Error(`This plan does not pass the checks any more. ${fault} Plan again before asking anyone.`)
-  return changeStatus(run, plan, partner, body.assignments.map(piece => piece.offerId), at, 'accepted', body.id)
+  // The hours are kept as this partner saw them. An old link showed none, so that yes is checked again.
+  const answered = waitingOn(run, plan, partner).map((piece, index): [Piece, Piece] => [piece, { ...piece, status: 'accepted', classes: body.assignments[index].classes }])
+  return changeStatus(run, plan, partner, new Map(answered), at, 'accepted', body.id)
 }
 
-function changeStatus(run: Run, plan: Plan, partner: string, ids: string[], at: number, to: 'accepted' | 'delivered', invitation?: string) {
-  const from = to === 'accepted' ? 'proposed' : 'accepted'
+function changeStatus(run: Run, plan: Plan, partner: string, changed: ReadonlyMap<Piece, Piece>, at: number, to: 'accepted' | 'delivered', invitation?: string) {
   const pieces: Piece[] = []
   for (const piece of plan.pieces) {
-    const next = ids.includes(piece.offerId) && piece.status === from ? { ...piece, status: to } : piece
+    const next = changed.get(piece) ?? piece
     // More of the same help with the same dates becomes one piece again.
     const same = next.status === 'proposed' ? -1 : pieces.findIndex(other => other.slotId === next.slotId && other.offerId === next.offerId &&
-      other.status === next.status && other.plannedAt === next.plannedAt && other.session === next.session)
+      other.status === next.status && other.plannedAt === next.plannedAt && other.session === next.session && other.classes?.join() === next.classes?.join())
     if (same < 0) pieces.push(next)
     else pieces[same] = { ...next, quantity: next.quantity + pieces[same].quantity }
   }
@@ -255,5 +263,5 @@ export function reportPartner(run: Run, needId: string, partner: string, input: 
   }
   if (!eligible.length) throw new Error('Delivery reports require an accepted commitment')
   if (action === 'delivery-failed') return removePartner(run, needId, partner, at, action)
-  return changeStatus(run, plan, partner, eligible.map(piece => piece.offerId), at, 'delivered')
+  return changeStatus(run, plan, partner, new Map(eligible.map(piece => [piece, { ...piece, status: 'delivered' }])), at, 'delivered')
 }

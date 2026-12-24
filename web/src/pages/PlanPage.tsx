@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Copy, ExternalLink, PackageX, Send, UserMinus } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Check, Copy, ExternalLink, PackageX, Send, UserMinus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { needTitle } from '../app/copy'
 import { Link, navigate, useLocation } from '../app/router'
@@ -35,14 +35,16 @@ function copyText(text: string) {
   return navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false)
 }
 
-function PartnerRow({ partner, link, needId, busy }: { partner: PartnerView; link?: string; needId: string; busy: boolean }) {
-  const { t } = useI18n()
+function PartnerRow({ partner, link, needId, zone, busy }: { partner: PartnerView; link?: string; needId: string; zone: string; busy: boolean }) {
+  const { t, fmt } = useI18n()
   const [copied, setCopied] = useState(false)
   const [asking, setAsking] = useState(false)
   const status = partner.status === 'delivered' ? { label: t('plan.status.delivered'), tone: 'leaf' as const, icon: <Check aria-hidden="true" /> }
     : partner.status === 'accepted' ? { label: t('plan.status.accepted'), tone: 'leaf' as const, icon: <Check aria-hidden="true" /> }
     : link ? { label: t('plan.status.asked'), tone: 'sea' as const, icon: <Send aria-hidden="true" /> }
+    : partner.moved ? { label: t('plan.status.moved'), tone: 'coral' as const, icon: <CalendarClock aria-hidden="true" /> }
     : { label: t('plan.status.proposed'), tone: 'plain' as const, icon: null }
+  const hours = (classes: number[]) => classes.map(at => fmt.dateTime(at, zone)).join(t('ask.leftOut.join'))
   const url = link ? `${window.location.origin}/partner${link}` : undefined
   return (
     <li className="partner-row" data-status={partner.status}>
@@ -59,6 +61,7 @@ function PartnerRow({ partner, link, needId, busy }: { partner: PartnerView; lin
         )}
         {partner.status === 'accepted' && <button type="button" className="btn btn-small btn-quiet" aria-expanded={asking} onClick={() => setAsking(value => !value)}>{t('plan.how')}</button>}
       </span>
+      {partner.moved && <p className="partner-moved">{partner.moved.was?.length ? t('plan.moved', { was: hours(partner.moved.was), now: hours(partner.moved.now) }) : t('plan.moved.unsure', { now: hours(partner.moved.now) })}</p>}
       {partner.status === 'accepted' && asking && (
         <span className="partner-actions">
           <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => { void report(needId, partner.org, 'delivered') }}><Check aria-hidden="true" /> {t('plan.deliver')}</button>
@@ -189,7 +192,7 @@ function PlanView({ id }: { id: string }) {
           )}
           {waiting.some(partner => links[partner.org]) && <p className="muted small">{t('plan.asked.note')}</p>}
           <ul className="partner-list">
-            {partners.map(partner => <PartnerRow key={partner.org} partner={partner} link={links[partner.org]} needId={id} busy={busy} />)}
+            {partners.map(partner => <PartnerRow key={partner.org} partner={partner} link={links[partner.org]} needId={id} zone={zone} busy={busy} />)}
           </ul>
           <Refused needId={id} onBack={() => navigate(`/need/${id}`)} />
         </section>

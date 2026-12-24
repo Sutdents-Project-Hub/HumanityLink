@@ -1,5 +1,6 @@
 import { ownNeedPrefix } from '../engine/model'
 import type { Capability, Need, Offer, Piece, Plan, Run, Slot } from '../engine'
+import { movedClasses, unanswered } from '../engine/knowledge/policy'
 import { arrangeSlots, type PieceState, type PuzzleSlot } from '../ui/art/PuzzlePicture'
 import { locate } from '../ui/geo/places'
 
@@ -52,6 +53,8 @@ export interface PartnerView {
   /** What it brings, with the place each piece comes from. */
   brings: { slotId: string; capability: Capability; quantity: number; from: Town }[]
   status: 'proposed' | 'accepted' | 'delivered'
+  /** They said yes to other class hours, so they count as not answered yet. `was` is missing when nobody kept those hours. */
+  moved?: { was?: number[]; now: number[] }
 }
 /** One partner can hold two pieces of a slot, so the planning time is part of a piece's identity. */
 export const pieceKey = (piece: { slotId: string; offerId: string; plannedAt: number }) => `${piece.slotId}|${piece.offerId}|${piece.plannedAt}`
@@ -66,6 +69,7 @@ export function partnersOf(run: Run, plan: Plan): PartnerView[] {
     const entry: PartnerView = byOrg.get(offer.org) ?? { org: offer.org, places: [], pieces: [], brings: [], status: 'delivered' }
     const from = { country: offer.from.country, city: offer.from.city }
     entry.pieces.push(piece)
+    entry.moved ??= movedClasses(plan, piece, offers)
     const same = entry.brings.find(item => item.slotId === piece.slotId && sameTown(item.from, from))
     if (same) same.quantity += piece.quantity
     else entry.brings.push({ slotId: piece.slotId, capability: offer.capability, quantity: piece.quantity, from })
@@ -73,7 +77,7 @@ export function partnersOf(run: Run, plan: Plan): PartnerView[] {
     byOrg.set(offer.org, entry)
   }
   for (const entry of byOrg.values()) {
-    entry.status = entry.pieces.some(piece => piece.status === 'proposed') ? 'proposed' : entry.pieces.some(piece => piece.status === 'accepted') ? 'accepted' : 'delivered'
+    entry.status = entry.moved || entry.pieces.some(piece => piece.status === 'proposed') ? 'proposed' : entry.pieces.some(piece => piece.status === 'accepted') ? 'accepted' : 'delivered'
   }
   return [...byOrg.values()].sort((a, b) => a.org.localeCompare(b.org, 'en'))
 }
@@ -91,11 +95,11 @@ export function refusedIn(run: Run, needId: string): { org: string; why: 'declin
 const supplied = (plan: Plan, slot: Slot) => plan.pieces.filter(piece => piece.slotId === slot.id).reduce((sum, piece) => sum + piece.quantity, 0)
 
 /** The state a slot shows when nothing is being replayed. `lost` names slots that were filled before a drop-out. */
-export function stateOf(plan: Plan, slot: Slot, lost: ReadonlySet<string> = new Set()): PieceState {
+export function stateOf(run: Run, plan: Plan, slot: Slot, lost: ReadonlySet<string> = new Set()): PieceState {
   if (isRetired(slot)) return 'unneeded'
   const pieces = plan.pieces.filter(piece => piece.slotId === slot.id)
   if (supplied(plan, slot) < slot.quantity) return lost.has(slot.id) ? 'lost' : slot.origin === 'hidden' ? 'hidden' : 'empty'
-  return pieces.every(piece => piece.status !== 'proposed') ? 'filled' : 'proposed'
+  return pieces.some(unanswered(plan, offerById(run))) ? 'proposed' : 'filled'
 }
 
 export function viewSlot(run: Run, plan: Plan, slot: Slot, state: PieceState): ViewSlot {
@@ -136,7 +140,7 @@ export function planSlots(run: Run, plan: Plan, layout: readonly string[], lost:
   const slots = new Map(plan.slots.map(slot => [slot.id, slot]))
   return layout.flatMap(id => {
     const slot = slots.get(id)
-    return slot ? [viewSlot(run, plan, slot, stateOf(plan, slot, lost))] : []
+    return slot ? [viewSlot(run, plan, slot, stateOf(run, plan, slot, lost))] : []
   })
 }
 

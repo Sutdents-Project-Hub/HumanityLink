@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { dropExamples } from '../src/data/examples'
 import { audit } from './a11y'
-import { answerElsewhere, askEveryone, events, finishPlayback, partnerRow, pasteReply, planOf } from './helpers'
+import { answerElsewhere, askEveryone, events, finishPlayback, noSideScroll, partnerRow, pasteReply, planOf, setLang } from './helpers'
 
 const [replaceable, irreplaceable] = dropExamples.school
 
@@ -117,4 +117,49 @@ test('people who have to be in the room are told when the class is, in both plac
     await partner.close()
   }
   await other.close()
+})
+
+for (const [lang, kept] of [['en', true], ['zh', false]] as const) test(`somebody who said yes to other class hours is asked again (${lang}, ${kept ? 'hours kept' : 'saved before hours were kept'})`, async ({ page, browser }) => {
+  await askEveryone(page)
+  const org = (await planOf(page, 'school')).pieces.find(piece => piece.offerId === 'mzuzu-interpreter')!.org
+  const other = await browser.newContext()
+  await pasteReply(page, await answerElsewhere(other, page, org, 'We can do this'))
+  await other.close()
+  await expect(partnerRow(page, org)).toHaveAttribute('data-status', 'accepted')
+  await expect(page.locator('.partner-moved')).toHaveCount(0)
+
+  // The class moves by a day, or the answer comes from before the hours were kept with it.
+  await page.evaluate(([id, keep]) => {
+    const key = Object.keys(localStorage).find(name => name.startsWith('humanitylink.state.'))!
+    const state = JSON.parse(localStorage.getItem(key)!)
+    const piece = state.run.plans.flatMap((plan: { pieces: { offerId: string; classes?: number[] }[] }) => plan.pieces).find((item: { offerId: string }) => item.offerId === id)
+    if (keep) piece.classes = piece.classes.map((at: number) => at - 86_400_000)
+    else delete piece.classes
+    localStorage.setItem(key, JSON.stringify(state))
+  }, ['mzuzu-interpreter', kept] as const)
+  await setLang(page, lang)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+
+  // Names are translated, so the row is found by what it says.
+  await expect(page.locator('.partner-moved')).toHaveCount(1)
+  const place = await page.locator('.partner-row').evaluateAll(rows => rows.findIndex(item => item.querySelector('.partner-moved')))
+  const row = page.locator('.partner-row').nth(place)
+  await expect(row).toHaveAttribute('data-status', 'proposed')
+  await expect(row).toContainText(lang === 'en' ? 'Ask again' : '要再問一次')
+  await expect(row.locator('.partner-moved')).toContainText(lang === 'en' ? /^They said yes to .+ The class is now .+\./ : /^沒有記下對方答應的上課時間，現在是 .+。/)
+  await noSideScroll(page)
+  expect(await audit(page, `class moved ${lang}`)).toEqual([])
+
+  await page.getByRole('button', { name: lang === 'en' ? 'Ask everyone' : '一次問大家' }).click()
+  const [partner] = await Promise.all([page.waitForEvent('popup'), row.locator('a.btn').click()])
+  await partner.setViewportSize({ width: 390, height: 844 })
+  const notice = partner.locator('.assignment-list .notice')
+  if (kept) await expect(notice).toContainText(/^You said yes to .+ The class has moved\.$/)
+  else await expect(notice).toHaveCount(0)
+  await noSideScroll(partner)
+  expect(await audit(partner, `asked again ${lang}`)).toEqual([])
+  await partner.getByRole('button', { name: lang === 'en' ? 'We can do this' : '我們可以' }).click()
+  await expect(row).toHaveAttribute('data-status', 'accepted')
+  await expect(page.locator('.partner-moved')).toHaveCount(0)
 })
