@@ -18,6 +18,7 @@
     "experiment": "node --import tsx scripts/experiment.ts",
     "need:check": "node --import tsx scripts/need-check.ts",
     "model:check": "node scripts/model-check.ts && node --import tsx scripts/model-check-need.ts",
+    "offer:check": "node --import tsx scripts/offer-check.ts",
     "hermes:sync": "node --import tsx scripts/hermes-sync.ts"
   },
   "dependencies": {

@@ -1,74 +1,90 @@
 import { z } from 'zod'
 import { countryCodes, places } from '../knowledge/countries'
 import { capabilitySchema, offerSchema, placeSchema, type Capability } from '../model'
+import { readPlace } from './offer-place'
+import { clean, findAmounts, toTraditional, unique } from './offer-text'
+import { readThings } from './offer-things'
+import { readReady } from './offer-time'
 
 const country = z.enum(countryCodes)
 export const offerTextSchema = z.string().trim().min(1).max(1500)
+const limits = { quantity: z.number().int().min(1).max(1000), readyInDays: z.number().int().min(0).max(180) }
 export const formSchema = z.object({
   capability: capabilitySchema.nullable(),
-  quantity: z.number().int().min(1).max(1000).nullable(),
+  quantity: limits.quantity.nullable(),
   country: country.nullable(),
-  readyInDays: z.number().int().min(0).max(180).nullable(),
+  readyInDays: limits.readyInDays.nullable(),
 }).strict()
 export type OfferForm = z.infer<typeof formSchema>
 export const formFields = ['capability', 'quantity', 'country', 'readyInDays'] as const
 
-const aliases: Partial<Record<(typeof countryCodes)[number], string[]>> = {
-  TWN: ['Taipei', '台北', '臺北', '台灣', '臺灣'], MWI: ['Malawi', '姆祖祖'], KEN: ['Kenya', '肯亞'],
-  USA: ['Boston', '美國', '波士頓'], PHL: ['Cebu', '菲律賓', '宿霧'], GBR: ['London', '英國', '倫敦'],
-  JPN: ['Japan', '日本', '大阪'], CAN: ['Canada', '加拿大', '多倫多'], SGP: ['新加坡'], KOR: ['南韓', '韓國', '首爾'],
+export type OfferField = (typeof formFields)[number]
+/** Why a field was left empty. `learners-needed` asks how many learners a teaching offer can take: the quantity of teaching is learner places. */
+export type OfferDoubt = 'missing' | 'learners-needed' | 'several' | 'approximate' | 'unclear' | 'out-of-range' | 'destination' | 'unsupported' | 'not-an-offer'
+/** `found` lists what stood behind the doubt, so a person can be asked about it: words from the text, or the codes and days read from them. */
+export interface OfferQuestion { field: OfferField; code: OfferDoubt; found?: string[] }
+export interface OfferReading {
+  form: OfferForm
+  /** One entry for every empty field, in form order. */
+  questions: OfferQuestion[]
+  /** Specifications outside the form that this kind of offer needs. The reader never takes them from the text. */
+  specifications: ElectricalField[]
 }
 
-const words: [Capability, RegExp][] = [
-  ['laptop', /\b(?:laptops?|notebooks?|chromebooks?)\b|筆電|筆記型電腦|笔记本电脑/iu],
-  ['teaching', /\b(?:teach(?:ing)?|train(?:ing)?|tutor(?:ing)?|lessons?)\b|教學|教学|培訓|培训/iu],
-  ['room', /\b(?:rooms?|classrooms?|venues?)\b|場地|场地|教室/iu],
-  ['screen', /\b(?:projectors?|screens?|displays?)\b|投影機|投影仪|螢幕/iu],
-  ['power', /\b(?:generators?|battery packs?|power banks?)\b|發電機|发电机|供電/iu],
-  ['internet', /\b(?:hotspots?|wi-fi|internet)\b|上網|上网|網路|网路/iu],
-  ['home-help', /\b(?:home help|household help)\b|居家協助|居家协助/iu],
-  ['plug-adapter', /\bplug adapters?\b|轉接頭|转换插头/iu],
-  ['voltage-converter', /\bvoltage converters?\b|變壓器|变压器/iu],
-  ['interpreter', /\b(?:interpreters?|interpretation)\b|口譯|口译/iu],
-  ['receiver', /\b(?:receivers?|accept deliveries)\b|收件|代收/iu],
-  ['local-companion', /\b(?:companions?|escorts?)\b|在地陪同|陪同/iu],
-]
-const names: Record<string, number> = {
-  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
-}
-const numberPattern = '[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|an?|[一二兩两三四五六七八九十百]+'
+export const electricalFields = ['plug', 'minVoltage', 'maxVoltage'] as const
+export type ElectricalField = (typeof electricalFields)[number]
+/** What a person still has to fill in before equipment that plugs in can be checked against a site. */
+export const missingElectrical = (capability: Capability | null, details: Partial<Record<ElectricalField, unknown>> = {}): ElectricalField[] =>
+  capability === 'laptop' || capability === 'screen' ? electricalFields.filter(field => details[field] === undefined || details[field] === '') : []
 
-function numberOf(raw: string): number {
-  if (/^\d+$/.test(raw)) return Number(raw)
-  if (raw in names) return names[raw]
-  if (raw.includes('百')) {
-    const [head, tail] = raw.split('百')
-    return (names[head] ?? 1) * 100 + (tail ? numberOf(tail) : 0)
+/**
+ * Rule-based reading of one offer in English or Chinese. A field is filled only when the text settles it.
+ * A wrong value can hide a gap in the plan, while an empty one costs a single answer.
+ */
+export function readOfferDetails(input: unknown): OfferReading {
+  const spelled = clean(offerTextSchema.parse(input))
+  const text = toTraditional(spelled)
+  const form: OfferForm = { capability: null, quantity: null, country: null, readyInDays: null }
+  const doubts: Partial<Record<OfferField, Omit<OfferQuestion, 'field'>>> = {}
+  const amounts = findAmounts(text)
+  const things = readThings(text, amounts)
+  if (things.offering) {
+    const { capabilities, counts } = things
+    if (capabilities.length === 1) form.capability = capabilities[0]
+    else doubts.capability = capabilities.length ? { code: 'several', found: capabilities } : { code: things.doubtful ? 'unclear' : 'missing' }
+
+    const values = unique(counts.map(count => count.value))
+    const found = unique(counts.map(count => count.text))
+    if (counts.length > 1) doubts.quantity = { code: 'several', found }
+    else if (values.length && values[0] === null) doubts.quantity = { code: counts[0].doubt ?? 'unclear', found }
+    else if (values.length && !limits.quantity.safeParse(values[0]).success) doubts.quantity = { code: 'out-of-range', found }
+    else if (values.length) form.quantity = values[0]
+    else if (form.capability === 'teaching') doubts.quantity = { code: 'learners-needed' }
+
+    const place = readPlace(text, things, spelled)
+    const named = [...place.origins, ...place.unsupported, ...place.unclear]
+    if (named.length > 1) doubts.country = { code: 'several', found: named }
+    else if (place.origins.length) form.country = place.origins[0]
+    else if (place.unsupported.length) doubts.country = { code: 'unsupported', found: place.unsupported }
+    else if (place.unclear.length) doubts.country = { code: 'unclear', found: place.unclear }
+    else if (place.destinations.length) doubts.country = { code: 'destination', found: place.destinations }
+
+    const ready = readReady(text, amounts)
+    if (ready.days.length > 1) doubts.readyInDays = { code: 'several', found: ready.days.map(String) }
+    else if (ready.days.length && !limits.readyInDays.safeParse(ready.days[0]).success) doubts.readyInDays = { code: 'out-of-range', found: ready.days.map(String) }
+    else if (ready.days.length) form.readyInDays = ready.days[0]
+    else if (ready.approximate.length) doubts.readyInDays = { code: 'approximate', found: ready.approximate }
+    else if (ready.unclear.length) doubts.readyInDays = { code: 'unclear', found: ready.unclear }
   }
-  const [tens, ones] = raw.split('十')
-  return raw.includes('十') ? (names[tens] ?? 1) * 10 + (names[ones] ?? 0) : Number.NaN
+  return {
+    form: formSchema.parse(form),
+    questions: formFields.filter(field => form[field] === null).map(field => ({ field, ...(things.offering ? doubts[field] ?? { code: 'missing' } : { code: 'not-an-offer' }) })),
+    specifications: missingElectrical(form.capability),
+  }
 }
 
-export function readOffer(input: unknown): OfferForm {
-  const text = offerTextSchema.parse(input).normalize('NFKC').toLowerCase()
-  const capabilities = words.filter(([, pattern]) => pattern.test(text)).map(([capability]) => capability)
-  const countries = countryCodes.filter(code => [places[code].city, ...(aliases[code] ?? [])].some(name => {
-    const literal = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return new RegExp(/[\p{Script=Han}]/u.test(literal) ? literal : `\\b${literal}\\b`, 'iu').test(text)
-  }))
-  const amounts = [...text.matchAll(new RegExp(`(?<![a-z0-9])(${numberPattern})\\s*(?:(?:used|refurbished|working|spare)\\s+)*(?:laptops?\\b|notebooks?\\b|chromebooks?\\b|rooms?\\b|projectors?\\b|screens?\\b|sessions?\\b|places?\\b|(?:台|臺|部|間|间|堂|場|场|個|个|席)(?:\\s|[\\p{Script=Han}]|$))`, 'giu'))]
-  const timing = [...text.matchAll(new RegExp(`(?<![a-z0-9])(${numberPattern})\\s*(days?\\b|weeks?\\b|天|週|周|星期)(?:\\s*(?:後|后|內|内))?`, 'giu'))]
-  const quantity = amounts.length === 1 && !/\b(?:about|around|up to|at least|approximately|maybe)\b|大約|大约|最多|至少|左右|\d\s*[-–~至]\s*\d/i.test(text) ? numberOf(amounts[0][1]) : null
-  const days = timing.length === 1 ? numberOf(timing[0][1]) * (/week|週|周|星期/.test(timing[0][2]) ? 7 : 1) : null
-  return formSchema.parse({
-    capability: capabilities.length === 1 ? capabilities[0] : null,
-    country: countries.length === 1 ? countries[0] : null,
-    quantity: quantity && quantity <= 1000 ? quantity : null,
-    readyInDays: /\b(?:ready now|available today)\b|今天可|立即/i.test(text) && timing.length === 0 ? 0 :
-      days !== null && Number.isFinite(days) && days <= 180 ? days : null,
-  })
-}
+/** The form alone. Every empty field needs an answer from the person. */
+export const readOffer = (input: unknown): OfferForm => readOfferDetails(input).form
 
 export function confirmedOffer(form: unknown, details: unknown) {
   const fields = formSchema.parse(form)
@@ -79,7 +95,9 @@ export function confirmedOffer(form: unknown, details: unknown) {
     site: placeSchema.optional(), reach: z.array(country).default([]), vetted: z.boolean().default(false),
     sourceVoltage: z.number().optional(), targetVoltage: z.number().optional(),
   }).parse(details)
-  const electrical = fields.capability === 'laptop' ? { plug: info.plug, input: [info.minVoltage, info.maxVoltage] } : undefined
+  const missing = missingElectrical(fields.capability, info)
+  if (missing.length) throw new Error(`Laptops and screens need a plug type and an input voltage range. Missing: ${missing.join(', ')}`)
+  const electrical = fields.capability === 'laptop' || fields.capability === 'screen' ? { plug: info.plug, input: [info.minVoltage, info.maxVoltage] } : undefined
   const conversion = fields.capability === 'plug-adapter' ? { plug: info.adapterPlug, socket: info.adapterSocket } :
     fields.capability === 'voltage-converter' ? { from: info.sourceVoltage, to: info.targetVoltage } : undefined
   if (!fields.country) throw new Error('Choose a country and site')
