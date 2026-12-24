@@ -177,6 +177,8 @@ const detailsSchema = z.object({
   /** Set by a coordinator after talking to the people. New requests start at the lowest level. */
   urgency: z.number().int().min(1).max(5).default(1),
   waitingDays: z.number().int().min(0).max(1000).default(0),
+  /** Set when the people asking say a class on Saturday or Sunday works for them. */
+  weekends: z.boolean().optional(),
 }).strict()
 
 /** The known site for this town, so help already there counts as local. The busiest site wins when several share a name. */
@@ -217,7 +219,7 @@ export function confirmedNeed(input: unknown, world: World, details: z.input<typ
     id: info.id, story: info.story ?? `A request for ${form.people} people in ${place.city}: ${asked}.`,
     place, people: form.people, urgency: info.urgency, waitingDays: info.waitingDays, audience: form.audience,
     // Hours only matter for classes, where they are required above. Otherwise use the planner's daytime.
-    hours: form.hours ?? [8, 18],
+    hours: form.hours ?? [8, 18], ...(info.weekends && { weekends: true }),
     slots: form.items.map(item => ({
       id: item.capability, capability: item.capability, quantity: item.quantity, unit: item.unit, required: true, by, place, origin: 'asked',
       languages: ['teaching', 'home-help'].includes(item.capability) ? form.languages : undefined,

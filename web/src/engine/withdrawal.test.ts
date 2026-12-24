@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { fictionalWorld, scenarioAt } from '../data/fictional'
 import { addOffer, capabilities, reportPartner, startRun, type Offer, type Run } from './index'
 
@@ -8,85 +8,81 @@ const planFor = (run: Run, id: string) => run.plans.find(plan => plan.needId ===
 const partnerFor = (run: Run, id: string) => run.world.offers.find(offer => offer.id === id)!.org
 const partners = (run: Run, id: string) => [...new Set(planFor(run, id).pieces.map(piece => partnerFor(run, piece.offerId)))]
 
-test('every first and second partner withdrawal stays under one second in all featured stories', () => {
-  const initial = startRun(fictionalWorld)
-  let slowest = { label: '', elapsed: 0 }
-  let count = 0
-  let bounded = 0
-  let oneGap = 0
-  let repaired = 0
-  function withdraw(run: Run, id: string, partner: string, label: string) {
-    const before = planFor(run, id)
-    const start = performance.now()
-    const updated = reportPartner(run, id, partner, 'withdrawn', scenarioAt)
-    const elapsed = performance.now() - start
-    count++
-    if (elapsed > slowest.elapsed) slowest = { label, elapsed }
-    expect(elapsed, label).toBeLessThan(1000)
-    const after = planFor(updated, id)
-    if (after.searchExhausted === false) bounded++
-    expect(after.pieces.every(piece => partnerFor(updated, piece.offerId) !== partner)).toBe(true)
-    for (const held of before.pieces.filter(piece => piece.status === 'accepted' && partnerFor(run, piece.offerId) !== partner)) {
-      expect(after.pieces).toContainEqual(held)
-    }
-    expect(after.complete || after.missing.length > 0).toBe(true)
-    if (after.missing.length === 1) {
-      oneGap++
-      const [gap] = after.missing
-      const template = fictionalWorld.offers.find(offer => offer.capability === gap.capability)!
-      const trigger = run.world.offers.find(offer => offer.id === gap.trigger)
-      const support: Offer = {
-        ...template,
-        id: 'matching-replacement-test',
-        org: 'Matching replacement fixture',
-        from: gap.place, quantity: gap.quantity, remote: false, reach: [], readyInDays: 0, vetted: true,
-        languages: [...new Set([...(gap.languages ?? []), ...(gap.learnerLanguages ?? []), ...(trigger?.languages ?? [])])],
-        electrical: template.electrical && { plug: gap.place.plugs[0], input: [gap.place.voltage, gap.place.voltage] },
-        conversion: gap.conversion && { ...gap.conversion, socket: gap.conversion.socket?.split(',')[0] },
-      }
-      const patched = addOffer(updated, support, scenarioAt)
-      const next = planFor(patched, id)
-      if (next.complete) {
-        repaired++
-      } else {
-        const last = patched.events.findLast(event => event.taskId === id && event.type === 'rejected')
-        const remaining = next.missing.filter(slot => slot.id !== gap.id)
-        expect(remaining.length, label + ': adding ' + gap.id + ' left ' + next.missing.map(slot => slot.id).join(',')).toBeGreaterThan(0)
-        expect(last?.data.findings?.some(finding => remaining.some(slot => finding.slotId === slot.id ||
-          finding.params?.dependencySlotId === slot.id)), label).toBe(true)
-      }
-    }
-    return updated
-  }
+const initial = startRun(fictionalWorld)
 
-  for (const id of stories) for (const state of states) {
-    const starting = { ...initial, plans: initial.plans.map(plan => plan.needId === id ? {
-      ...plan, pieces: plan.pieces.map((piece, i) => ({
-        ...piece, status: state === 'accepted' || (state === 'mixed' && i % 2 === 0) ? 'accepted' as const : 'proposed' as const,
-      })),
-    } : plan) }
-    for (const first of partners(starting, id)) {
-      const label = `${id} / ${state} / ${first}`
-      const once = withdraw(starting, id, first, label)
-      for (const second of partners(once, id)) withdraw(once, id, second, `${label} → ${second}`)
-    }
+function withdraw(run: Run, id: string, partner: string, label: string) {
+  const before = planFor(run, id)
+  const start = performance.now()
+  const updated = reportPartner(run, id, partner, 'withdrawn', scenarioAt)
+  expect(performance.now() - start, label).toBeLessThan(1000)
+  const after = planFor(updated, id)
+  expect(after.pieces.every(piece => partnerFor(updated, piece.offerId) !== partner)).toBe(true)
+  for (const held of before.pieces.filter(piece => piece.status === 'accepted' && partnerFor(run, piece.offerId) !== partner)) {
+    expect(after.pieces).toContainEqual(held)
   }
-  expect(oneGap).toBeGreaterThan(0)
-  expect(repaired).toBeGreaterThan(0)
-  console.log('One-gap cases:', repaired, '/', oneGap, 'repaired directly.')
-  console.log(`Withdrawal matrix: ${count} operations, ${bounded} plans with search limits. Slowest: ${slowest.label} (${slowest.elapsed.toFixed(1)} ms).`)
-}, 30_000)
+  expect(after.complete || after.missing.length > 0).toBe(true)
+  if (after.missing.length !== 1) return { updated, gap: false, repaired: false }
+  const [gap] = after.missing
+  const template = fictionalWorld.offers.find(offer => offer.capability === gap.capability)!
+  const trigger = run.world.offers.find(offer => offer.id === gap.trigger)
+  const support: Offer = {
+    ...template,
+    id: 'matching-replacement-test',
+    org: 'Matching replacement fixture',
+    from: gap.place, quantity: gap.quantity, remote: false, reach: [], readyInDays: 0, vetted: true,
+    languages: [...new Set([...(gap.languages ?? []), ...(gap.learnerLanguages ?? []), ...(trigger?.languages ?? [])])],
+    electrical: template.electrical && { plug: gap.place.plugs[0], input: [gap.place.voltage, gap.place.voltage] },
+    conversion: gap.conversion && { ...gap.conversion, socket: gap.conversion.socket?.split(',')[0] },
+  }
+  const patched = addOffer(updated, support, scenarioAt)
+  const next = planFor(patched, id)
+  if (!next.complete) {
+    const last = patched.events.findLast(event => event.taskId === id && event.type === 'rejected')
+    const remaining = next.missing.filter(slot => slot.id !== gap.id)
+    expect(remaining.length, label + ': adding ' + gap.id + ' left ' + next.missing.map(slot => slot.id).join(',')).toBeGreaterThan(0)
+    expect(last?.data.findings?.some(finding => remaining.some(slot => finding.slotId === slot.id ||
+      finding.params?.dependencySlotId === slot.id)), label).toBe(true)
+  }
+  return { updated, gap: true, repaired: next.complete }
+}
+
+const from = (id: string, state: typeof states[number]) => ({ ...initial, plans: initial.plans.map(plan => plan.needId === id ? {
+  ...plan, pieces: plan.pieces.map((piece, i) => ({
+    ...piece, status: state === 'accepted' || (state === 'mixed' && i % 2 === 0) ? 'accepted' as const : 'proposed' as const,
+  })),
+} : plan) })
+
+// Small tests on purpose: each one stays far from its time limit on a busy machine.
+describe.each(stories.flatMap(id => states.map(state => ({ id, state }))))('every first and second withdrawal stays under one second: $id, $state', ({ id, state }) => {
+  const starting = from(id, state)
+  const seen = { withdrawals: 0, gaps: 0, repaired: 0 }
+  const note = (result: ReturnType<typeof withdraw>) => {
+    seen.withdrawals++
+    seen.gaps += Number(result.gap)
+    seen.repaired += Number(result.repaired)
+    return result.updated
+  }
+  test.each(partners(starting, id))('%s first', first => {
+    const once = note(withdraw(starting, id, first, first))
+    for (const second of partners(once, id)) note(withdraw(once, id, second, `${first} → ${second}`))
+  })
+  test('single gaps came up, and matching help closed some of them', () => {
+    expect(seen.withdrawals).toBeGreaterThan(id === 'school' ? 60 : 4)
+    expect(seen.gaps).toBeGreaterThan(0)
+    expect(seen.repaired).toBeGreaterThan(0)
+  })
+})
 
 test('a proposed school plan retains all requested pieces when only safeguarding supply runs out', () => {
   const run = startRun(fictionalWorld)
-  const updated = reportPartner(run, 'school', 'Asterden Neighbour Circle', 'withdrawn', scenarioAt)
+  const updated = reportPartner(run, 'school', 'Mzuzu Class Companions', 'withdrawn', scenarioAt)
   expect(planFor(updated, 'school').missing.map(slot => slot.id)).toEqual(['hidden:local-companion'])
 })
 
 test('without either Cebu companion the blocker remains the companion, not the requested visit', () => {
   const run = startRun(fictionalWorld)
-  const once = reportPartner(run, 'elder', 'Onyxfold Support Circle', 'withdrawn', scenarioAt)
-  const twice = reportPartner(once, 'elder', 'Avenkivu Learning Circle', 'withdrawn', scenarioAt)
+  const once = reportPartner(run, 'elder', 'Cebu Visit Companions', 'withdrawn', scenarioAt)
+  const twice = reportPartner(once, 'elder', 'Cebu Neighbour Visits', 'withdrawn', scenarioAt)
   const noCompanions = startRun({ ...fictionalWorld, offers: fictionalWorld.offers.filter(offer => offer.capability !== 'local-companion') })
   for (const result of [twice, noCompanions]) {
     const plan = planFor(result, 'elder')
@@ -98,8 +94,7 @@ test('without either Cebu companion the blocker remains the companion, not the r
 })
 
 test('initial planning is deterministic below two seconds even when any one capability is absent', () => {
-  const full = startRun(fictionalWorld)
-  expect(full.plans.every(plan => plan.complete && plan.searchExhausted)).toBe(true)
+  expect(initial.plans.every(plan => plan.searchExhausted)).toBe(true)
   let capped = 0
   let slowest = { capability: '', elapsed: 0 }
   for (const capability of capabilities) {

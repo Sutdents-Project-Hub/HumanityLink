@@ -69,7 +69,7 @@ export function makeWorld(index: number, seed = experimentSettings.seed): World 
     offer('teaching', 2 + pick(4), home, { languages: pick(3) ? ['en'] : ['es'] })
     offer('teaching', 2 + pick(4), abroad, { remote: true, hours: [8, 12 + pick(6)] })
     if (!small) offer('teaching', 1 + pick(4), abroad, { languages: ['en', 'es'], remote: Boolean(pick(2)), hours: [8, 17] })
-    offer('screen', 1 + pick(needCount), home)
+    offer('screen', 1 + pick(needCount), home, { electrical: { plug, input } })
     if (!home.internet) offer('internet', 1, home)
     offer('interpreter', 1 + pick(needCount), home, { languages: ['en', 'es'] })
     offer('local-companion', 1 + pick(needCount), home, { vetted: true })

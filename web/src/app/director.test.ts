@@ -46,7 +46,7 @@ describe('replay director', () => {
 
   it('replaces only the dropped partner piece and keeps the rest', () => {
     const { need, plan, layout } = school()
-    const org = 'Avenkivu Learning Circle'
+    const org = 'Boston Webcam Classroom'
     const after = reportPartner(run, 'school', org, 'withdrawn', run.world.at + 3_600_000)
     const next = after.plans.find(item => item.needId === 'school')!
     const { frames } = repairFrames(after, need, plan, next, after.events.slice(run.events.length), layout, org)
@@ -56,7 +56,7 @@ describe('replay director', () => {
 
   it('says honestly when nobody can replace a partner', () => {
     const { need, plan, layout } = school()
-    const org = 'Asterden Neighbour Circle'
+    const org = 'Mzuzu Class Companions'
     const after = reportPartner(run, 'school', org, 'withdrawn', run.world.at + 3_600_000)
     const next = after.plans.find(item => item.needId === 'school')!
     expect(next.complete).toBe(false)

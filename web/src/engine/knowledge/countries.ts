@@ -7,7 +7,7 @@ export const countrySources = {
 
 const rows = {
   AUS: ['Sydney', 'Australia/Sydney', 'I', 230],
-  BRA: ['São Paulo', 'America/Sao_Paulo', 'N', 127],
+  BRA: ['São Paulo', 'America/Sao_Paulo', 'NC', 127],
   CAN: ['Toronto', 'America/Toronto', 'AB', 120],
   CHL: ['Santiago', 'America/Santiago', 'CL', 220],
   COL: ['Bogotá', 'America/Bogota', 'AB', 110],

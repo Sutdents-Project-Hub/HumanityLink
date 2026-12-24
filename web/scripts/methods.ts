@@ -35,7 +35,7 @@ function baselineNeed(world: World, need: Need, method: 'oneGiver' | 'bestPerPie
         const arrives = dueFrom(need, offer, world.at)
         const quantity = Math.min(left, used.get(offer.id) ?? 0)
         if (arrives > requirement.due || quantity <= 0) continue
-        const existing = pieces.find(piece => piece.slotId === requirement.id && piece.offerId === offer.id)
+        const existing = pieces.find(piece => piece.slotId === requirement.id && piece.offerId === offer.id && piece.status === 'proposed')
         if (existing) continue
         pieces.push({ slotId: requirement.id, offerId: offer.id, quantity, arrives, plannedAt: world.at, status: 'proposed' })
         used.set(offer.id, (used.get(offer.id) ?? 0) - quantity)
@@ -86,7 +86,7 @@ function feasibleAllocations(world: World, need: Need, others: Allocation[], fix
     const slotId = subproblem.id
     const assigned = pieces.filter(piece => piece.slotId === slotId)
     const remaining = subproblem.quantity - assigned.reduce((sum, piece) => sum + piece.quantity, 0)
-    const offers = world.offers.filter(offer => (used.get(offer.id) ?? 0) > 0 && !assigned.some(piece => piece.offerId === offer.id) &&
+    const offers = world.offers.filter(offer => (used.get(offer.id) ?? 0) > 0 && !assigned.some(piece => piece.offerId === offer.id && piece.status === 'proposed') &&
       canSupply(need, subproblem, offer) && dueFrom(need, offer, world.at) <= subproblem.due)
 
     function distribute(index: number, units: number) {

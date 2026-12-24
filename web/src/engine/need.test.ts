@@ -7,7 +7,7 @@ import { makeWorld, random } from '../../scripts/worlds'
 import { fictionalWorld, scenarioAt } from '../data/fictional'
 import {
   addNeed, askable, calendarDay, confirmedNeed, countryCodes, DAY, emptyNeedForm, hiddenGaps, needFormSchema, needItem, needQuestions, needSchema, NeedFormError, personalDetails,
-  places, readNeed, reportPartner, reviewPlan, runSchema, sameSite, siteFacts, startRun, supportedCountries, type NeedForm, type Run, type World,
+  places, readNeed, reportPartner, reviewPlan, runSchema, sameSite, siteFacts, startRun, supportedCountries, waitingPieces, type NeedForm, type Run, type World,
 } from './index'
 import { endOfDay, needTextLimit } from './search/need-form'
 import { toNumber } from './search/need-numbers'
@@ -106,6 +106,8 @@ describe('turning a checked form into a need', () => {
       expect(calendarDay(at + 60_000, places[country].zone), country).not.toBe(day)
     }
     expect(need.urgency).toBe(1)
+    expect(need).not.toHaveProperty('weekends')
+    expect(confirmedNeed(complete, fictionalWorld, { id: 'mine', weekends: true }).weekends).toBe(true)
     expect(need.story).not.toMatch(/undefined|null/)
   })
 
@@ -113,7 +115,8 @@ describe('turning a checked form into a need', () => {
     const site = (country: NeedForm['country'], city: string) => confirmedNeed({ ...complete, country, city }, fictionalWorld, { id: 'mine' }).place
     expect(site('TWN', '臺北市').siteId).toBe('twn-reference')
     expect(site('MWI', 'Mzuzu')).toMatchObject({ siteId: 'mwi-mzuzu-district', city: 'Mzuzu district' })
-    expect(site('KEN', 'Kisumu')).toMatchObject({ siteId: 'mine', city: 'Kisumu' })
+    expect(site('KEN', '基蘇木')).toMatchObject({ siteId: 'ken-kisumu', city: 'Kisumu' })
+    expect(site('KEN', 'Eldoret')).toMatchObject({ siteId: 'mine', city: 'Eldoret' })
     // The same name in another country is another place.
     expect(site('CAN', 'London').siteId).toBe('mine')
   })
@@ -216,21 +219,39 @@ describe('from one sentence to a plan', () => {
     expect(missingOf(shared, 'nairobi')).toEqual(['power'])
   })
 
-  test('Kenya: a new town has no local partner, so the remote class is dropped with its reasons', () => {
-    const { open, shared } = ready('kisumu', '我們在肯亞鄉下有 30 個學生想學寫程式，沒有電腦，網路很慢，三月前要開始',
-      { city: '基蘇木', audience: 'children', languages: ['en'], hours: [13, 18], items: [needItem('teaching', 30), needItem('laptop', 15)] })
+  const rural = '我們在肯亞鄉下有 30 個學生想學寫程式，沒有電腦，網路很慢，三月前要開始'
+  const answers: Partial<NeedForm> = { audience: 'children', languages: ['sw'], hours: [13, 18], items: [needItem('teaching', 30), needItem('laptop', 30)] }
+
+  test('Kenya: a town with local partners is served from three countries once seven hidden pieces are found', () => {
+    const { open, shared } = ready('kisumu', rural, { ...answers, city: '基蘇木' })
     expect(open).toEqual(['items', 'audience', 'city', 'languages', 'hours'])
-    expect(planOf(shared, 'kisumu').complete).toBe(false)
-    expect(missingOf(shared, 'kisumu')).toEqual(['laptop', 'teaching'])
-    // The final plan holds no pieces. The gaps still say what a willing teacher would need.
-    expect(hiddenGaps(shared, 'kisumu').map(gap => [gap.capability, gap.state])).toEqual([['internet', 'open'], ['screen', 'open'], ['local-companion', 'open']])
+    const plan = planOf(shared, 'kisumu')
+    expect(plan.complete).toBe(true)
+    expect(slotsOf(shared, 'kisumu', 'hidden')).toEqual(['internet', 'interpreter', 'local-companion', 'plug-adapter', 'power', 'receiver', 'screen'])
+    expect(new Set(plan.pieces.map(piece => shared.world.offers.find(offer => offer.id === piece.offerId)!.from.country)).size).toBe(3)
+    expect(reviewPlan(shared.world.needs.at(-1)!, plan, shared.world.offers, shared.world.at, shared.plans.slice(0, -1))).toEqual([])
+    expect(auditNeed(shared, 'kisumu').reasons).toEqual([])
   })
 
-  test('South Africa: a remote teacher reveals a missing display', () => {
+  test('Kenya: a town without local partners keeps what was found and says what it waits for', () => {
+    const { shared } = ready('eldoret', rural, { ...answers, city: 'Eldoret' })
+    const plan = planOf(shared, 'eldoret')
+    expect(plan.complete).toBe(false)
+    expect(plan.slots.filter(slot => slot.origin === 'asked').every(slot => !plan.missing.some(gap => gap.id === slot.id))).toBe(true)
+    expect(missingOf(shared, 'eldoret')).toEqual(['internet', 'interpreter', 'local-companion', 'plug-adapter', 'power', 'receiver', 'screen'])
+    expect(hiddenGaps(shared, 'eldoret').every(gap => gap.state === 'open')).toBe(true)
+    const waiting = Object.fromEntries(waitingPieces(shared, 'eldoret').map(item => [item.capability, item.missing.map(gap => gap.capability).sort()]))
+    expect(waiting).toEqual({ teaching: ['internet', 'interpreter', 'local-companion', 'power', 'screen'], laptop: ['plug-adapter', 'power', 'receiver'] })
+    expect(shared.events.at(-1)?.data.waiting).toHaveLength(2)
+    // Nothing it holds would let another need finish.
+    expect(shared.plans.slice(0, -1)).toEqual(demo.plans)
+  })
+
+  test('South Africa: a remote teacher reveals a missing display and that nobody mentioned power', () => {
     const { open, shared } = ready('cape', 'Our community centre in Cape Town, South Africa needs internet and a room for 25 adults who want to learn bookkeeping, by 10 February 2027, 14:00-17:00. They speak English.')
     expect(open).toEqual([])
-    expect(slotsOf(shared, 'cape', 'hidden')).toEqual(['screen'])
-    expect(missingOf(shared, 'cape')).toEqual(['internet', 'screen'])
+    expect(slotsOf(shared, 'cape', 'hidden')).toEqual(['power', 'screen'])
+    expect(missingOf(shared, 'cape')).toEqual(['internet', 'power', 'screen'])
   })
 })
 

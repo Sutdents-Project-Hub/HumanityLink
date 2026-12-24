@@ -22,7 +22,11 @@ const hours = z.tuple([z.number().int().min(0).max(23), z.number().int().min(1).
 const voltageRange = z.tuple([z.number().int().positive(), z.number().int().positive()])
   .refine(([min, max]) => min <= max, 'Voltage range must be ordered')
 const electrical = z.object({ plug: text, input: voltageRange })
-const conversion = z.object({ plug: text.optional(), socket: text.optional(), from: z.number().int().positive().optional(), to: z.number().int().positive().optional() })
+const conversion = z.object({
+  plug: text.optional(), socket: text.optional(), from: z.number().int().positive().optional(), to: z.number().int().positive().optional(),
+  /** On a slot: every output voltage the equipment takes. `to` is the one to ask for. */
+  accepts: voltageRange.optional(),
+})
 export const offerSchema = z.object({
   id: externalId, org: text, kind: z.enum(['company', 'ngo', 'group', 'person']), capability: capabilitySchema,
   quantity, from: placeSchema, remote: z.boolean(), reach: z.array(country), readyInDays: z.number().int().min(0).max(180),
@@ -30,7 +34,7 @@ export const offerSchema = z.object({
   reliability: z.number().int().min(0).max(100), electrical: electrical.optional(), conversion: conversion.optional(), vetted: z.boolean().default(false),
 }).superRefine((offer, ctx) => {
   if (offer.electrical && !['laptop', 'screen'].includes(offer.capability)) ctx.addIssue({ code: 'custom', message: 'Electrical specifications apply to laptops and screens' })
-  if (offer.capability === 'laptop' && !offer.electrical) ctx.addIssue({ code: 'custom', message: 'Laptops require electrical specifications' })
+  if (['laptop', 'screen'].includes(offer.capability) && !offer.electrical) ctx.addIssue({ code: 'custom', message: 'Laptops and screens require electrical specifications' })
   if (offer.remote && offer.capability !== 'teaching') ctx.addIssue({ code: 'custom', message: 'Only teaching currently supports remote delivery' })
   if (offer.remote && !offer.hours) ctx.addIssue({ code: 'custom', message: 'Remote teaching requires provider hours' })
 })
@@ -38,11 +42,15 @@ export const slotSchema = z.object({
   id, capability: capabilitySchema, quantity, unit: text, required: z.boolean(), by: instant, place: placeSchema,
   languages: z.array(language).optional(), origin: z.enum(['asked', 'hidden']), because: text.optional(), source: text.optional(),
   trigger: id.optional(), conversion: conversion.optional(), learnerLanguages: z.array(language).optional(),
+  /** Offers from single people who take part in the activity, so they cannot also be the one watching over it. */
+  apartFrom: z.array(id).optional(),
 })
 export const needSchema = z.object({
   id: externalId, story: text, place: placeSchema, people: quantity, urgency: z.number().int().min(1).max(5),
   waitingDays: z.number().int().min(0).max(1000), audience: z.enum(['children', 'family', 'older-adults', 'general']),
   hours, slots: z.array(slotSchema).min(1).max(20),
+  /** Classes avoid Saturday and Sunday at the site unless the people asking said a weekend works. */
+  weekends: z.boolean().optional(),
 }).refine(need => new Set(need.slots.map(slot => slot.id)).size === need.slots.length && need.slots.every(slot =>
   externalId.safeParse(slot.id).success && slot.origin === 'asked' && sameSite(slot.place, need.place) && slot.place.zone === need.place.zone &&
   slot.place.voltage === need.place.voltage && slot.place.power === need.place.power && slot.place.internet === need.place.internet &&
@@ -61,28 +69,42 @@ export const planSchema = z.object({
   schedule: z.array(z.object({ slotId: id, offerId: id, at: instant, site: text, provider: text, because: text, source: z.url() })),
   cost: z.number().int().nonnegative(), days: z.number().int().nonnegative(), risks: z.array(z.union([z.object({ code: z.literal('low-reliability'), offerId: id, message: text }),
     z.object({ code: z.literal('legacy'), message: text }), text.transform(message => ({ code: 'legacy' as const, message }))])),
-  score: z.array(z.number().int().nonnegative()).length(8), complete: z.boolean(), searchExhausted: z.boolean().optional(),
+  score: z.array(z.number().int().nonnegative()).min(8).max(10), complete: z.boolean(), searchExhausted: z.boolean().optional(),
 })
 export const findingSchema = z.object({
   code: z.enum(['integrity', 'quantity', 'date', 'place', 'language', 'power', 'voltage', 'plug', 'internet', 'hours', 'screen', 'receiver', 'safeguarding', 'fairness']),
   message: text, slotId: id.optional(), offerId: id.optional(), needId: id.optional(),
   reason: z.enum(['invalid-plan', 'changed-request', 'unknown-slot', 'wrong-site', 'inventory',
-    'unmet-dependency', 'duplicate-assignment', 'invalid-assignment', 'unexpected-session', 'untriggered-slot', 'slot-quantity']).optional(),
+    'unmet-dependency', 'duplicate-assignment', 'invalid-assignment', 'unexpected-session', 'untriggered-slot', 'slot-quantity',
+    'totals', 'date-passed', 'weekend', 'confirmed-elsewhere']).optional(),
   params: z.object({
     required: z.number().int().optional(), allocated: z.number().int().optional(), urgentNeedId: id.optional(),
     dependencySlotId: id.optional(), requiredBy: instant.optional(),
   }).optional(),
 })
+const assignmentSchema = z.object({ slotId: id, offerId: id, quantity })
 export const eventSchema = z.object({
   seq: z.number().int().positive(), at: instant, agent: z.enum(['Need finder', 'Resource finder', 'Planner', 'Reviewer', 'Follow-up', 'Coordinator']),
-  type: z.enum(['opened', 'candidates', 'planned', 'rejected', 'discovered', 'approved', 'blocked', 'invited', 'accepted', 'declined', 'withdrawn', 'delivered', 'delivery-failed', 'replanned']),
+  type: z.enum(['opened', 'candidates', 'planned', 'rejected', 'discovered', 'approved', 'blocked', 'invited', 'accepted', 'declined', 'withdrawn', 'delivered', 'delivery-failed', 'replanned',
+    'released', 'unneeded', 'kept']),
   taskId: id, status: boardStatusSchema, message: text,
   data: z.object({
     attempt: z.number().int().positive().optional(), offerId: id.optional(), slotIds: z.array(id).optional(),
     findings: z.array(findingSchema).optional(), partner: text.optional(),
     candidateCount: z.number().int().nonnegative().optional(), assignmentCount: z.number().int().nonnegative().optional(),
     missingCount: z.number().int().nonnegative().optional(), searchExhausted: z.boolean().optional(),
-    assignments: z.array(z.object({ slotId: id, offerId: id, quantity })).optional(),
+    assignments: z.array(assignmentSchema).optional(),
+    /** Planner's answer to a rejected plan: the finding codes it acted on and what changed since the last try. */
+    answers: z.array(findingSchema.shape.code).optional(),
+    changes: z.object({ added: z.array(assignmentSchema), removed: z.array(assignmentSchema) }).optional(),
+    /** Pieces in place that cannot be used yet, each with the missing pieces it waits for. */
+    waiting: z.array(z.object({ slotId: id, missing: z.array(id) })).optional(),
+    /** Why help was given back, and which need it went to. */
+    because: z.enum(['more-urgent', 'cannot-use-yet', 'no-longer-needed']).optional(), forNeedId: id.optional(),
+    /** Other plans this one was checked against, so nothing is promised twice. */
+    comparedPlans: z.number().int().nonnegative().optional(),
+    /** Unanswered pieces whose dates were worked out again from today. */
+    redatedCount: z.number().int().nonnegative().optional(), expires: instant.optional(),
   }).default({}),
 })
 export const runSchema = z.object({
@@ -96,10 +118,13 @@ export type World = z.infer<typeof worldSchema>
 export type Piece = z.infer<typeof pieceSchema>
 export type Plan = z.infer<typeof planSchema>
 export type Finding = z.infer<typeof findingSchema>
+export type Assignment = z.infer<typeof assignmentSchema>
 export type Event = z.infer<typeof eventSchema>
 export type Run = z.infer<typeof runSchema>
 
 export const isGoods = (capability: Capability) => ['laptop', 'plug-adapter', 'voltage-converter', 'power', 'screen'].includes(capability)
+/** Whether a promised day is over. Dates are promised to the day, so the day itself still counts. */
+export const dayPassed = (piece: Piece, at: number) => piece.session === undefined ? piece.arrives + DAY <= at : piece.session < at
 export const priority = (a: Need, b: Need) => b.urgency - a.urgency || b.waitingDays - a.waitingDays || a.id.localeCompare(b.id, 'en')
 
 // Older saved worlds used two place labels as their identifiers.

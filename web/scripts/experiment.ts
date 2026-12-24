@@ -1,11 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { reportPartner, startRun } from '../src/engine'
+import { dayNumber, reportPartner, startRun } from '../src/engine'
 import { audit, type Allocation } from './checker'
 import { baseline, exact, methodNames, type Method } from './methods'
 import { experimentSettings as settings } from './settings'
 import { makeWorld, random } from './worlds'
-import { DAY, sameSite, type Piece, type Run, type World } from '../src/engine/model'
+import { sameSite, type Piece, type Run, type World } from '../src/engine/model'
 
 type Metric = typeof settings.metrics[number]
 type Metrics = Record<Metric, number> & { validPieces: number }
@@ -20,15 +20,28 @@ const toAllocation = (run: Run) => run.plans.map(plan => ({ needId: plan.needId,
   looksComplete: run.events.some(event => event.taskId === plan.needId && event.type === 'planned' && plan.missing.every(slot => slot.origin === 'hidden')) }))
 const keyOf = (needId: string, piece: Piece) => JSON.stringify([needId, piece.slotId, piece.offerId, piece.quantity, piece.arrives, piece.session])
 
+/** What is left of a list after taking each entry of another list out once. */
+function without(list: string[], taken: string[]) {
+  const left = new Map<string, number>()
+  for (const key of taken) left.set(key, (left.get(key) ?? 0) + 1)
+  return list.filter(key => {
+    const count = left.get(key) ?? 0
+    left.set(key, count - 1)
+    return count <= 0
+  })
+}
+
 function removal(world: World, index: number, allocations: Allocation[], method: Method, complete: Set<string>, run?: Run) {
   const supply = new Map(world.offers.map(offer => [offer.id, offer.org]))
   const allocatedPartners = [...new Set(allocations.flatMap(item => item.pieces.map(piece => supply.get(piece.offerId)!)))].sort()
-  if (!allocatedPartners.length) return { restored: 0, confirmedKept: 0, piecesChanged: 0 }
+  if (!allocatedPartners.length) return { restored: 0, confirmedKept: 0, piecesChanged: 0, finishedHit: 0 }
   const chosen = allocatedPartners[random(settings.seed + index + 12_123_199)(allocatedPartners.length)]
   const affected = allocations.filter(item => item.pieces.some(piece => supply.get(piece.offerId) === chosen))
   const remaining = world.offers.filter(offer => offer.org !== chosen)
+  // In every method, partners of a finished plan have confirmed and can still be asked for more.
   const held = new Map(allocations.map(item => [item.needId, {
-    ...item, looksComplete: false, pieces: item.pieces.filter(piece => supply.get(piece.offerId) !== chosen),
+    ...item, looksComplete: false, pieces: item.pieces.filter(piece => supply.get(piece.offerId) !== chosen)
+      .map(piece => complete.has(item.needId) ? { ...piece, status: 'accepted' as const } : piece),
   }]))
   let after: Allocation[] = [...held.values()]
   if (run) {
@@ -36,7 +49,11 @@ function removal(world: World, index: number, allocations: Allocation[], method:
       complete.has(item.needId) ? { ...piece, status: 'accepted' as const } : piece) })) }
     // Remove the selected partner from all affected plans before any replacement can use its offers.
     active = { ...active, excluded: Object.fromEntries(active.plans.map(item => [item.needId, world.offers.filter(offer => offer.org === chosen).map(offer => offer.id)])) }
-    for (const plan of affected) active = reportPartner(active, plan.needId, chosen, 'withdrawn', world.at)
+    for (const { needId } of affected) {
+      // Sharing may already have worked this plan out again without the partner.
+      const current = active.plans.find(plan => plan.needId === needId)!
+      if (current.pieces.some(piece => supply.get(piece.offerId) === chosen)) active = reportPartner(active, needId, chosen, 'withdrawn', world.at)
+    }
     after = toAllocation(active)
   } else {
     if (method === 'swarm') throw new Error('Recovery requires a swarm run')
@@ -48,12 +65,12 @@ function removal(world: World, index: number, allocations: Allocation[], method:
   }
   const checked = audit({ ...world, offers: remaining }, after)
   const restored = affected.filter(item => complete.has(item.needId) && checked.some(result => result.needId === item.needId && result.pass)).length
-  const current = new Set(after.flatMap(item => item.pieces.map(piece => keyOf(item.needId, piece))))
-  const original = new Set(allocations.flatMap(item => item.pieces.map(piece => keyOf(item.needId, piece))))
-  const confirmedKept = [...held.values()].filter(item => complete.has(item.needId))
-    .flatMap(item => item.pieces.map(piece => keyOf(item.needId, piece))).filter(key => current.has(key)).length
-  const piecesChanged = [...original].filter(key => !current.has(key)).length + [...current].filter(key => !original.has(key)).length
-  return { restored, confirmedKept, piecesChanged }
+  const keys = (items: Allocation[]) => items.flatMap(item => item.pieces.map(piece => keyOf(item.needId, piece)))
+  const [original, current] = [keys(allocations), keys(after)]
+  const confirmed = keys([...held.values()].filter(item => complete.has(item.needId)))
+  const confirmedKept = confirmed.length - without(confirmed, current).length
+  const piecesChanged = without(original, current).length + without(current, original).length
+  return { restored, confirmedKept, piecesChanged, finishedHit: affected.filter(item => complete.has(item.needId)).length }
 }
 
 function measure(world: World, index: number, method: Method): Metrics {
@@ -75,7 +92,7 @@ function measure(world: World, index: number, method: Method): Metrics {
     urgent: needs.filter(need => need.urgency >= settings.urgentAt).length,
     partnersPerNeed: done.reduce((sum, item) => sum + new Set(item.pieces.map(piece => offers.get(piece.offerId)!.org)).size, 0) / denominator,
     costPerNeed: pieces.reduce((sum, piece) => sum + piece.quantity * offers.get(piece.offerId)!.cost, 0) / denominator,
-    daysPerNeed: done.reduce((sum, item) => sum + Math.ceil((Math.max(...item.pieces.map(piece => piece.session === undefined ? piece.arrives : piece.session + 3_600_000)) - world.at) / DAY), 0) / denominator,
+    daysPerNeed: done.reduce((sum, item) => sum + dayNumber(world.at, Math.max(...item.pieces.map(piece => piece.session ?? piece.arrives)), world.needs.find(need => need.id === item.needId)!.place.zone), 0) / denominator,
     localShare: done.reduce((sum, item) => sum + item.pieces.filter(piece => local(world, item.needId, piece)).length, 0) / Math.max(pieces.length, 1),
     ...removal(world, index, plans, method, complete, run),
     planningMs, validPieces: pieces.length,

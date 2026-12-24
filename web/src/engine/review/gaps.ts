@@ -1,3 +1,4 @@
+import { waitingFor } from '../knowledge/rules'
 import { capabilitySchema, type Capability, type Run } from '../model'
 
 export interface HiddenGap {
@@ -33,4 +34,21 @@ export function hiddenGaps(run: Run, needId: string): HiddenGap[] {
     gaps.set(slot.id, { slotId: slot.id, capability: slot.capability, offerId: slot.trigger, because: slot.because ?? '', state: missing.has(slot.id) ? 'open' : 'filled' })
   }
   return [...gaps.values()]
+}
+
+export interface WaitingPiece {
+  slotId: string
+  capability: Capability
+  /** Every missing piece this one cannot be used without. */
+  missing: { slotId: string; capability: Capability }[]
+}
+
+/** Pieces an unfinished plan has found and cannot use yet, each with the gaps that hold it back. */
+export function waitingPieces(run: Run, needId: string): WaitingPiece[] {
+  const plan = run.plans.find(item => item.needId === needId)
+  const need = run.world.needs.find(item => item.id === needId)
+  if (!plan || !need) throw new Error('Unknown plan')
+  const describe = (slotId: string) => ({ slotId, capability: plan.slots.find(slot => slot.id === slotId)!.capability })
+  return waitingFor(need, plan, new Map(run.world.offers.map(offer => [offer.id, offer])))
+    .map(({ slotId, missing }) => ({ ...describe(slotId), missing: missing.map(describe) }))
 }

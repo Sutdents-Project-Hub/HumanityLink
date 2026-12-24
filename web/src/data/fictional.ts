@@ -3,11 +3,8 @@ import { DAY, type Capability, type Need, type Offer, type Place, type Slot, wor
 
 export const scenarioAt = Date.UTC(2026, 11, 24, 12)
 export const fictionalNotice = 'Simulated. All organizations, offers, needs, replies and deliveries in this world are fictional.'
-const organizations = [
-  'Avenkivu Learning Circle', 'Brindlefern Device Cooperative', 'Mapleferry Skills Circle', 'Mavunest Logistics Circle',
-  'Asterden Neighbour Circle', 'Lumenmora Access Circle', 'Kesavine Community Circle', 'Onyxfold Support Circle',
-] as const
 
+// Every partner is invented and works in one city. The name says where it is and what it does. See web/README.md for the name check.
 const school: Place = { ...places.MWI, siteId: 'mwi-mzuzu-district', city: 'Mzuzu district', power: false, internet: false }
 const family: Place = { ...places.TWN, power: true, internet: true }
 const elder: Place = { ...places.PHL, power: true, internet: true }
@@ -29,48 +26,84 @@ const featured: Need[] = [
     slots: [slot(elder, 'visit', 'home-help', 1, 5, ['ceb'])] },
 ]
 
-function offer(id: string, organization: number, capability: Capability, from: Place, details: Partial<Offer> = {}): Offer {
+function offer(id: string, org: string, capability: Capability, from: Place, details: Partial<Offer> = {}): Offer {
   return {
-    id, org: organizations[organization], kind: 'group', capability, quantity: 1, from, remote: false, reach: [],
+    id, org, kind: 'group', capability, quantity: 1, from, remote: false, reach: [],
     readyInDays: 1, languages: ['en'], cost: 0, reliability: 96, vetted: false, ...details,
   }
 }
+const wideInput = (plug: string) => ({ electrical: { plug, input: [100, 240] as [number, number] } })
 
+const mzuzu = {
+  hall: 'Mzuzu Study Hall', parcels: 'Mzuzu Parcel Desk', power: 'Mzuzu Power Share', language: 'Mzuzu Language Helpers',
+  companions: 'Mzuzu Class Companions', reading: 'Mzuzu Reading Corner', tools: 'Mzuzu Tool Share',
+}
 const supportsSchool = { reach: ['MWI'] }
 const schoolOffers = [
-  offer('taipei-laptops', 1, 'laptop', places.TWN, { ...supportsSchool, kind: 'company', reliability: 100, quantity: 12, readyInDays: 2, electrical: { plug: 'A', input: [100, 120] } }),
-  offer('london-laptops', 6, 'laptop', places.GBR, { ...supportsSchool, quantity: 12, readyInDays: 2, electrical: { plug: 'G', input: [100, 240] } }),
-  offer('mzuzu-laptops', 7, 'laptop', school, { quantity: 10, reliability: 88, electrical: { plug: 'G', input: [100, 240] } }),
-  offer('nairobi-laptops', 5, 'laptop', places.KEN, { ...supportsSchool, quantity: 4, reliability: 88, electrical: { plug: 'G', input: [100, 240] } }),
-  offer('mzuzu-room', 0, 'room', school, { reliability: 99 }),
-  offer('mzuzu-library-room', 7, 'room', school, { reliability: 90 }),
-  offer('boston-class', 2, 'teaching', places.USA, { remote: true, quantity: 100, hours: [8, 13], reliability: 99, readyInDays: 0 }),
-  offer('toronto-class', 5, 'teaching', places.CAN, { remote: true, quantity: 100, hours: [8, 13], reliability: 92 }),
-  offer('mzuzu-adapters', 3, 'plug-adapter', school, { quantity: 12, conversion: { plug: 'A', socket: 'G' }, reliability: 100, cost: 2 }),
-  offer('mzuzu-adapters-spare', 6, 'plug-adapter', school, { quantity: 12, conversion: { plug: 'A', socket: 'G' }, cost: 3, reliability: 90 }),
-  offer('mzuzu-converters', 5, 'voltage-converter', school, { quantity: 12, conversion: { from: 230, to: 120 }, reliability: 100, cost: 3 }),
-  offer('mzuzu-converters-spare', 7, 'voltage-converter', school, { quantity: 12, conversion: { from: 230, to: 120 }, cost: 5, reliability: 91 }),
-  offer('mzuzu-power', 6, 'power', school, { readyInDays: 2, cost: 22 }),
-  offer('mzuzu-power-spare', 0, 'power', school, { readyInDays: 3, reliability: 90 }),
-  offer('mzuzu-internet', 7, 'internet', school, { readyInDays: 3 }),
-  offer('mzuzu-internet-spare', 5, 'internet', school, { readyInDays: 4, reliability: 90 }),
-  offer('london-screen', 3, 'screen', places.GBR, { ...supportsSchool, electrical: { plug: 'G', input: [220, 240] }, reliability: 99 }),
-  offer('mzuzu-screen-spare', 6, 'screen', school, { reliability: 91 }),
-  offer('mzuzu-interpreter', 0, 'interpreter', school, { languages: ['en', 'ny'] }),
-  offer('mzuzu-interpreter-spare', 4, 'interpreter', school, { languages: ['en', 'ny'], reliability: 91 }),
-  offer('mzuzu-receiver', 3, 'receiver', school, { vetted: true }),
-  offer('mzuzu-receiver-spare', 7, 'receiver', school, { reliability: 90 }),
-  offer('mzuzu-companion', 4, 'local-companion', school, { vetted: true, languages: ['ny', 'en'] }),
+  offer('taipei-laptops', 'Taipei Laptop Reuse', 'laptop', places.TWN, { ...supportsSchool, kind: 'company', reliability: 100, quantity: 12, readyInDays: 2, electrical: { plug: 'A', input: [100, 120] } }),
+  offer('london-laptops', 'London Computer Library', 'laptop', places.GBR, { ...supportsSchool, quantity: 12, readyInDays: 2, ...wideInput('G') }),
+  offer('nairobi-laptops', 'Nairobi Equipment Swap', 'laptop', places.KEN, { reach: ['MWI', 'KEN'], quantity: 12, reliability: 88, ...wideInput('G') }),
+  offer('boston-class', 'Boston Webcam Classroom', 'teaching', places.USA, { remote: true, quantity: 100, hours: [8, 13], reliability: 99, readyInDays: 0 }),
+  offer('toronto-class', 'Toronto Webcam Classroom', 'teaching', places.CAN, { remote: true, quantity: 100, hours: [8, 13], reliability: 92 }),
+  offer('mzuzu-room', mzuzu.hall, 'room', school, { reliability: 99 }),
+  offer('mzuzu-screen', mzuzu.hall, 'screen', school, { reliability: 95, ...wideInput('G') }),
+  offer('mzuzu-receiver', mzuzu.parcels, 'receiver', school, { vetted: true }),
+  offer('mzuzu-adapters', mzuzu.parcels, 'plug-adapter', school, { quantity: 12, conversion: { plug: 'A', socket: 'G' }, reliability: 100, cost: 2 }),
+  offer('mzuzu-converters', mzuzu.parcels, 'voltage-converter', school, { quantity: 12, conversion: { from: 230, to: 120 }, reliability: 100, cost: 3 }),
+  offer('mzuzu-power', mzuzu.power, 'power', school, { readyInDays: 2, cost: 22 }),
+  offer('mzuzu-internet', mzuzu.power, 'internet', school, { readyInDays: 3 }),
+  offer('mzuzu-interpreter', mzuzu.language, 'interpreter', school, { languages: ['en', 'ny'] }),
+  offer('mzuzu-companion', mzuzu.companions, 'local-companion', school, { vetted: true, languages: ['ny', 'en'] }),
+  // Others who could step in. Nobody else in Mzuzu can be the companion.
+  offer('mzuzu-room-spare', mzuzu.reading, 'room', school, { reliability: 90 }),
+  offer('mzuzu-screen-spare', mzuzu.reading, 'screen', school, { reliability: 91, ...wideInput('G') }),
+  offer('mzuzu-interpreter-spare', mzuzu.reading, 'interpreter', school, { languages: ['en', 'ny'], reliability: 91 }),
+  offer('mzuzu-receiver-spare', mzuzu.tools, 'receiver', school, { reliability: 90 }),
+  offer('mzuzu-adapters-spare', mzuzu.tools, 'plug-adapter', school, { quantity: 12, conversion: { plug: 'A', socket: 'G' }, cost: 3, reliability: 90 }),
+  offer('mzuzu-converters-spare', mzuzu.tools, 'voltage-converter', school, { quantity: 12, conversion: { from: 230, to: 120 }, cost: 5, reliability: 91 }),
+  offer('mzuzu-power-spare', mzuzu.tools, 'power', school, { readyInDays: 3, reliability: 90 }),
+  offer('mzuzu-internet-spare', mzuzu.tools, 'internet', school, { readyInDays: 4, reliability: 90 }),
+  // A better record than the projector in Mzuzu, but it would have to be shipped.
+  offer('london-screen', 'London Computer Library', 'screen', places.GBR, { ...supportsSchool, electrical: { plug: 'G', input: [220, 240] }, reliability: 99 }),
 ]
 const householdOffers = [
-  offer('taipei-home-laptop', 1, 'laptop', family, { electrical: { plug: 'A', input: [100, 240] } }),
-  offer('taipei-laptop-spare', 6, 'laptop', family, { electrical: { plug: 'B', input: [100, 240] }, reliability: 90 }),
-  offer('taipei-orientation', 2, 'teaching', family, { quantity: 3, languages: ['zh'] }),
-  offer('taipei-orientation-spare', 0, 'teaching', family, { quantity: 3, languages: ['zh'], reliability: 89 }),
-  offer('cebu-home-help', 4, 'home-help', elder, { languages: ['ceb'] }),
-  offer('cebu-home-help-spare', 6, 'home-help', elder, { languages: ['ceb'], reliability: 90 }),
-  offer('cebu-companion', 7, 'local-companion', elder, { languages: ['ceb'], vetted: true }),
-  offer('cebu-companion-spare', 0, 'local-companion', elder, { languages: ['ceb'], vetted: true, reliability: 89 }),
+  offer('taipei-home-laptop', 'Taipei Laptop Reuse', 'laptop', family, { kind: 'company', ...wideInput('A') }),
+  offer('taipei-laptop-spare', 'Taipei Study Corner', 'laptop', family, { ...wideInput('B'), reliability: 90 }),
+  offer('taipei-orientation', 'Taipei Home Tutors', 'teaching', family, { quantity: 3, languages: ['zh'] }),
+  offer('taipei-orientation-spare', 'Taipei Study Corner', 'teaching', family, { quantity: 3, languages: ['zh'], reliability: 89 }),
+  offer('cebu-home-help', 'Cebu Home Helpers', 'home-help', elder, { languages: ['ceb'] }),
+  offer('cebu-home-help-spare', 'Cebu Neighbour Visits', 'home-help', elder, { languages: ['ceb'], reliability: 90 }),
+  offer('cebu-companion', 'Cebu Visit Companions', 'local-companion', elder, { languages: ['ceb'], vetted: true }),
+  offer('cebu-companion-spare', 'Cebu Neighbour Visits', 'local-companion', elder, { languages: ['ceb'], vetted: true, reliability: 89 }),
+]
+
+// Help for requests people write themselves. A group in Kisumu can be served from abroad once its hidden pieces are found.
+// Mzuzu stays short of a second vetted companion on purpose, as the example that cannot be finished.
+const kisumu: Place = { ...places.KEN, siteId: 'ken-kisumu', city: 'Kisumu' }
+const askedOffers = [
+  offer('utrecht-laptops', 'Utrecht Repair Studio', 'laptop', places.NLD, { quantity: 30, reach: ['KEN'], readyInDays: 4, reliability: 94, ...wideInput('C') }),
+  offer('cape-town-class', 'Cape Town Lesson Share', 'teaching', places.ZAF, { remote: true, quantity: 60, hours: [8, 18], reliability: 88 }),
+  offer('kisumu-room', 'Kisumu Study Room', 'room', kisumu),
+  offer('kisumu-internet', 'Kisumu Study Room', 'internet', kisumu, { readyInDays: 3 }),
+  offer('kisumu-interpreter', 'Kisumu Study Room', 'interpreter', kisumu, { languages: ['en', 'sw', 'luo'] }),
+  offer('kisumu-power', 'Kisumu Equipment Share', 'power', kisumu, { readyInDays: 2, cost: 18 }),
+  offer('kisumu-screen', 'Kisumu Equipment Share', 'screen', kisumu, wideInput('G')),
+  offer('kisumu-adapters', 'Kisumu Equipment Share', 'plug-adapter', kisumu, { quantity: 30, conversion: { plug: 'C', socket: 'G' }, cost: 2 }),
+  offer('kisumu-receiver', 'Kisumu Welcome Desk', 'receiver', kisumu),
+  offer('kisumu-companion', 'Kisumu Welcome Desk', 'local-companion', kisumu, { vetted: true, languages: ['sw', 'en'] }),
+]
+
+// One gap is left open on purpose, so an offer a visitor types can finish a plan. No laptop in this world can go to Bogotá.
+const bogota: Place = { ...places.COL, power: true, internet: true }
+const openNeed: Need = {
+  id: 'community-col', story: 'A study group in Bogotá has a room and a teacher for its first digital skills class. It still needs twelve laptops.',
+  place: bogota, people: 12, urgency: 3, waitingDays: 14, audience: 'general', hours: [9, 17],
+  slots: [slot(bogota, 'main', 'laptop', 12), slot(bogota, 'room', 'room'), slot(bogota, 'classes', 'teaching', 12, 18, ['es'])],
+}
+const openOffers = [
+  offer('bogota-room', 'Bogotá Study Room', 'room', bogota, { reliability: 95 }),
+  offer('bogota-class', 'Bogotá Study Room', 'teaching', bogota, { quantity: 12, languages: ['es'] }),
+  offer('bogota-receiver', 'Bogotá Parcel Desk', 'receiver', bogota),
 ]
 
 const samples = [
@@ -80,8 +113,16 @@ const samples = [
   ['library volunteers need a connection for a public orientation session', 'internet'],
   ['an adult learning group is setting up computers for a practice lab', 'laptop'],
 ] as const
+const hosts: Record<string, string> = {
+  AUS: 'Sydney Workshop Share', BRA: 'São Paulo Lesson Share', CAN: 'Toronto Projector Share', CHL: 'Santiago Workshop Share',
+  DEU: 'Berlin Workshop Share', ESP: 'Madrid Lesson Share', FRA: 'Paris Projector Share', GBR: 'London Computer Library',
+  GHA: 'Accra Laptop Share', IND: 'Bengaluru Workshop Share', JPN: 'Osaka Lesson Share', KEN: 'Nairobi Equipment Swap',
+  KOR: 'Seoul Workshop Share', MEX: 'Guadalajara Laptop Share', NLD: 'Utrecht Repair Studio', NZL: 'Wellington Lesson Share',
+  SGP: 'Singapore Projector Share', USA: 'Boston Workshop Share', ZAF: 'Cape Town Lesson Share',
+}
 const otherCountries = countryCodes.filter(country => !['MWI', 'TWN', 'PHL'].includes(country))
 const otherNeeds = otherCountries.slice(0, 15).map((country, index): Need => {
+  if (country === 'COL') return openNeed
   const [story, capability] = samples[index % samples.length]
   const place = { ...places[country], power: true, internet: true }
   const title = story[0].toUpperCase() + story.slice(1)
@@ -93,16 +134,17 @@ const otherNeeds = otherCountries.slice(0, 15).map((country, index): Need => {
 })
 
 const otherOffers = otherCountries.flatMap((country, index) => {
+  if (country === 'COL') return openOffers
   const from = places[country]
   const primary = samples[index % samples.length][1]
   const capabilities: Capability[] = index < 9 ? [primary, 'room', 'laptop'] : [primary, 'room']
   return capabilities.map((capability, offset) => offer(
-    `local-${country.toLowerCase()}-${offset}`, (index + offset) % organizations.length, capability, from,
+    `local-${country.toLowerCase()}-${offset}`, hosts[country], capability, from,
     { quantity: capability === 'laptop' ? 4 : 1, readyInDays: 1 + (index + offset) % 5,
       reliability: 90 + (index + offset) % 9, cost: offset * 4,
-      electrical: capability === 'laptop' ? { plug: from.plugs[0], input: [100, 240] } : undefined },
+      electrical: ['laptop', 'screen'].includes(capability) ? { plug: from.plugs[0], input: [100, 240] } : undefined },
   ))
 })
 
 export const featuredIds = featured.map(need => need.id)
-export const fictionalWorld = worldSchema.parse({ at: scenarioAt, needs: [...featured, ...otherNeeds], offers: [...schoolOffers, ...householdOffers, ...otherOffers] })
+export const fictionalWorld = worldSchema.parse({ at: scenarioAt, needs: [...featured, ...otherNeeds], offers: [...schoolOffers, ...householdOffers, ...otherOffers, ...askedOffers] })

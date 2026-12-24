@@ -7,6 +7,7 @@ import {
   addOffer, applyReply, createReply, DAY, issueInvitation, places, readInvitation, readOffer, reportPartner, reviewFairness, reviewPlan,
   runSchema, sameSite, solveNeed, startRun, type Need, type Offer, type Plan, type Run,
 } from './index'
+import { policy } from './knowledge/policy'
 import { firstSession } from './knowledge/time'
 
 const secret = '25'.repeat(32)
@@ -42,21 +43,22 @@ describe('planning and independent checks', () => {
   })
 
   test('hidden display can itself require a shipped receiver, adapter and site power', () => {
-    const offers = schoolWorld.offers.filter(offer => !['taipei-laptops', 'london-laptops', 'nairobi-laptops'].includes(offer.id))
+    const site = schoolWorld.needs[0].place
+    const offers = schoolWorld.offers.filter(offer => !['taipei-laptops', 'nairobi-laptops', 'mzuzu-screen', 'mzuzu-screen-spare'].includes(offer.id))
       .map(offer => offer.id === 'london-screen' ? { ...offer, electrical: { plug: 'A', input: [100, 240] as [number, number] } } :
-        offer.id === 'mzuzu-laptops' ? { ...offer, quantity: 24 } : offer)
+        offer.id === 'london-laptops' ? { ...offer, from: site, quantity: 24 } : offer)
     const run = startRun({ ...schoolWorld, offers })
     const plan = findPlan(run)
     expect(plan.complete).toBe(true)
     expect(plan.slots.find(slot => slot.capability === 'receiver')?.trigger).toBe('london-screen')
-    expect(plan.slots.some(slot => slot.id === 'hidden:plug-adapter:hidden:screen:london-screen')).toBe(true)
+    expect(plan.slots.some(slot => slot.id === 'hidden:plug-adapter:hidden:screen:a')).toBe(true)
   })
 
   test('a Boston provider shifts an hour in UTC when IANA daylight saving starts', () => {
     const need = { ...schoolWorld.needs[0], hours: [8, 18] as [number, number] }
     const teacher = schoolWorld.offers.find(offer => offer.id === 'boston-class')!
-    const winter = Date.UTC(2026, 0, 10)
-    const summer = Date.UTC(2026, 6, 10)
+    const winter = Date.UTC(2026, 0, 12)
+    const summer = Date.UTC(2026, 6, 13)
     expect(firstSession(winter, winter + DAY, need, teacher)).toBe(winter + 13 * 3_600_000)
     expect(firstSession(summer, summer + DAY, need, teacher)).toBe(summer + 12 * 3_600_000)
     expect(firstSession(summer, summer + DAY, { ...need, hours: [8, 12] }, teacher)).toBeUndefined()
@@ -217,11 +219,12 @@ test('branch and bound matches a direct quantity enumeration on 40 finite resour
         const gaps = [wanted[0] - a - b - c, wanted[1] - x - y - z]
         if (gaps.some(gap => gap < 0)) continue
         values.push([
-          gaps.filter(gap => gap > 0).length, gaps.filter(gap => gap > 0).length, gaps[0] + gaps[1],
+          gaps.filter(gap => gap > 0).length, gaps[0] + gaps[1], 0, 0,
+          counts.reduce((sum, amount, i) => sum + amount * Number(offers[i].reliability < policy.reliable), 0), 0,
           counts.reduce((sum, amount, i) => sum + amount * (100 - offers[i].reliability), 0),
           counts.filter(amount => amount > 0).length,
           counts.reduce((sum, amount, i) => sum + amount * offers[i].cost, 0),
-          Math.max(0, ...offers.filter((_, i) => counts[i] > 0).map(offer => offer.readyInDays)), 0,
+          Math.max(0, ...offers.filter((_, i) => counts[i] > 0).map(offer => offer.readyInDays)),
         ])
       }
     }
@@ -244,9 +247,9 @@ test('a new locally vetted offer repairs the missing school slot without droppin
   expect(findPlan(repaired).pieces).toContainEqual(confirmed)
 })
 
-test('fictional scope has 18 needs, 80 offers, 23 countries and no one-offer school plan', () => {
+test('fictional scope has 18 needs, 90 offers, 23 countries and no one-offer school plan', () => {
   expect(fictionalWorld.needs).toHaveLength(18)
-  expect(fictionalWorld.offers).toHaveLength(80)
+  expect(fictionalWorld.offers).toHaveLength(90)
   expect(new Set(fictionalWorld.offers.map(offer => offer.from.country)).size).toBe(23)
   for (const offer of fictionalWorld.offers) expect(solveNeed(schoolWorld.needs[0], [offer], scenarioAt).complete).toBe(false)
 })
@@ -266,7 +269,7 @@ test('planning, risk and follow-up data carry localization inputs', () => {
   expect(trace.find(event => event.type === 'planned')?.data.assignmentCount).toBeGreaterThan(0)
   const plug = trace.flatMap(event => event.data.findings ?? []).find(finding => finding.code === 'plug')
   expect(plug).toMatchObject({ slotId: 'devices', offerId: 'taipei-laptops', reason: 'unmet-dependency',
-    params: { dependencySlotId: 'hidden:plug-adapter:devices:taipei-laptops', required: 12, allocated: 0 } })
+    params: { dependencySlotId: 'hidden:plug-adapter:devices:a', required: 12, allocated: 0 } })
   const partner = partnerOf(schoolRun, 'taipei-laptops')
   const accepted = respond(schoolRun, partner, 'accept')
   expect(accepted.events.slice(-2).map(event => [event.type, event.data.partner])).toEqual([['invited', partner], ['accepted', partner]])
