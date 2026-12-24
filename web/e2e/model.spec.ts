@@ -1,17 +1,20 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { needUnits } from '../src/engine/search/need-units'
+import { audit } from './a11y'
+import { example, savedState, setLang } from './helpers'
 
-// The browser's /api/read-offer is replaced by a fake. No test calls OpenAI.
+// `/api` is replaced by a fake in this file. No test calls OpenAI, so nothing here says how well a real model reads.
 const text = 'We have 40 used laptops in Taipei, ready in two weeks.'
-type Reply = { status?: number; body?: unknown; delayMs?: number }
+const model = 'gpt-6-luna'
+const answer = (fields: object) => ({ mode: 'model', model, fields })
+const filled = { capability: 'laptop', quantity: 40, country: 'TWN', readyInDays: 14 }
+interface Reply { status?: number; body?: unknown; delayMs?: number }
 
-async function fakeApi(page: Page, reply?: Reply) {
+async function fakeApi(page: Page, endpoint: 'read-offer' | 'read-need', reply?: Reply) {
   const posts: string[] = []
-  await page.route('**/api/read-offer', async route => {
+  await page.route(`**/api/${endpoint}`, async route => {
     const request = route.request()
-    if (request.method() === 'GET') {
-      return route.fulfill(reply ? { json: { enabled: true, model: 'gpt-6-luna' } } : { json: { enabled: false, model: null } })
-    }
+    if (request.method() === 'GET') return route.fulfill({ json: { model: reply ? model : null } })
     posts.push(request.postData() ?? '')
     if (reply?.delayMs) await new Promise(resolve => setTimeout(resolve, reply.delayMs))
     return route.fulfill({ status: reply?.status ?? 200, json: reply?.body ?? {} }).catch(() => undefined)
@@ -19,82 +22,164 @@ async function fakeApi(page: Page, reply?: Reply) {
   return posts
 }
 
-test('without a model the page says nothing about OpenAI and reads with the built-in rules', async ({ page }) => {
-  await fakeApi(page)
-  await page.goto('/give')
-  await page.getByRole('textbox', { name: 'What can you give?' }).fill(text)
-  await expect(page.getByText(/OpenAI/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Read it' }).click()
-  await expect(page.getByText('Read by built-in rules')).toBeVisible()
-  await expect(page.getByLabel('How many')).toHaveValue('40')
+test.describe('an offer', () => {
+  const box = (page: Page) => page.getByRole('textbox', { name: 'We can give' })
+  const read = (page: Page) => page.getByRole('button', { name: 'Fill it in for me' })
+
+  test('without a model the page says nothing about OpenAI and the built-in rules read', async ({ page }) => {
+    const posts = await fakeApi(page, 'read-offer')
+    await page.goto('/give')
+    await box(page).fill(text)
+    await expect(page.getByText(/OpenAI/)).toHaveCount(0)
+    await read(page).click()
+    await expect(page.getByText('Read by built-in rules')).toBeVisible()
+    await expect(page.getByLabel('How many')).toHaveValue('40')
+    expect(posts).toEqual([])
+  })
+
+  test('with a model the notice shows, the model reads, and unclear boxes stay empty', async ({ page }) => {
+    const posts = await fakeApi(page, 'read-offer', { body: answer({ ...filled, quantity: null }) })
+    await page.goto('/give')
+    await expect(page.getByText('Your words go to OpenAI (GPT-6 Luna) to be read. Leave out names, phone numbers and emails.')).toBeVisible()
+    await box(page).fill(text)
+    expect(posts).toEqual([])
+    await read(page).click()
+    await expect(page.getByText('Read by GPT-6 Luna')).toBeVisible()
+    expect(JSON.parse(posts[0])).toEqual({ text, consent: true })
+    await expect(page.getByLabel('How many')).toHaveValue('')
+    await expect(page.getByLabel('How many')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  for (const [what, reply] of [['breaks the schema', { body: answer({ ...filled, capability: 'unicorn' }) }], ['is an error', { status: 504, body: { error: 'timeout' } }]] as const) {
+    test(`an answer that ${what} is replaced by the rules, and the page says so`, async ({ page }) => {
+      await fakeApi(page, 'read-offer', reply)
+      await page.goto('/give')
+      await box(page).fill(text)
+      await read(page).click()
+      await expect(page.getByText('Read by built-in rules')).toBeVisible()
+      await expect(page.getByText('The model could not read this, so the built-in rules did.')).toBeVisible()
+      await expect(page.getByLabel('How many')).toHaveValue('40')
+    })
+  }
+
+  test('contact details are stopped in the browser, and again when only the server finds them', async ({ page }) => {
+    const posts = await fakeApi(page, 'read-offer', { status: 422, body: { error: 'personal-details', found: ['phone'] } })
+    await page.goto('/give')
+    await expect(page.locator('.give .notice')).toBeVisible()
+    for (const [sentence, sent] of [['We have 40 laptops in Taipei, mail class@example.org.', 0], [text, 1]] as const) {
+      await box(page).fill(sentence)
+      await read(page).click()
+      await expect(page.getByRole('heading', { name: 'Please take out personal details' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Is this right?' })).toHaveCount(0)
+      expect(posts).toHaveLength(sent)
+      await page.getByRole('button', { name: 'Change the words' }).click()
+      await expect(box(page)).toBeFocused()
+    }
+  })
+
+  test('when the server finds no live offer, the page does not blame the model', async ({ page }) => {
+    await fakeApi(page, 'read-offer', { body: { mode: 'rules', reason: 'not-live' } })
+    await page.goto('/give')
+    await box(page).fill(text)
+    await read(page).click()
+    await expect(page.getByText('Read by built-in rules')).toBeVisible()
+    await expect(page.getByText('The model could not read this')).toHaveCount(0)
+  })
+
+  test('waiting is shown and can be cancelled', async ({ page }) => {
+    await fakeApi(page, 'read-offer', { delayMs: 8000, body: answer(filled) })
+    await page.goto('/give')
+    await box(page).fill(text)
+    await read(page).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Reading with GPT-6 Luna' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(read(page)).toBeEnabled()
+    await expect(page.getByRole('heading', { name: 'Is this right?' })).toHaveCount(0)
+  })
 })
 
-test('with a model the notice shows, the model reads, and unclear fields stay empty', async ({ page }) => {
-  const posts = await fakeApi(page, { body: { mode: 'model', model: 'gpt-6-luna', fields: { capability: 'laptop', quantity: null, country: 'TWN', readyInDays: 14 }, usage: { input: 1, output: 1 } } })
-  await page.goto('/give')
-  await expect(page.getByText(/sent to OpenAI \(GPT-6 Luna\)/)).toBeVisible()
-  await page.getByRole('textbox', { name: 'What can you give?' }).fill(text)
-  await page.getByRole('button', { name: 'Read it' }).click()
-  await expect(page.getByText('Read by GPT-6 Luna')).toBeVisible()
-  expect(JSON.parse(posts[0])).toEqual({ text, consent: true })
-  await expect(page.getByLabel('How many')).toHaveValue('')
-  await expect(page.getByLabel('How many')).toHaveAttribute('aria-invalid', 'true')
-  await expect(page.getByLabel('A coordinator has vetted this group')).not.toBeChecked()
-})
+test.describe('a request', () => {
+  const words = example('abroad').text.en
+  // The server has already checked every quote, so its answer has the same shape as the built-in reader's.
+  const reading = {
+    form: { country: 'KEN', city: 'Kisumu', people: 12, audience: 'general', by: null, hours: [13, 17], languages: ['sw'], power: false, internet: false, items: [{ capability: 'laptop', quantity: 12, unit: needUnits.laptop }] },
+    issues: [], quotes: { city: 'Kisumu', people: '12 adults' },
+  }
+  const box = (page: Page) => page.getByRole('textbox', { name: 'What do you need?' })
 
-test('a model answer that breaks the schema is not used', async ({ page }) => {
-  await fakeApi(page, { body: { mode: 'model', model: 'gpt-6-luna', fields: { capability: 'unicorn', quantity: 4, country: 'TWN', readyInDays: 1 } } })
-  await page.goto('/give')
-  await page.getByRole('textbox', { name: 'What can you give?' }).fill(text)
-  await page.getByRole('button', { name: 'Read it' }).click()
-  await expect(page.getByText('Read by built-in rules')).toBeVisible()
-  await expect(page.getByText(/could not read this, so the built-in rules did/)).toBeVisible()
-})
+  test('with a model the notice shows first, the words are sent once, and the plan remembers who read them', async ({ page }) => {
+    const posts = await fakeApi(page, 'read-need', { body: { mode: 'model', model, reading } })
+    await page.goto('/')
+    await expect(page.locator('.composer .notice')).toHaveText('Your words go to OpenAI (GPT-6 Luna) to be read. Leave out names, phone numbers and emails.')
+    await box(page).fill(words)
+    expect(posts).toEqual([])
+    await page.getByRole('button', { name: 'Find the gaps' }).click()
+    await expect(page.getByText('Read by GPT-6 Luna')).toBeVisible()
+    expect(posts).toHaveLength(1)
+    expect(JSON.parse(posts[0])).toMatchObject({ text: words, consent: true })
+    // The model left the date open, so the person is asked for it.
+    await page.locator('.ask-panel').getByRole('button', { name: /30 days/ }).click()
+    await page.getByRole('button', { name: 'Fill the puzzle' }).click()
+    await expect(page.locator('.own-words')).toContainText('Read by GPT-6 Luna')
+    await expect.poll(async () => Object.values((await savedState(page)).asks ?? {}).map(ask => ask.readBy)).toEqual([model])
+  })
 
-test('a failing model falls back to the rules', async ({ page }) => {
-  await fakeApi(page, { status: 504, body: { error: 'timeout' } })
-  await page.goto('/give')
-  await page.getByRole('textbox', { name: 'What can you give?' }).fill(text)
-  await page.getByRole('button', { name: 'Read it' }).click()
-  await expect(page.getByText('Read by built-in rules')).toBeVisible()
-  await expect(page.getByLabel('How many')).toHaveValue('40')
-})
+  test('contact details and offers never leave the browser', async ({ page }) => {
+    const posts = await fakeApi(page, 'read-need', { body: { mode: 'model', model, reading } })
+    await page.goto('/ask')
+    for (const [sentence, heading] of [['We need 12 laptops in Kisumu. Mail class@example.org.', 'Please take out personal details'], ['We can give 12 laptops in Taipei, ready in 2 days.', /offer/i]] as const) {
+      await box(page).fill(sentence)
+      await page.getByRole('button', { name: 'Find the gaps' }).click()
+      await expect(page.locator('.ask-panel').getByRole('heading')).toHaveText(heading)
+      await page.getByRole('button', { name: 'Change the words' }).first().click()
+    }
+    expect(posts).toEqual([])
+  })
 
-test('waiting is shown and can be cancelled', async ({ page }) => {
-  await fakeApi(page, { delayMs: 8000, body: { mode: 'model', model: 'gpt-6-luna', fields: { capability: 'laptop', quantity: 40, country: 'TWN', readyInDays: 14 } } })
-  await page.goto('/give')
-  await page.getByRole('textbox', { name: 'What can you give?' }).fill(text)
-  await page.getByRole('button', { name: 'Read it' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Reading with GPT-6 Luna' })).toBeVisible()
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('button', { name: 'Read it' })).toBeEnabled()
-  await expect(page.getByRole('heading', { name: 'Is this right?' })).toHaveCount(0)
-})
+  for (const [what, reply] of [['is an error', { status: 502, body: { error: 'upstream' } }], ['has the wrong shape', { body: { mode: 'model', model, reading: { form: { country: 'XXX' } } } }]] as const) {
+    test(`an answer that ${what} is replaced by the rules`, async ({ page }) => {
+      await fakeApi(page, 'read-need', reply)
+      await page.goto('/ask')
+      await box(page).fill(words)
+      await page.getByRole('button', { name: 'Find the gaps' }).click()
+      await expect(page.getByText('Read by built-in rules')).toBeVisible()
+      await expect(page.getByText('The model could not read this, so the built-in rules did.')).toBeVisible()
+      await expect(page.locator('.read-tiles')).toContainText('Kisumu')
+    })
+  }
 
-test('the notice and the reading state are in Chinese too', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('humanitylink.lang', 'zh'))
-  await fakeApi(page, { body: { mode: 'model', model: 'gpt-6-luna', fields: { capability: 'laptop', quantity: 40, country: 'TWN', readyInDays: 14 } } })
-  await page.goto('/give')
-  await expect(page.getByText(/送到 OpenAI（GPT-6 Luna）處理/)).toBeVisible()
-  await page.getByRole('textbox').first().fill(text)
-  await page.getByRole('button', { name: '讀取內容' }).click()
-  await expect(page.getByText('由 GPT-6 Luna 讀取')).toBeVisible()
+  test('waiting can be cancelled and keeps the words', async ({ page }) => {
+    await fakeApi(page, 'read-need', { delayMs: 8000, body: { mode: 'model', model, reading } })
+    await page.goto('/ask')
+    await box(page).fill(words)
+    await page.getByRole('button', { name: 'Find the gaps' }).click()
+    await expect(page.getByText('Reading with GPT-6 Luna…')).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(box(page)).toHaveValue(words)
+  })
 })
 
 for (const lang of ['en', 'zh'] as const) {
-  test(`axe: Give page with a model on, waiting and answered, ${lang}, phone`, async ({ page }) => {
+  test(`axe 390 ${lang}: a model is on, waiting and answered`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.addInitScript(value => localStorage.setItem('humanitylink.lang', value), lang)
-    await fakeApi(page, { delayMs: 1500, body: { mode: 'model', model: 'gpt-6-luna', fields: { capability: 'laptop', quantity: null, country: 'TWN', readyInDays: 14 } } })
+    await setLang(page, lang)
+    await fakeApi(page, 'read-offer', { delayMs: 2500, body: answer({ ...filled, quantity: null }) })
+    await fakeApi(page, 'read-need', { delayMs: 60_000 })
     await page.goto('/give')
-    await page.getByRole('textbox').first().fill(text)
-    await page.locator('.field-foot .btn-primary').click()
+    await page.locator('.give textarea').fill(text)
+    await expect(page.locator('.give .notice')).toContainText('GPT-6 Luna')
+    await page.locator('.give-grid .btn-primary').click()
     await page.locator('.reading').waitFor()
-    const waiting = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa', 'best-practice']).analyze()
-    expect(waiting.violations.map(item => item.id)).toEqual([])
+    const problems = await audit(page, 'offer waiting')
     await page.locator('.read-by').waitFor()
-    const done = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa', 'best-practice']).analyze()
-    expect(done.violations.map(item => item.id)).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await expect(page.locator('.read-by')).toContainText('GPT-6 Luna')
+    problems.push(...await audit(page, 'offer read'))
+    await page.goto('/ask')
+    await expect(page.locator('.composer .notice')).toContainText('GPT-6 Luna')
+    problems.push(...await audit(page, 'request notice'))
+    await page.locator('.example-chip').first().click()
+    await page.locator('.ask-reading').waitFor()
+    problems.push(...await audit(page, 'request waiting'))
+    expect(problems, problems.join('\n')).toEqual([])
   })
 }
