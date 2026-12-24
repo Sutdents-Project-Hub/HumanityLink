@@ -16,7 +16,7 @@ A rural school wants to teach computing to 100 students. A company in Taipei has
 
 ## What the product does
 
-1. **See the need.** A globe with needs around the world. Open one to see it as a puzzle with empty pieces.
+1. **See the need.** Open one, or write your own in a sentence and confirm what was read. It is a puzzle with empty pieces.
 2. **Assemble.** The swarm fills pieces with offers from different countries, and finds **hidden pieces** nobody asked for: plug adapters for donated laptops, an interpreter for a remote teacher, a class time that is daytime in both places.
 3. **Review.** Another agent rejects plans that look complete but would fail, or that take help from a more urgent need.
 4. **Confirm.** Each partner opens a link, sees only their piece and accepts or declines.
@@ -34,7 +34,7 @@ It differs from CivicBridge, the team's WAICY project, which matches one volunte
 
 | Must work for the submission | Only if time remains | Out of scope |
 | --- | --- | --- |
-| Globe, three stories and 18 needs, 90 offers, multi-partner solver, hidden pieces, fairness review, partner links, drop-out replanning, asking for and offering help in free text, experiment, English and Traditional Chinese | Language model reading of needs and offers, on-device multilingual matching, Hermes board sync | Real organizations, payments, contacting anyone, accounts, medical advice, personal data |
+| Globe, three stories and 18 needs, 113 offers, multi-partner solver, hidden pieces, fairness review, partner links, drop-out replanning, asking for and offering help in free text, experiment, English and Traditional Chinese | Language model reading of needs and offers, on-device multilingual matching, Hermes board sync | Real organizations, payments, contacting anyone, accounts, medical advice, personal data |
 
 ## Acceptance
 

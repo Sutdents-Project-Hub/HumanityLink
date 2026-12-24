@@ -34,7 +34,7 @@ The same five steps are the video. Record at normal speed, start on the problem 
 | Are the organizations real? | No. They are fictional and labelled. Each works in one city, and its name says what it does there. Country indicators are real. |
 | Why not simply search? | Search returns offers. It does not notice that the plugs, hours or language do not fit, or join five partners into one plan. |
 | Why does the projector come from Mzuzu and not from London? | Nearby help comes first once a partner is reliable enough. Help travels only when nobody closer can give it. |
-| Where is the AI? | Separate agents find needs, find resources, plan, review and follow up on a shared board. Reviewer's objections decide what Planner looks for next, and the event log shows each one. Name any model that was switched on in the video. |
+| Where is the AI? | Five helpers find needs, find resources, plan, review and follow up on a shared board. Reviewer's objections decide what Planner looks for next, and the event log shows each one. This part is ordinary code that repeats exactly, and the page says so. A language model, when it is on, only reads what people write. Name any model that was switched on in the video. |
 | Who checks that a partner can be trusted? | Real use needs identity checks and safeguarding by a local organization. This prototype does not provide them. |
 | How is it different from CivicBridge? | CivicBridge matches one volunteer with one activity. This combines goods, people, places and connection from several partners. No shared code. |
 

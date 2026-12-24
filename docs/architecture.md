@@ -42,14 +42,26 @@ type Event = { seq; at; agent; type; taskId; status; message; data }   // append
 
 This is a summary. The Zod schemas in `web/src/engine/model.ts` are the exact definition, and [the engine README](../web/src/engine/README.md) describes each function. Two places count as the same site when country and `siteId` match, never because their display names look alike. Event `data` carries counts, partner names and finding codes, so both languages are written from data. `message` is an English fallback.
 
-**Dates.** Days are calendar days at the site, counted from the day planning started, so a day number and a date always agree. A promised date holds until that day is over.
+### Dates and classes
+
+There are two kinds of time.
+
+- **A date.** Help that is not a class is promised for a date at the site. Preparation counts calendar days there. A promise or a deadline holds until that day is over at the site, whatever the hour in the giver's country. Days are numbered from the day planning started, so a day number and a date always agree.
+- **An exact time.** A class starts and ends at an exact time and ends before its deadline. Invitations also open and close at an exact time.
+
+Every class gets a full hour, whether the teacher is there in person or remote:
+
+1. It falls on a later date than everything the class needs: the teacher, the equipment, the room and any helpers. Help promised for Tuesday may come on Tuesday evening, so the class is on Wednesday at the earliest.
+2. It is on a weekday at the site, unless the people there say weekends work, and inside the hours the site is open.
+3. When the teacher is remote, it is also daytime for both sides, between 8:00 and 18:00, and inside the hours the teacher gave. A teacher in person who gave hours must be free too.
+4. The search compares the edges of these periods and no fixed grid, so places 15 or 45 minutes apart find an hour. It converts local clocks through the IANA time-zone data, so a change to summer time does not shift a class.
 
 ## Hidden pieces
 
 Dependency rules look at the need, the place and the chosen offers, then open new slots. Each slot carries its reason. Rules are data, with a source or a stated assumption.
 
 - Laptops and screens need power that fits: plug type, voltage range, electricity access. Both must state their plug and input voltage. A converter fits when its output is inside the range the equipment accepts.
-- A remote class needs power, a connection, a screen, and an hour that is daytime for both sides. Classes fall on weekdays at the site unless the people there say weekends work.
+- A remote class needs power, a connection and a screen. Every class needs an hour the site can use, see [Dates and classes](#dates-and-classes).
 - A teacher and learners without a shared language need an interpreter or a bilingual helper.
 - Goods that cross a border need a local receiver and extra days.
 - Work with children or older people at home needs a vetted local partner present. One person cannot be both the helper and the companion.
@@ -78,11 +90,16 @@ One need is solved by branch and bound. Each search stops after a fixed 4,000 st
 - If taking unconfirmed help from a less urgent need finishes a more urgent one, the help moves and the less urgent need is planned again.
 - A plan that cannot be finished gives up unconfirmed help that would finish another need.
 
-Both stop after a fixed number of rounds. Confirmed help never moves. If moving it would finish a more urgent need, a `kept` event says so and leaves the decision to a person.
+Both stop after a fixed number of rounds. Confirmed help never moves. If moving it would finish a more urgent need, a `kept` event says so and leaves the decision to a person. This includes the case where only the confirmed help of several partners together would do it.
 
 **Repair.** When a partner drops out or declines, only what they already delivered stays. Accepted and delivered pieces of other partners are fixed, and a confirmed partner may be asked for more. Unanswered pieces stay if they are still needed and can still arrive, with dates counted from today. Hidden pieces nobody needs any more are released, and a confirmed partner in that position is reported to a person. Every changed plan is then checked again next to all the others.
 
-**Known limit.** Forty remote teachers who share no hour with the site, with a deadline 180 days away, take several seconds to rule out. No plan in the demo or experiment comes close.
+**Asking and answering.** An invitation is only as good as the plan behind it, so the plan is checked at the moment it matters:
+
+- Before a link is made, dates that no longer hold are worked out again from now, and Reviewer checks the whole plan. If the same team can no longer do it, no link is made and the person reads why.
+- A reply counts only for an invitation that this run sent, and only once. Before an acceptance is stored, everything that the help relies on must still be able to come in time.
+- Someone who declines, withdraws or fails to deliver is not asked again for that need. This is stored for the partner, so a new offer from them does not bring them back. A person can readmit them.
+- A saved run is data that may have been changed. When it is opened, Reviewer checks every plan against the world and the other plans. A plan that fails is blocked, and its events say why.
 
 ## Agents
 
@@ -92,21 +109,23 @@ Both stop after a fixed number of rounds. Confirmed help never moves. If moving 
 | Resource finder | Reads offers, finds candidates by capability, place, language and time | Contacts anyone |
 | Planner | Assembles partners and opens hidden slots | Approves its own plan |
 | Reviewer | Recalculates quantity, dates, power, language, hours, cost and what is missing from raw data, next to all other plans, and whether a more urgent need loses out | Repairs the plan |
-| Follow-up | Tracks replies and delivery, reopens only failed pieces | Marks something delivered without a reply |
+| Follow-up | Sends invitations for a plan that still holds, tracks replies and delivery, reopens only failed pieces | Marks something delivered without a reply |
 | Coordinator | Moves cards, returns failed reviews with the reason, stops after five tries and asks a person | Invents results |
 
 The first plan is built only from what was asked. Reviewer's rejection, such as "Plugs do not fit in Malawi", goes back to Planner, which opens the kinds of hidden piece the findings name and searches again. The next `planned` event lists those findings in `answers` and the assignments added and dropped in `changes`. The fifth try opens every kind at once. The demo world never needs more than two tries, and the 200 experiment worlds never more than three. Repairs search once with every kind open.
 
 ## Interface
 
-Screens, in `src/pages/`: World, Needs, Need, Plan, Partner, Give, Results. A small history router gives each its own address. Everything except World loads on demand.
+Screens, in `src/pages/`: World, Ask, Needs, Need, Plan, Partner, Give, Results. A small history router gives each its own address. Everything except World loads on demand.
 
-- **Worker.** `src/engine/worker.ts` is a request/response worker: `start` (rebases the fictional world to the current minute, runs planning), `load`, `invite`, `readInvite`, `reply`, `apply`, `report`, `readOffer`, `addOffer`. The main thread imports only engine types, so Zod and the hashing library stay out of the first-load bundle.
-- **State.** `app/store.ts` keeps the run, which needs were built, replay epochs, puzzle layout and issued invitations in local storage (`humanitylink.state.v2`). The coordinator secret has its own key. A partner page in the same browser hands its reply over through an inbox key and the `storage` event. From another browser the reply is a link or pasted text.
-- **Replay director.** `app/director.ts` turns the finished event list into frames: one speaker, one sentence, one puzzle state. Text is built from event `type`, `data` and finding `code`; the engine `message` is only a fallback. The engine's `planned` event gained an optional `assignments` list so the first, rejected plan can be drawn. Chinese sentences are supplied by id from `src/i18n/zh.ts`.
-- **Puzzle.** `app/view.ts` derives piece states from plans. A known piece keeps its cell. A new piece takes the cell of a retired piece of the same capability, so a replacement changes one piece. Retired pieces become "not needed".
-- **Globe.** d3-geo orthographic SVG, imperative per-frame updates, `touch-action: pan-y` so a drag rotates without blocking page scroll, button controls, and a list view with the same actions. Pins are not focusable; the list is the accessible equivalent.
-- **Results.** `app/results.ts` reads `bench/results/*.json` with `import.meta.glob`, checks their shape, and shows one question at a time: a chart first, then a data table. Losses are listed.
+- **Worker.** `src/engine/worker.ts` is a request/response worker: `start` (rebases the fictional world to the current minute, runs planning), `load` (checks a saved run with `recheckRun`), `refresh` (new dates when a planned day has passed), `repair`, `readmit`, `invite`, `readInvite`, `reply`, `apply`, `report`, `readNeed`, `acceptNeed`, `checkNeed`, `addNeed`, `removeNeed`, `keystone`, `readOffer`, `checkForm`, `siteFacts` and `addOffer`. The main thread imports engine types and one list of units, so Zod and the hashing library stay out of the first-load bundle.
+- **State.** `app/store.ts` keeps the run, which needs were built, replay epochs, puzzle layout, issued invitations and the words of requests written here in local storage (`humanitylink.state.v3`). `app/ask.ts` keeps the request being written in session storage. The coordinator secret has its own key. A partner page in the same browser hands its reply over through an inbox key and the `storage` event. From another browser the reply is a link or pasted text. Changes run one at a time, across tabs through the Web Locks API, and each starts from the newest saved run. A saved run that `load` refuses is dropped with a message.
+- **Links.** `app/links.ts` hides an invitation once the planner would refuse it: the offer, amount or dates have changed, somebody has answered, or its time is over. The planner still checks every reply itself. When asking or answering is refused, the page gives the reason and, where it helps, a button that runs `repair`.
+- **Help that does not fit.** The Give page first tries an offer in the worker without saving it. If no plan uses it, `app/why-not.ts` names the most likely reason, and the person can change the offer or keep it on the list.
+- **Replay director.** `app/director.ts` turns the finished event list into frames: one speaker, one sentence, one puzzle state. Text is built from event `type`, `data` and finding `code`; the engine `message` is only a fallback. The engine's `planned` event carries its `assignments`, so the first, rejected plan can be drawn, and `answers` and `changes`, so `app/steps.ts` can list what the reviewer sent back and what the planner swapped. Chinese sentences are supplied by id from `src/i18n/zh.ts`.
+- **Puzzle.** `app/view.ts` derives piece states from plans. A known piece keeps its cell. A new piece takes the cell of a retired piece of the same capability, so a replacement changes one piece. Retired pieces become "not needed". For a plan with a gap, `review/keystone.ts` works out which pieces would finish it, including some that only come up once the others are in, and which pieces wait for them.
+- **Globe.** d3-geo orthographic SVG, imperative per-frame updates, `touch-action: pan-y` so a drag rotates without blocking page scroll, a drag that starts only after four pixels so a click still reaches a pin, button controls, and a list view with the same actions. Pins are not focusable; the list is the accessible equivalent.
+- **Results.** `app/results.ts` reads the experiment files in `bench/results` with `import.meta.glob`, checks their shape, and shows one question at a time: a picture first, then a data table. The list of methods comes from the files, so a new method shows up by itself. Losses are listed, and so are worlds where another method reached more people.
 - **Accessibility.** One `<nav>` restyled as a bottom bar on phones and a top bar on desktop. Focus moves to the page heading after each route change. Explanations are collapsed `<details>`. Motion respects `prefers-reduced-motion`. Playback can be paused, sped up or skipped.
 
 ## Coordinator and Hermes
@@ -117,10 +136,10 @@ The in-app board uses the same states as the [Hermes Agent](https://github.com/N
 
 "We have 40 used laptops in Taipei, ready in two weeks" becomes a form the giver confirms. Two readers produce the same form:
 
-- **Built-in rules** (`src/engine/search/read-offer.ts`) cover English and Chinese and leave a field empty when unsure, for example when the only place named is where the help should go. They run in the browser and are always available.
-- **An OpenAI model** through `web/api/read-offer.ts`, only when the server has `OPENAI_API_KEY`. The default model is `gpt-6-luna` with `reasoning.effort: "low"`, a 12 second timeout, the Responses API, strict JSON Schema output and `store: false`. `GET /api/read-offer` tells the page whether a model is on, and only then does the page show the notice that the text goes to OpenAI and name the model. The function accepts same-origin requests only, caps the body at 8 KB and the text at 1,500 characters, and allows 20 calls a minute per instance.
+- **Built-in rules** (`src/engine/search/read-offer.ts`) cover English and Chinese and leave a field empty when unsure, for example when the only place named is where the help should go. `search/standing.ts` first decides which clauses are a real, current offer by the writer. Help that is refused, already gone, quoted, made up, somebody else's or waiting for a decision leaves the form empty, with a reason code. They run in the browser and are always available.
+- **An OpenAI model** through `web/api/read-offer.ts`, only when the server has `OPENAI_API_KEY`. The default model is `gpt-6-luna` with `reasoning.effort: "low"`, a 12 second timeout, the Responses API, strict JSON Schema output and `store: false`. `GET /api/read-offer` tells the page whether a model is on, and only then does the page show the notice that the text goes to OpenAI and name the model. The function refuses requests that a browser marks as coming from another origin (scheme, host and port must match), caps the body at 8 KB and the text at 1,500 characters, refuses text with a phone number or email address, and allows 20 calls a minute per instance, counted across requests. A request without the browser's origin headers is allowed, because scripts can set any header anyway. It calls no model for text the rules take for no current offer.
 
-The model's answer is untrusted data. The function checks it against the schema, the browser checks it again with the engine's own schema, and a person confirms the card. Fields the model could not read stay empty. If the model fails, times out, refuses or answers badly, the page falls back to the rules and says so. The card always states who read it ("Read by GPT-6 Luna" or "Read by built-in rules"). Neither reader decides that someone is vetted: the model has no such field, and the coordinator ticks that box after a real check. Neither reader decides a match.
+The model's answer is untrusted data. Every value must come with the words it was read from. The function checks the schema, that those words are in the text, and that the field's own rule reads the same value from them (`search/offer-model.ts`). The browser checks the form again with the engine's own schema, and a person confirms the card. Fields the model could not read stay empty. If the model fails, times out, refuses or answers badly, the page falls back to the rules and says so. The card always states who read it ("Read by GPT-6 Luna" or "Read by built-in rules"). The rules also say why a field is empty, and the page asks exactly that. A laptop or projector is only added after the giver has chosen the voltage on its charger: neither reader nor the page fills that in. Neither reader decides that someone is vetted: the model has no such field, and the coordinator ticks that box after a real check. Neither reader decides a match.
 
 Locally, `pnpm dev` and `vite preview` serve `/api/*` from the same file through a small Vite plugin that reads `web/.env.local`. A planned on-device sentence model (Transformers.js) is not built.
 
@@ -128,13 +147,14 @@ Locally, `pnpm dev` and `vite preview` serve `/api/*` from the same file through
 
 "We have 30 students in rural Kenya who want to learn coding, no computers, slow internet, before March" becomes a form the person corrects and confirms. Only then does it turn into a `Need`.
 
-- `search/read-need.ts` reads English and Chinese with rules. It fills a field only when the text states it once and clearly, and otherwise returns a question. Slow or unmentioned internet is unknown, not missing.
-- `api/read-need.ts` can read with a model instead, `gpt-6-luna` through the OpenAI Responses API with strict JSON and `store: false`. It needs `OPENAI_API_KEY` on the server, and `OPENAI_MODEL` changes the model. OpenAI may still keep abuse-monitoring logs for up to 30 days. Every value must come with the words it was read from, and code drops it unless those words, and any number, are in the text. The model has no field for partners, feasibility or vetting. Without a key, or when it refuses, times out after 15 seconds, is rate limited or answers badly, the rules answer in the same shape. Real model quality is **not verified yet**. `pnpm model:check` measures it once a key exists.
+- `search/read-need.ts` reads English and Chinese with rules. `search/standing.ts` first removes what is no current request by the writer. Then it fills a field only when the text states it once and clearly, and otherwise returns a question. Slow or unmentioned internet is unknown, not missing.
+- `api/read-need.ts` can read with a model instead, `gpt-6-luna` through the OpenAI Responses API with strict JSON and `store: false`. It needs `OPENAI_API_KEY` on the server, and `OPENAI_MODEL` changes the model. OpenAI may still keep abuse-monitoring logs for up to 30 days. Every value must come with the words it was read from. Code drops it, and asks, unless those words are in a live part of the text and the field's own rule reads the same value from them. The model has no field for partners, feasibility or vetting. Without a key, or when it refuses, times out after 15 seconds, is rate limited, does not finish or answers badly, the rules answer in the same shape. They also answer, without a model call, when they take the request for cancelled, quoted or made up. Real model quality is **not verified yet**. `pnpm model:check` measures it once a key exists.
 - The time zone, voltage and plugs come from the country table. Other countries are refused with the supported list.
-- The form has no name, phone or address field. Text with a phone number or email address is refused before any model call.
+- `/ask` shows one tile per value, with the words it came from, and one open question at a time. "About 30" is marked as an estimate after the person picks a number. Nothing is planned before the person confirms the card, and `removeNeed` takes the request, its plan and its words back out.
+- The form has no name, phone or address field. Text with a phone number or email address is refused in the browser, before any model call, and again on the server, by the same check for needs and offers (`search/personal.ts`).
 - `addNeed` plans the new need from what is left. Complete plans never change. An unfinished plan gives up unconfirmed help only when that finishes the new need. A power, internet or screen piece that was asked for also serves the pieces that depend on it.
 
-The per-minute limit counts calls in one running instance and same-origin checks only stop browsers. The spending limit in the OpenAI project is the real cap.
+The per-minute limit counts calls in one running instance, separately for needs and offers, and same-origin checks only stop browsers. The spending limit in the OpenAI project is the real cap.
 
 ## Limits
 

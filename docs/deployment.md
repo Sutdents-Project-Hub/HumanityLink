@@ -6,15 +6,30 @@ Not deployed yet. The plan is a Vercel project named `humanitylink` with root di
 
 | Variable | Needed | Purpose |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | No | Turns on model reading in `web/api/read-offer.ts`. Server only. Never prefix it with `VITE_`. |
+| `OPENAI_API_KEY` | No | Turns on model reading in `web/api/read-offer.ts` and `web/api/read-need.ts`. Server only. Never prefix it with `VITE_`. |
 | `OPENAI_MODEL` | No | Overrides the default `gpt-6-luna` (for example `gpt-6.2-sol`) |
 
-Without the key the whole app works and the Give page says it uses built-in rules. With the key, the page names the model and tells people their text goes to OpenAI.
+Without the key the whole app works and the pages say that built-in rules did the reading. With the key, the pages name the model and tell people that their text goes to OpenAI, before anything is sent.
 
-**Set a hard spending limit first.** The function limits calls per instance (20 a minute), input size and time, and accepts same-origin requests only. Those do not stop a determined person, because a public page can be scripted and each instance counts separately. The real ceiling is the OpenAI project's own limit: in the OpenAI dashboard open the project, then Project settings, Limits, Edit spend limit, and choose **Enforce a hard limit**.
+| Request | Answer |
+| --- | --- |
+| `GET /api/read-offer`, `GET /api/read-need` | `{ "model": "gpt-6-luna" }`, or `null` without a key |
+| `POST /api/read-offer` with `{ text, consent: true }` | `{ mode: "model", model, fields }`, or `{ mode: "rules", reason }`. The browser then uses its own rules. 422 when the text holds contact details. |
+| `POST /api/read-need` with `{ text, consent: true, today }` | `{ mode: "model", model, reading }` or `{ mode: "rules", reason, reading }`. 422 when the text holds contact details. |
 
-Privacy: requests use `store: false`, so OpenAI does not keep the response for later retrieval. OpenAI can still keep abuse-monitoring logs for up to 30 days. Do not put personal data in the text. The function logs no text, key or upstream reply.
+**Set a hard spending limit first.** Each function limits calls per instance (20 a minute), input size and time, and refuses requests a browser marks as cross-origin. A request with neither `Origin` nor `Sec-Fetch-Site` is allowed. Those do not stop a determined person, because a public page can be scripted and each instance counts separately. The real ceiling is the OpenAI project's own limit: in the OpenAI dashboard open the project, then Project settings, Limits, Edit spend limit, and choose **Enforce a hard limit**.
 
-Local use: copy `web/.env.example` to `web/.env.local` and add the key. `pnpm dev` and `pnpm preview` then serve `/api/read-offer`. `pnpm model:check` runs five fixed cases against the real service and prints passes, time, tokens and estimated cost. **It has not been run: no key was available, so the real model's behaviour is unverified.** Everything else is tested with a fake upstream.
+Privacy: requests use `store: false`, so OpenAI does not keep the response for later retrieval. OpenAI can still keep abuse-monitoring logs for up to 30 days. Do not put personal data in the text. Text with a phone number or email address is refused before it is sent, but names and addresses are not detected. The function logs no text, key or upstream reply.
+
+Local use: copy `web/.env.example` to `web/.env.local` and add the key. `pnpm dev` and `pnpm preview` then serve both functions. `pnpm model:check` runs five fixed cases against the real service and prints passes, time, tokens and estimated cost. **It has not been run: no key was available, so the real model's behaviour is unverified.** Everything else is tested with a fake upstream.
+
+## Before the first deployment
+
+- Every address except files and `/api` must return `index.html`: open `/need/school` directly and reload it.
+- `/third-party-licenses.txt` must open as text.
+- `GET /api/read-need` must answer JSON, not the page.
+- Set an absolute `og:image` address in `web/index.html` once the host is known.
+
+`pnpm build && pnpm preview` checks the same things locally. `E2E_PORT` and `E2E_WORKERS` move and slow down the browser tests on a busy machine.
 
 To roll back, promote the previous deployment in Vercel. There is no stored data to migrate.
