@@ -27,40 +27,62 @@ web/
 - Country shapes: Natural Earth through `world-atlas` (public domain).
 - Country indicators: World Bank Open Data (CC BY 4.0), such as internet use, electricity access and share of people over 65. Store the value, year and source. Missing stays missing.
 - Plug types, voltages and time zones: a small table for the countries used, with sources. Time zones use the browser's IANA data.
-- Organizations, needs and offers are **fictional** and labelled. Never name a real organization or suggest one has agreed to anything.
+- Organizations, needs and offers are **fictional** and labelled. Never name a real organization or suggest one has agreed to anything. Each fictional organization works in one city, and its name says where it is and what it does.
 - Country indicators show where to look. They never prove that a particular school or person has a need.
 
 ## Core model
 
 ```ts
 type Slot  = { id; capability; quantity; unit; required; by; place; languages?; origin: 'asked'|'hidden'; because?: string }
-type Need  = { id; story; place; people; urgency; waitingDays; slots: Slot[] }
+type Need  = { id; story; place; people; urgency; waitingDays; hours; weekends?; slots: Slot[] }
 type Offer = { id; org; kind: 'company'|'ngo'|'group'|'person'; capability; quantity; from; remote; reach; readyInDays; languages; cost; hours?; reliability }
-type Plan  = { needId; pieces: { slotId; offerId; quantity; arrives; status }[]; missing: Slot[]; schedule; cost; risks; complete; searchExhausted }
+type Plan  = { needId; slots; pieces: { slotId; offerId; quantity; plannedAt; arrives; session?; status }[]; missing: Slot[]; schedule; cost; days; risks; score; complete; searchExhausted }
 type Event = { seq; at; agent; type; taskId; status; message; data }   // append only, the UI renders from this
 ```
 
 This is a summary. The Zod schemas in `web/src/engine/model.ts` are the exact definition, and [the engine README](../web/src/engine/README.md) describes each function. Two places count as the same site when country and `siteId` match, never because their display names look alike. Event `data` carries counts, partner names and finding codes, so both languages are written from data. `message` is an English fallback.
 
+**Dates.** Days are calendar days at the site, counted from the day planning started, so a day number and a date always agree. A promised date holds until that day is over.
+
 ## Hidden pieces
 
 Dependency rules look at the need, the place and the chosen offers, then open new slots. Each slot carries its reason. Rules are data, with a source or a stated assumption.
 
-- Donated laptops need power that fits: plug type, voltage range, electricity access.
-- A remote class needs a connection, a screen, and an hour that is daytime for both sides.
+- Laptops and screens need power that fits: plug type, voltage range, electricity access. Both must state their plug and input voltage. A converter fits when its output is inside the range the equipment accepts.
+- A remote class needs power, a connection, a screen, and an hour that is daytime for both sides. Classes fall on weekdays at the site unless the people there say weekends work.
 - A teacher and learners without a shared language need an interpreter or a bilingual helper.
 - Goods that cross a border need a local receiver and extra days.
-- Work with children or older people at home needs a vetted local partner present.
+- Work with children or older people at home needs a vetted local partner present. One person cannot be both the helper and the companion.
+- A room, help at home, a class in person and a local companion must be at the site itself. Serving the country is not enough.
 
-A new slot can trigger further rules. Stop when nothing changes, with a fixed limit.
+A new slot can trigger further rules. Stop when nothing changes, with a fixed limit. When nothing needs a hidden slot any more, it goes too.
+
+A hidden slot is named after what is needed: `hidden:interpreter:classes:en`, `hidden:plug-adapter:devices:a`, `hidden:power`. When one English-speaking teacher replaces another, the interpreter's piece, dates and invitation stay as they were.
 
 ## Solver
 
-Late help is not allowed. Among what remains, minimize in this order: missing required slots, missing units, risk, partners, cost, days, help from outside the site. When two plans miss the same number of slots, keep what was asked for, so the gap shown is the one worth filling.
+Late help is not allowed. Among what remains, minimize in this order:
 
-One need is solved by branch and bound. Several needs share one pool of offers, are planned by urgency and waiting time, then improved by pairwise swaps. Each search stops after a fixed 4,000 steps, counted in steps and never in seconds, so a run repeats exactly. A plan that hit the limit says so with `searchExhausted: false`.
+1. missing pieces that were asked for, then their missing units
+2. missing hidden pieces, then their missing units
+3. units from partners with a simulated reliability below 85
+4. distance: at the site, elsewhere in the country, abroad
+5. risk, partners, cost, days
 
-When a partner drops out, accepted and delivered pieces stay fixed and only the rest is searched again.
+Nearby help therefore wins over a slightly better record far away. A plan that cannot be finished keeps every asked piece it can fill, shows the hidden pieces it still lacks, and names the pieces that cannot be used until then.
+
+One need is solved by branch and bound. Each search stops after a fixed 4,000 steps, counted in steps and never in seconds, so a run repeats exactly. A plan that hit the limit says so with `searchExhausted: false`.
+
+**Sharing.** Several needs share one pool of offers. They are planned by urgency, then waiting time. Two rules follow, both when planning starts and after every repair:
+
+- If taking unconfirmed help from a less urgent need finishes a more urgent one, the help moves and the less urgent need is planned again.
+- A plan that cannot be finished gives up unconfirmed help that would finish another need.
+
+Both stop after a fixed number of rounds. Confirmed help never moves. If moving it would finish a more urgent need, a `kept` event says so and leaves the decision to a person.
+
+**Repair.** When a partner drops out or declines, only what they already delivered stays. Accepted and delivered pieces of other partners are fixed, and a confirmed partner may be asked for more. Unanswered pieces stay if they are still needed and can still arrive, with dates counted from today. Hidden pieces nobody needs any more are released, and a confirmed partner in that position is reported to a person. Every changed plan is then checked again next to all the others.
+
+**Known limit.** Forty remote teachers who share no hour with the site, with a deadline 180 days away, take several seconds to rule out. No plan in the demo or experiment comes close.
 
 ## Agents
 
@@ -69,11 +91,11 @@ When a partner drops out, accepted and delivered pieces stay fixed and only the 
 | Need finder | Ranks signals and open needs, reads a request into a form, turns the confirmed form into slots | Presents an indicator as a person's need |
 | Resource finder | Reads offers, finds candidates by capability, place, language and time | Contacts anyone |
 | Planner | Assembles partners and opens hidden slots | Approves its own plan |
-| Reviewer | Rechecks quantity, dates, power, language and hours from raw data, and whether a more urgent need loses out | Repairs the plan |
+| Reviewer | Recalculates quantity, dates, power, language, hours, cost and what is missing from raw data, next to all other plans, and whether a more urgent need loses out | Repairs the plan |
 | Follow-up | Tracks replies and delivery, reopens only failed pieces | Marks something delivered without a reply |
-| Coordinator | Moves cards, returns failed reviews with the reason, stops after three tries and asks a person | Invents results |
+| Coordinator | Moves cards, returns failed reviews with the reason, stops after five tries and asks a person | Invents results |
 
-The first plan is built from what was asked. Reviewer's rejection, such as "Plugs do not fit in Malawi", is a real failed check that leads to a hidden slot.
+The first plan is built only from what was asked. Reviewer's rejection, such as "Plugs do not fit in Malawi", goes back to Planner, which opens the kinds of hidden piece the findings name and searches again. The next `planned` event lists those findings in `answers` and the assignments added and dropped in `changes`. The fifth try opens every kind at once. The demo world never needs more than two tries, and the 200 experiment worlds never more than three. Repairs search once with every kind open.
 
 ## Interface
 
@@ -95,7 +117,7 @@ The in-app board uses the same states as the [Hermes Agent](https://github.com/N
 
 "We have 40 used laptops in Taipei, ready in two weeks" becomes a form the giver confirms. Two readers produce the same form:
 
-- **Built-in rules** (`src/engine/search/read-offer.ts`) cover English and Chinese and leave a field empty when unsure. They run in the browser and are always available.
+- **Built-in rules** (`src/engine/search/read-offer.ts`) cover English and Chinese and leave a field empty when unsure, for example when the only place named is where the help should go. They run in the browser and are always available.
 - **An OpenAI model** through `web/api/read-offer.ts`, only when the server has `OPENAI_API_KEY`. The default model is `gpt-6-luna` with `reasoning.effort: "low"`, a 12 second timeout, the Responses API, strict JSON Schema output and `store: false`. `GET /api/read-offer` tells the page whether a model is on, and only then does the page show the notice that the text goes to OpenAI and name the model. The function accepts same-origin requests only, caps the body at 8 KB and the text at 1,500 characters, and allows 20 calls a minute per instance.
 
 The model's answer is untrusted data. The function checks it against the schema, the browser checks it again with the engine's own schema, and a person confirms the card. Fields the model could not read stay empty. If the model fails, times out, refuses or answers badly, the page falls back to the rules and says so. The card always states who read it ("Read by GPT-6 Luna" or "Read by built-in rules"). Neither reader decides that someone is vetted: the model has no such field, and the coordinator ticks that box after a real check. Neither reader decides a match.
@@ -110,7 +132,7 @@ Locally, `pnpm dev` and `vite preview` serve `/api/*` from the same file through
 - `api/read-need.ts` can read with a model instead, `gpt-6-luna` through the OpenAI Responses API with strict JSON and `store: false`. It needs `OPENAI_API_KEY` on the server, and `OPENAI_MODEL` changes the model. OpenAI may still keep abuse-monitoring logs for up to 30 days. Every value must come with the words it was read from, and code drops it unless those words, and any number, are in the text. The model has no field for partners, feasibility or vetting. Without a key, or when it refuses, times out after 15 seconds, is rate limited or answers badly, the rules answer in the same shape. Real model quality is **not verified yet**. `pnpm model:check` measures it once a key exists.
 - The time zone, voltage and plugs come from the country table. Other countries are refused with the supported list.
 - The form has no name, phone or address field. Text with a phone number or email address is refused before any model call.
-- `addNeed` plans the new need from what is left, so existing plans never change. A power, internet or screen piece that was asked for also serves the pieces that depend on it.
+- `addNeed` plans the new need from what is left. Complete plans never change. An unfinished plan gives up unconfirmed help only when that finishes the new need. A power, internet or screen piece that was asked for also serves the pieces that depend on it.
 
 The per-minute limit counts calls in one running instance and same-origin checks only stop browsers. The spending limit in the OpenAI project is the real cap.
 

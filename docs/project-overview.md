@@ -20,9 +20,9 @@ A rural school wants to teach computing to 100 students. A company in Taipei has
 2. **Assemble.** The swarm fills pieces with offers from different countries, and finds **hidden pieces** nobody asked for: plug adapters for donated laptops, an interpreter for a remote teacher, a class time that is daytime in both places.
 3. **Review.** Another agent rejects plans that look complete but would fail, or that take help from a more urgent need.
 4. **Confirm.** Each partner opens a link, sees only their piece and accepts or declines.
-5. **Follow through.** If a partner drops out, only that piece is replanned and confirmed partners stay.
+5. **Follow through.** If a partner drops out, their pieces are replanned and confirmed partners stay.
 
-Three featured stories: a school without computers, a low-income family that needs a computer and training, an older person who needs help at home. The first is international. The other two are local and show that nearby help is preferred when it fits.
+Three featured stories: a school without computers, a low-income family that needs a computer and training, an older person who needs help at home. The first is international. The other two are local and show that nearby help is preferred when it fits. One more need, a study group in Bogotá, starts with its laptops missing on purpose, so a visitor can finish a plan by offering them.
 
 ## The idea that sets it apart
 
@@ -34,7 +34,7 @@ It differs from CivicBridge, the team's WAICY project, which matches one volunte
 
 | Must work for the submission | Only if time remains | Out of scope |
 | --- | --- | --- |
-| Globe, three stories and about 18 needs, about 80 offers, multi-partner solver, hidden pieces, fairness review, partner links, drop-out replanning, asking for and offering help in free text, experiment, English and Traditional Chinese | Language model reading of needs and offers, on-device multilingual matching, Hermes board sync | Real organizations, payments, contacting anyone, accounts, medical advice, personal data |
+| Globe, three stories and 18 needs, 90 offers, multi-partner solver, hidden pieces, fairness review, partner links, drop-out replanning, asking for and offering help in free text, experiment, English and Traditional Chinese | Language model reading of needs and offers, on-device multilingual matching, Hermes board sync | Real organizations, payments, contacting anyone, accounts, medical advice, personal data |
 
 ## Acceptance
 

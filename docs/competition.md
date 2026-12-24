@@ -11,7 +11,7 @@ Each criterion counts for 25%. Technical Execution also asks how much the team b
 | Criterion | What we offer | Proof a judge can see |
 | --- | --- | --- |
 | Impact (25%) | Offers that are useless alone become help that works. | Needs fully met by combining partners, compared with one-to-one matching, over 200 simulated worlds. |
-| Technical Execution (25%) | A multi-partner solver, dependency rules, a separate reviewer and partner links that work without a server. | Remove any partner and only that piece is replanned. Property tests, exact solver on small cases. |
+| Technical Execution (25%) | A multi-partner solver, dependency rules, a separate reviewer and partner links that work without a server. | Remove any partner and only their pieces are replanned. Property tests, exact solver on small cases. |
 | Creativity (25%) | It builds a team and finds the pieces nobody asked for. | Laptops that need plug adapters. A class hour that is daytime on two continents. |
 | Presentation (25%) | One picture explains it: a puzzle that fills with pieces from around the world. | A partner drops out and the picture repairs itself. Video under three minutes. |
 
@@ -21,7 +21,9 @@ Each criterion counts for 25%. Technical Execution also asks how much the team b
 2. Press **Build the team**. Pieces arrive from several countries.
 3. See the reviewer reject the plan because the plugs do not fit, and a new piece appear.
 4. Ask the partners. Open one link and accept as that partner.
-5. Press **Someone dropped out** and watch one piece get replaced.
+5. Press **Someone dropped out** and watch one piece get replaced. If the class companion leaves, nobody else can step in, and one sentence from a visitor closes the gap.
+
+Bogotá is the other place to try. It has a room and a teacher and waits for twelve laptops: "We have 40 used laptops in Taipei. They can ship abroad in 2 days."
 
 The same five steps are the video. Record at normal speed, start on the problem and keep it under three minutes.
 
@@ -29,9 +31,10 @@ The same five steps are the video. Record at normal speed, start on the problem 
 
 | Question | Answer |
 | --- | --- |
-| Are the organizations real? | No. They are fictional and labelled. Country indicators are real. |
+| Are the organizations real? | No. They are fictional and labelled. Each works in one city, and its name says what it does there. Country indicators are real. |
 | Why not simply search? | Search returns offers. It does not notice that the plugs, hours or language do not fit, or join five partners into one plan. |
-| Where is the AI? | Separate agents find needs, find resources, plan, review and follow up on a shared board. Name any model that was switched on in the video. |
+| Why does the projector come from Mzuzu and not from London? | Nearby help comes first once a partner is reliable enough. Help travels only when nobody closer can give it. |
+| Where is the AI? | Separate agents find needs, find resources, plan, review and follow up on a shared board. Reviewer's objections decide what Planner looks for next, and the event log shows each one. Name any model that was switched on in the video. |
 | Who checks that a partner can be trusted? | Real use needs identity checks and safeguarding by a local organization. This prototype does not provide them. |
 | How is it different from CivicBridge? | CivicBridge matches one volunteer with one activity. This combines goods, people, places and connection from several partners. No shared code. |
 

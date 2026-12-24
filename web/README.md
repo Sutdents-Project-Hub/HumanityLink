@@ -1,6 +1,6 @@
 # HumanityLink web
 
-The formal interface for HumanityLink: a static Vite, React 19 and strict TypeScript app with hand-written CSS on Tailwind 4's base layer. Planning runs in a Web Worker (`src/engine/worker.ts`) so the page never blocks. The demo needs no server, account or API key. It covers 18 simulated needs and 80 offers across 23 countries.
+The formal interface for HumanityLink: a static Vite, React 19 and strict TypeScript app with hand-written CSS on Tailwind 4's base layer. Planning runs in a Web Worker (`src/engine/worker.ts`) so the page never blocks. The demo needs no server, account or API key. It covers 18 simulated needs and 90 offers from 39 fictional organizations across 23 countries.
 
 ## Screens
 
@@ -55,9 +55,11 @@ First-load JavaScript is about 113 KB gzipped (target 200 KB). The Results page,
 
 ## Data and evidence
 
-- `pnpm data:build` uses curl and network access to refresh the boundary and indicator snapshots under `public/data/`. The local demo uses saved files. Missing World Bank observations have null value and year. Supply standards reflect selected sites, especially where several voltages are used within one country.
+- `pnpm data:build` uses curl and network access to refresh the boundary and indicator snapshots under `public/data/`. The local demo uses saved files. Missing World Bank observations have null value and year. Supply standards reflect selected sites, especially where several voltages are used within one country. Brazil lists plug types N and C, because type C plugs also fit type N sockets ([World Standards](https://www.worldstandards.eu/electricity/plug-voltage-by-country/brazil), [Museum of Plugs and Sockets](https://www.plugsocketmuseum.nl/Brazil1.html)).
 - `pnpm experiment --record-parameters` writes the fixed protocol first. `pnpm experiment` runs the seeded worlds in four parallel shards and writes the per-world scores, paired bootstrap summaries, losses and exhaustive ceiling to [bench/results](bench/results). Repeated runs reproduce outcomes and intervals besides wall-clock measurements. The independent checker has its own feasibility logic. The small-world ceiling optimizes feasible need count, then urgent needs and people served.
-- Realistic examples remain fictional, including all partner names. Exact-name web searches on December 24, 2026 found no matches for the eight names. See the [engine API](src/engine/README.md).
+- `pnpm offer:check` scores the offer reader and writes [offer-reading.json](bench/results/offer-reading.json) with every miss. See [Evaluation](../docs/evaluation.md#reading-offers).
+- All needs, offers and organizations are fictional. Each of the 39 organizations works in one city, and its name gives the city and what it does. One exact-name web search for each name on December 24, 2026 found no organization using it. Names that came close to a real one were dropped. A search cannot prove that a name is unused, so search again before showing the names more widely.
+- 17 of the 18 needs start with a complete plan. The study group in Bogotá starts without its twelve laptops, so a visitor can close a real gap. Review the [engine API](src/engine/README.md) when building the formal interface.
 
 ## Optional integrations
 
