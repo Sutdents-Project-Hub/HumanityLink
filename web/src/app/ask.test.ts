@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { chargerIn, saysAbroad, saysOnline } from './give-draft'
-import { namesDay, saysWeekends, weekendWords } from './ask'
+import { dayWords, namesDay, saysWeekends } from './ask'
 
 it('pre-sets weekends only when somebody says they are fine', () => {
   for (const text of ['free on weekends from 9 to 12', 'Saturday or any weekend', '週末早上有空', '平日和周末都可以']) expect(saysWeekends(text), text).toBe(true)
@@ -72,6 +72,22 @@ it('marks the words that set the weekend choice', () => {
   for (const [text, words] of [
     ['We are only free on weekends from 13:00 to 16:00.', 'only free on weekends'], ['禮拜六早上 9 點到 11 點', '禮拜六'], ['只有週末有空', '只有週末'],
     ['Weekends only, please. We need it by Sunday.', 'Weekends only'], ['By Sunday please. Saturdays are fine too.', 'Saturdays'],
-  ]) expect(weekendWords(text), text).toBe(words)
-  for (const text of ['We are not free on weekends', 'We need it by Sunday', 'free from 9 to 12']) expect(weekendWords(text), text).toBeUndefined()
+  ]) expect(dayWords(text), text).toEqual({ weekends: words })
+  for (const text of ['We are not free on weekends', 'We need it by Sunday', 'free from 9 to 12']) expect(dayWords(text), text).toEqual({})
+})
+
+it('hears that weekdays are out as well as that weekends are in', () => {
+  for (const text of [
+    'We are closed on weekdays and open on weekends.', 'Closed weekdays, open weekends', 'Weekdays are impossible, but Saturdays work.', 'We all work weekdays, so weekends please', 'Not on weekdays.',
+    'We are at work Monday to Friday. Saturday is good.', 'no classes during the week, only at the weekend', '平日休息，週末開放', '平日不行週末可以', '平日要上班，週末有空', '週一到週五都要上班，週日才有空', '周末开放，平日关门', '我們平日不開門',
+    'free only Sat and Sun, 9:00 to 11:00', 'the room is shut Mon to Fri, Sat 10:00 to 12:00 is fine', '週六日都行，早上9點到11點',
+  ]) expect(saysWeekends(text), text).toBe('only')
+  for (const text of ['We are open on weekdays and closed on weekends.', 'closed weekends open weekdays', 'We cannot do weekdays or weekends', 'Weekdays only', 'Weekends? No.', '平日可以週末不行', '平日都行，假日不開放', '平日開放，週末休息', '週末，沒辦法', 'Nobody comes at the weekend', 'Every day but Saturday', 'Monday to Friday. Weekends are for church.', 'The choir uses the hall on Sundays', '平日可以，週末要陪家人', 'We meet on weekdays, and one Sunday a month', '平日上課，偶爾週六也來']) expect(saysWeekends(text), text).toBe(false)
+  for (const text of ['Not on weekdays only, weekends too', 'Weekdays and weekends are fine', 'Free on weekdays after work and on weekends', 'Saturdays from 9 to 12, closed on Mondays', 'We are free on weekends. We do not have power.', '平日下班後和週末都可以', '不只平日，週末也可以', '週一休館，週末開放', 'Weekends are best, weekdays if we must', 'Weekdays or weekends, it does not matter']) expect(saysWeekends(text), text).toBe(true)
+})
+
+it('marks both statements when weekdays are ruled out', () => {
+  expect(dayWords('We are free from 09:00 to 16:00. We are closed on weekdays and open on weekends.')).toEqual({ weekends: 'open on weekends', weekdays: 'We are closed on weekdays' })
+  expect(dayWords('平日休息，週末開放')).toEqual({ weekends: '週末', weekdays: '平日休息' })
+  expect(dayWords('We are open on weekdays and closed on weekends.')).toEqual({})
 })

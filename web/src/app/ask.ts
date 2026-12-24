@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { NeedField, NeedForm, NeedItem } from '../engine'
 import type { NeedDraft } from './engine-api'
+import { holdsBack, plainly } from '../engine/search/reserve'
 import type { ReadBy } from './reader'
 import type { Ask } from './store'
 
@@ -33,34 +34,109 @@ function restore(): AskDraft {
   } catch { return blank }
 }
 
-/** The request form has no box for weekends, so the words pre-set the choice on the card. "Not on weekends" keeps it to weekdays. */
-const weekendDay = '\\b(?:sat(?:ur)?|sun)days?\\b|(?:[週周]|星期|禮拜|礼拜)[六日天]'
-const weekend = `(?:\\bweekends?\\b|[週周]末|例?假日|${weekendDay})`
-const mentions = new RegExp(weekend, 'i')
-const refusal = '\\b(?:not|no|never|except|excluding|closed|shut|busy|away|unavailable|(?:do|does|ca|wo|is|are)n[\'’]t|cannot)\\b'
-const refuses = new RegExp(`${refusal}[^.,;]{0,24}${weekend}|${weekend}(?:(?!\\b(?:but|and|fine|ok(?:ay)?|good)\\b)[^.,;]){0,20}${refusal}|(?:不|除)[^，。]{0,5}${weekend}|${weekend}[^，。]{0,5}(?:不(?!錯|限)|[沒没](?!有?問題|關係|差)|休息|休館|公休|關門|很忙)`, 'i')
-const includesWeekends = /\bnot (?:only|just)\b|\bno problem\b|不[只僅]/gi
+/**
+ * The request form has no box for weekends, so the words pre-set the choice on the card. Weekdays and weekends are judged one by one:
+ * "closed on weekdays, open on weekends" means weekends only, and "not on weekends" keeps it to weekdays.
+ */
+const weekendDay = String.raw`\b(?:sat(?:ur)?|sun)days?\b|(?:[週周]|星期|禮拜|礼拜)[六日天]`
+const weekend = String.raw`(?:\bweekends?\b|[週周]末|例?假日|${weekendDay})`
+const weekday = String.raw`(?:\b(?:week|work) ?days?\b|\bduring the week\b|工作日|\bmon(?:day)?s? ?(?:to|through|-|–|~) ?fri(?:day)?s?\b|平日|平常日|(?:[週周]|星期|禮拜|礼拜)一(?:到|至|~|-)(?:[週周]|星期|禮拜|礼拜)?五)`
+const oneWeekday = String.raw`\b(?:mon|tues|wednes|thurs|fri)days?\b|(?:[週周]|星期|禮拜|礼拜)[一二三四五]`
+const anyOf = (source: string) => new RegExp(source, 'i')
 /** "By Sunday" is a deadline, not a class day. */
 const deadline = new RegExp(`\\b(?:by|before|until)\\s+(?:(?:this|next|the|coming)\\s+)*${weekend}|${weekend}(?:以|之)?前`, 'gi')
-const exclusively = new RegExp(`\\b(?:only|just|has to be|have to be|must be)\\b[^.,;]{0,35}${weekend}|${weekend}\\s+only\\b|(?:只(?:有|能|在|限)?|僅(?:有|能|在|限)?)[^，。；]{0,8}${weekend}|${weekend}[^，。；]{0,5}才(?:行|可以|有空|能)`, 'i')
-const adds = '(?:\\b(?:too|also|as well|even|including|fine|ok(?:ay)?|possible)\\b|也|都|可以|包括|包含|連)'
-const addsWeekendDay = new RegExp(`${adds}[^.,;，。；]{0,12}(?:${weekendDay})|(?:${weekendDay})[^.,;，。；]{0,12}${adds}`, 'i')
-/** "Saturday mornings" names the day of the class. "Saturdays are fine too" adds one. */
-const namesOnlyWeekendDays = (text: string) => new RegExp(weekendDay, 'i').test(text) && !addsWeekendDay.test(text)
-  && !/\bweekends?\b|[週周]末|假日|\b(?:mon|tues|wednes|thurs|fri)days?\b|\bweekdays?\b|(?:[週周]|星期|禮拜|礼拜)[一二三四五]|平日/i.test(text)
-export function saysWeekends(words: string): NonNullable<Ask['weekends']> {
-  const text = words.replace(includesWeekends, '').replace(deadline, '')
-  if (!mentions.test(text) || refuses.test(text)) return false
-  return exclusively.test(text) || namesOnlyWeekendDays(text) ? 'only' : true
+/** An hour that is too early, or "not only", turns no day down. */
+const noRefusal = /\bnot (?:only|just)\b|\bnot (?=(?:\w+ ){1,3}only\b)|不[只僅仅]|\bnot (?:before|after|until|earlier|later|too early|too late)\b(?: than)?|\bafter (?:work|school|class)\b|不[早晚遲]於|不要太[早晚]|下班|放學|放学/gi
+/** People who are away, at work or shut on a day are not free that day. */
+const away = /\b(?:closed|shut|busy|away|off|working|at work|(?:we|they|all|everyone|people|adults|parents) (?:all )?(?:have |has )?(?:to )?works?|have jobs?|at school|booked|unavailable|taken|uses|used by|in use|for (?:the |our |my )?(?:family|church|rest|chores|market|farming))\b|(?:帶|陪|照顧|顧)(?:小孩|孩子|家人|家裡|田|店)|休息|休館|休馆|公休|關(?:門|閉)?|关(?:门|闭)?|很忙|忙碌|上班|工作|上學|上学|額滿|额满/i
+const welcome = /\b(?:open|free|available|fine|ok(?:ay)?|good|great|works?(?! on\b)|suits?|possible|can|could|come|meet|happy|prefer(?:red)?|better|best|ideal|easiest)\b|有空|可以|開放|开放|方便|都行|也行|才行|沒問題|没问题|開門|开门|比較好|有開/i
+const rarely = /\b(?:once|twice|one (?:sat|sun|week)\w*|every (?:other|second)|sometimes|occasionally|rarely)\b|有時|偶爾|隔週|每[兩二]週|每個?月|一個月/i
+const onlyWord = /\b(?:only|just|has to be|have to be|must be|nothing but)\b|只|僅|仅|才(?:行|可以|有空|能|開|开|有)/i
+const adds = /\b(?:too|also|as well|even|including|plus)\b|也|包括|包含|連|连/i
+/** "Sat and Sun" are days here, and "sat down" is not. Each gets a name of the same length, so positions stay the same. */
+const short = /\b(?:sat(?= ?(?:and|or|&|\/|,|-) ?sun\b)|(?<=\bsat ?(?:and|or|&|\/|,|-) ?)sun|(?<=\b(?:on|every|each|open|only|closed|until) )(?:sat|sun)|(?:sat|sun)(?= ?\d{1,2} ?(?::|-|to\b|[ap]m\b)))\b/gi
+/** "Any day but Sunday" leaves Sunday out. */
+const allBut = /(?<=\b(?:any|every|each|all|most)(?: other)?(?: days?| times?)? )but\b/gi
+const named = (text: string) => text.normalize('NFKC').replace(short, day => /sat/i.test(day) ? '週六 ' : '週日 ').replace(allBut, 'not')
+const plain = (text: string) => plainly(named(text).replace(deadline, found => ' '.repeat(found.length)).replace(noRefusal, found => ' '.repeat(found.length)))
+
+interface Said { start: number; end: number; days: { weekend: boolean; weekday: boolean; single: boolean }; says?: 'yes' | 'no'; only: boolean; adds: boolean; joined: boolean }
+/** One entry for each stretch that names days, with what is said about them. */
+function daysIn(text: string): Said[] {
+  const names = new RegExp(`${weekend}|${weekday}|${oneWeekday}`, 'gi')
+  const border = /[,，.。;；!！?？\n、:]+|\b(?:but|and|or|while|whereas|although|though|however|so|because|except|excluding|other than|instead of|rather than)\b|但是?|可是|不過|不过|而(?!且)|和|跟|或|還有|还有|除了|因為|因为|所以|以外|之外|除外/gi
+  const cuts = [...text.matchAll(border)]
+  const spans: { start: number; end: number; before: string; after: string }[] = []
+  let start = 0
+  let before = ''
+  for (const cut of [...cuts, undefined]) {
+    const end = cut?.index ?? text.length
+    spans.push({ start, end, before, after: cut?.[0] ?? '' })
+    if (!cut) break
+    start = cut.index + cut[0].length
+    before = cut[0]
+  }
+  const found: Said[] = []
+  for (const span of spans) {
+    const words = text.slice(span.start, span.end)
+    const hits = [...words.matchAll(names)]
+    // "平日可以週末不行" and "closed weekdays open weekends" hold two statements. Cut where both parts have their own verdict.
+    const verdict = (part: string) => holdsBack(part, 'denied') || away.test(part) || welcome.test(part)
+    const [first, second] = hits
+    const middle = second && [second.index, first.index + first[0].length].find(at => verdict(words.slice(0, at)) && verdict(words.slice(at)))
+    const parts = middle ? [[0, middle], [middle, words.length]] : [[0, words.length]]
+    for (const [from, to] of parts) {
+      const part = words.slice(from, to)
+      const days = { weekend: anyOf(weekend).test(part), weekday: anyOf(weekday).test(part), single: anyOf(oneWeekday).test(part.replace(new RegExp(weekday, 'gi'), ' ')) }
+      const left = /^(?:except|excluding|other than|instead of|rather than|除了)$/i.test(span.before.trim()) || /^(?:以外|之外|除外)$/.test(span.after.trim())
+      // One Saturday a month is no promise for every weekend.
+      const no = left || (days.weekend && rarely.test(part)) || holdsBack(part, 'denied') || holdsBack(part, 'past') || away.test(part)
+      const says = no ? 'no' as const : welcome.test(part) ? 'yes' as const : undefined
+      const joined = /^(?:and|or|和|跟|或|、|還有|还有)$/i.test(span.before.trim())
+      if (days.weekend || days.weekday || days.single) found.push({ start: span.start + from, end: span.start + to, days, says, only: onlyWord.test(part), adds: adds.test(part), joined })
+      else {
+        // "Weekends? No." and 週末，沒辦法: a short verdict without a day belongs to the day before it.
+        const last = found.at(-1)
+        const bare = /^\s*(?:(?:we|they|that|it|this)\s+)?(?:(?:is|are|do|does|will|would)\s*)?(?:sorry\s+)?(?:no|not (?:possible|available|ok(?:ay)?|good|work(?:ing)?)|can't|cannot|(?:do|does|wo)n['’]?t work|impossible|unavailable|closed|fine|ok(?:ay)?|good|only)\s*$|^\s*(?:就|都|也|才)?(?:不行|不可以|不方便|沒空|没空|沒辦法|没办法|休息|不開|不开|可以|有空|沒問題)\s*$/i
+        if (last && !last.says && bare.test(part)) { last.says = says ?? 'yes'; last.only ||= onlyWord.test(part); last.end = span.start + to }
+      }
+    }
+  }
+  // "Closed on Saturdays and Sundays", "weekdays and weekends are fine": days in one list share the verdict.
+  for (let index = 1; index < found.length; index++) if (found[index].joined && !found[index].says) found[index].says = found[index - 1].says
+  for (let index = found.length - 2; index >= 0; index--) if (!found[index].says && found[index + 1].joined) found[index].says = found[index + 1].says
+  return found
 }
 
-/** The words that set the weekend choice, so the card can mark them like every other value. */
-export const weekendWords = (words: string) => saysWeekends(words)
-  ? new RegExp(`(?:\\b(?:only|just)\\b[^.,;]{0,20}|(?:只|僅)(?:有|能|在|限)?)?${weekend}(?:\\s+only\\b)?`, 'i').exec(words.replace(deadline, ''))?.[0]
-  : undefined
+export function saysWeekends(words: string): NonNullable<Ask['weekends']> {
+  const said = daysIn(plain(words))
+  const about = (key: 'weekend' | 'weekday') => said.filter(({ days }) => days[key])
+  const [ends, week] = [about('weekend'), about('weekday')]
+  const noWeek = week.some(item => item.says === 'no') && !week.some(item => item.says === 'yes' && !item.days.weekend)
+  // "Monday to Friday. Weekends, hmm" names both days. Without a word or an hour for the weekend, only the weekdays are sure.
+  const yes = ends.some(item => item.says === 'yes' || (!item.says && (!week.some(other => other !== item && other.says !== 'no') || item.joined || item.adds || item.only || /\d/.test(plain(words).slice(item.start, item.end)))))
+  if (noWeek) return yes || !ends.length ? 'only' : false
+  if (!yes || ends.some(item => item.says === 'no')) return false
+  if (ends.some(item => item.only && !item.days.weekday && !item.adds)) return 'only'
+  // "Saturday mornings" names the day of the class. "Saturdays are fine too" adds one.
+  const namesOnlyDays = !anyOf(String.raw`\bweekends?\b|[週周]末|假日`).test(plain(words)) && !week.length && !said.some(({ days }) => days.single) && !ends.some(item => item.adds || /\b(?:fine|ok(?:ay)?|possible)\b|可以/i.test(plain(words).slice(item.start, item.end)))
+  return namesOnlyDays ? 'only' : true
+}
+
+/** The words that set the choice of days, so the card can mark them like every other value. "Closed on weekdays" decides as much as "open on weekends". */
+export function dayWords(words: string): { weekends?: string; weekdays?: string } {
+  const choice = saysWeekends(words)
+  if (!choice) return {}
+  const text = words.normalize('NFKC')
+  const days = named(words)
+  const at = new RegExp(`(?:\\b(?:only|just|open|free|available)\\b[^.,;]{0,20}?|(?:只|僅|仅)(?:有|能|在|限)?)?${weekend}(?:\\s+only\\b)?`, 'i').exec(days.replace(deadline, found => ' '.repeat(found.length)))
+  const weekends = at ? text.slice(at.index, at.index + at[0].length).trim() : undefined
+  const refused = choice === 'only' ? daysIn(plain(text)).find(({ days, says }) => days.weekday && says === 'no') : undefined
+  return { ...weekends && { weekends }, ...refused && { weekdays: text.slice(refused.start, refused.end).trim() } }
+}
 
 /** The planner knows weekdays and weekends, not single days. Words that name a day get a note, so nobody counts on it. */
-export const namesDay = (text: string) => /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|(?:[週周]|星期|禮拜|礼拜)[一二三四五六日天]/i.test(text)
+export const namesDay = (text: string) => /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|(?:[週周]|星期|禮拜|礼拜)[一二三四五六日天]/i.test(named(text))
 
 let draft = restore()
 const listeners = new Set<() => void>()

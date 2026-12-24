@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { audit } from './a11y'
 import { example, finishPlayback, noSideScroll, planOf, press, savedState, setLang, watchConsole, type Mode } from './helpers'
 
 const box = (page: Page) => page.getByRole('textbox', { name: 'What do you need?' })
@@ -271,4 +272,39 @@ test('something we cannot plan is named beside the parts we can, and Saturday st
   await expect(page.locator('.marked-words mark', { hasText: '禮拜六' })).toBeVisible()
   await expect(page.locator('.ask-card')).not.toContainText('×10')
   await noSideScroll(page)
+})
+
+test('a count that fits nothing is asked about, and the answer offers it again', async ({ page }) => {
+  await setLang(page, 'zh')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/ask')
+  await page.locator('.composer textarea').fill('我們在肯亞基蘇木，有15個大人，30天內要一間教室。我們有投影機和筆電，還缺10台。有電。')
+  await page.locator('.composer .btn-ink').click()
+  await expect(panel(page).getByRole('heading')).toHaveText('我們不確定「還缺10台」是需要什麼。請選擇需要的幫忙。')
+  expect(await audit(page, 'unclear count')).toEqual([])
+  await panel(page).getByRole('button', { name: '筆電' }).click()
+  await panel(page).getByRole('button', { name: '好', exact: true }).click()
+  await expect(panel(page).getByRole('heading')).toHaveText('需要幾台筆電？')
+  await panel(page).getByRole('button', { name: '10', exact: true }).click()
+  await expect(page.locator('.ask-card')).toContainText('×10')
+  await expect(panel(page)).not.toContainText('還缺10台')
+})
+
+test('every word that counts is marked, in full-width characters too', async ({ page }) => {
+  await setLang(page, 'zh')
+  await page.goto('/ask')
+  const read = async (text: string) => {
+    const reword = page.locator('.ask-words .btn-quiet')
+    if (await reword.count()) await reword.click()
+    await page.locator('.composer textarea').fill(text)
+    await page.locator('.composer .btn-ink').click()
+    await expect(panel(page)).toBeVisible()
+  }
+  const marked = (words: string) => page.locator('.marked-words mark', { hasText: words })
+  await read('我們在肯亞基蘇木，有１５個大人，30天內需要８台筆電，有電。')
+  await expect(page.locator('.ask-card')).toContainText('×8')
+  for (const words of ['基蘇木', '１５個大人', '30天內', '８台筆電', '有電']) await expect(marked(words)).toBeVisible()
+  await read('我們在肯亞基蘇木，有14個大人，30天內要上英文課，9:00到16:00有空。平日休息，週末開放。有電。')
+  await expect(page.locator('.ask-card')).toContainText('只有週末')
+  for (const words of ['平日休息', '週末']) await expect(marked(words)).toBeVisible()
 })

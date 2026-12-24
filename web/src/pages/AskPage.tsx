@@ -1,7 +1,7 @@
 import { ArrowRight, HandHeart, PencilLine, ShieldAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NeedQuestion } from '../engine'
-import { clearAsk, insistAsk, keepBoth, namesDay, readAsk, saysWeekends, stopAsk, useAsk, weekendWords, writeAsk } from '../app/ask'
+import { clearAsk, dayWords, insistAsk, keepBoth, namesDay, readAsk, saysWeekends, stopAsk, useAsk, writeAsk } from '../app/ask'
 import type { SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
 import { fromOffer } from '../app/give-draft'
@@ -116,7 +116,7 @@ function Card() {
     clearAsk()
   }
   const reword = () => writeAsk(draft.text)
-  const weekend = form.hours && draft.weekends === saysWeekends(draft.text) ? weekendWords(draft.text) : undefined
+  const days = form.hours && draft.weekends === saysWeekends(draft.text) ? dayWords(draft.text) : {}
   const nothingRead = !Object.keys(quotes).length && !form.country && !form.city && !form.items.length && form.people === null
   const farAway = !editing && question?.field === 'country' && question.code === 'unsupported'
   const also = (field: 'people' | 'country' | 'items') => <button type="button" className="btn btn-quiet" onClick={() => setEditing({ field })}>{t(`ask.change.${field}` as 'ask.change.items')}</button>
@@ -138,7 +138,7 @@ function Card() {
       )}
       <div className="ask-grid">
         <section className="card ask-words" aria-label={t('ask.words')}>
-          <MarkedWords text={draft.text} quotes={weekend ? { ...quotes, weekends: weekend } : quotes} />
+          <MarkedWords text={draft.text} quotes={{ ...quotes, ...days }} />
           {Object.keys(quotes).length > 0 && <p className="muted">{t('ask.words.used')}</p>}
           {!stop && <button type="button" className="btn btn-quiet" onClick={reword}><PencilLine aria-hidden="true" /> {t('ask.reword')}</button>}
         </section>
