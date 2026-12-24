@@ -1,6 +1,6 @@
 import { candidate, compareScore, remainingOffers, solveNeed, solvePortfolio, type Options } from '../assemble/planner'
 import { policy } from '../knowledge/policy'
-import { type Event, type Need, type Plan, type Run, type World, worldSchema } from '../model'
+import { type Event, type Need, type Plan, type Run, type World, needSchema, worldSchema } from '../model'
 import { reviewFairness, reviewPlan } from '../review/reviewer'
 
 type Entry = Omit<Event, 'seq' | 'at'>
@@ -95,6 +95,24 @@ export function repairPlan(run: Run, needId: string, at: number): Run {
     message: result.plan.complete ? 'The affected plan was repaired.' : 'The affected plan remains open.',
     data: { slotIds: result.plan.missing.map(slot => slot.id), findings: conflicts, missingCount: result.plan.missing.length, searchExhausted: result.plan.searchExhausted },
   }], at)
+}
+
+/**
+ * Plans one new need from what the current plans leave over. Existing plans, pieces and events stay exactly as they are,
+ * even if the new need is more urgent. Start a new run with every need to compare priorities.
+ */
+export function addNeed(run: Run, input: unknown, at = run.world.at): Run {
+  const need = needSchema.parse(input)
+  const world = worldSchema.parse({ ...run.world, needs: [...run.world.needs, need] })
+  if (!Number.isSafeInteger(at) || at < world.at) throw new Error('Invalid need submission time')
+  const { plan, trace } = coordinateNeed(world, need, { asOf: at, remaining: remainingOffers(world.offers, run.plans) }, false)
+  const plans = [...run.plans, plan]
+  const conflicts = reviewFairness(world, plans).filter(finding => finding.needId === need.id)
+  if (conflicts.length) {
+    plan.complete = false
+    trace.push({ taskId: need.id, agent: 'Reviewer', type: 'blocked', status: 'blocked', message: conflicts[0].message, data: { findings: conflicts, missingCount: plan.missing.length } })
+  }
+  return appendEvents({ ...run, world, plans }, trace, at)
 }
 
 export function addOffer(run: Run, input: unknown, at: number): Run {

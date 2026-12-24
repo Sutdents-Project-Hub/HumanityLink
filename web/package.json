@@ -16,6 +16,8 @@
     "test:e2e": "playwright test",
     "data:build": "node --import tsx scripts/build-data.ts",
     "experiment": "node --import tsx scripts/experiment.ts",
+    "need:check": "node --import tsx scripts/need-check.ts",
+    "model:check": "node --import tsx scripts/model-check-need.ts",
     "hermes:sync": "node --import tsx scripts/hermes-sync.ts"
   },
   "dependencies": {

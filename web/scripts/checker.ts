@@ -44,6 +44,8 @@ export function impliedRequirements(world: World, need: Need, pieces: Piece[]) {
     const plug = offer.electrical?.plug
     const input = offer.electrical?.input
     function add(capability: Capability, quantity = 1, latest = due, permits: Requirement['permits'] = () => true, perOffer = false) {
+      // A site supply the need already asks for, in time, is not required twice.
+      if (['power', 'internet', 'screen'].includes(capability) && need.slots.some(slot => slot.capability === capability && slot.required && slot.by <= latest)) return
       const id = perOffer ? `hidden:${capability}:${piece.slotId}:${piece.offerId}` : `hidden:${capability}`
       const existing = requirements.get(id)
       requirements.set(id, { id, capability, quantity, due: Math.min(latest, existing?.due ?? latest), permits })

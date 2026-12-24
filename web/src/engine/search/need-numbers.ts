@@ -1,0 +1,44 @@
+const small: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+}
+const tens: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 }
+const han: Record<string, number> = { 零: 0, 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+const units: Record<string, number> = { 十: 10, 百: 100, 千: 1000 }
+
+const ones = Object.keys(small).sort((a, b) => b.length - a.length).join('|')
+const words = `(?:(?:${Object.keys(tens).join('|')})(?:[- ](?:${ones}))?|${ones})`
+/** One number, as digits, English words or Chinese numerals. It never starts inside another number, date, time or ordinal. */
+export const number = `(?<![a-z\\d第#-]|\\d[.,/:])(?:\\d{1,3}(?:,\\d{3})+|\\d+|(?:a|${words}) hundred(?: (?:and )?${words})?|a dozen|${words}(?![a-z])|[零一二兩两三四五六七八九十百千]+)(?![\\d/:]|\\.\\d|,\\d{3})`
+
+/** NaN for anything that is not one plain number, such as 三四十, which means "thirty or forty". */
+export function toNumber(raw: string): number {
+  const text = raw.toLowerCase().trim()
+  if (/^\d/.test(text)) return Number(text.replaceAll(',', ''))
+  if (text === 'a dozen') return 12
+  const hundred = /^(.+?) hundred(?: (?:and )?(.+))?$/.exec(text)
+  if (hundred) return (hundred[1] === 'a' ? 1 : toNumber(hundred[1])) * 100 + (hundred[2] ? toNumber(hundred[2]) : 0)
+  if (/^[a-z]/.test(text)) {
+    const [first, second] = text.split(/[- ]/)
+    return second ? (tens[first] ?? Number.NaN) + (small[second] < 10 ? small[second] : Number.NaN) : small[first] ?? tens[first] ?? Number.NaN
+  }
+  let total = 0
+  let digit: number | undefined
+  let unit = 10_000
+  let bridged = true
+  for (const char of text) {
+    if (char in units) {
+      if (units[char] >= unit) return Number.NaN
+      unit = units[char]
+      total += (digit ?? (total || unit !== 10 ? Number.NaN : 1)) * unit
+      digit = undefined
+      bridged = unit === 10
+    } else {
+      if (digit !== undefined && digit !== 0) return Number.NaN
+      digit = han[char]
+      if (digit === 0) bridged = true
+    }
+  }
+  // 一百五 is spoken for 150 but reads as 105, so it stays unknown.
+  return digit && !bridged ? Number.NaN : total + (digit ?? 0)
+}

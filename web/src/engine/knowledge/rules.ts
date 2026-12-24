@@ -1,5 +1,5 @@
 import type { Capability, Need, Offer, Piece, Slot } from '../model'
-import { crossesBorder, policy } from './policy'
+import { crossesBorder, policy, requestedSupply } from './policy'
 
 interface Context { need: Need; slot: Slot; offer: Offer; quantity: number }
 interface Rule {
@@ -75,7 +75,7 @@ export function dependencies(need: Need, slots: Slot[], pieces: Piece[], offers:
     if (!slot || !offer) continue
     const context = { need, slot, offer, quantity: piece.quantity }
     for (const rule of dependencyRules) {
-      if (!rule.when(context)) continue
+      if (!rule.when(context) || requestedSupply(need, rule.capability, slot.by)) continue
       const id = rule.siteWide ? `hidden:${rule.capability}` : `hidden:${rule.capability}:${slot.id}:${offer.id}`
       const current = opened.get(id)
       const by = rule.capability === 'receiver' ? Math.min(slot.by, piece.arrives) : slot.by

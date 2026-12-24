@@ -1,0 +1,801 @@
+{
+  "reader": "4e1dcde8391ada54",
+  "today": "2026-12-24",
+  "tuned": {
+    "cases": 130,
+    "fields": {
+      "country": {
+        "correct": 127,
+        "blank": 3,
+        "wrong": 0,
+        "stated": 99,
+        "read": 96
+      },
+      "city": {
+        "correct": 130,
+        "blank": 0,
+        "wrong": 0,
+        "stated": 90,
+        "read": 90
+      },
+      "people": {
+        "correct": 122,
+        "blank": 8,
+        "wrong": 0,
+        "stated": 67,
+        "read": 59
+      },
+      "audience": {
+        "correct": 123,
+        "blank": 7,
+        "wrong": 0,
+        "stated": 61,
+        "read": 54
+      },
+      "by": {
+        "correct": 127,
+        "blank": 3,
+        "wrong": 0,
+        "stated": 29,
+        "read": 26
+      },
+      "hours": {
+        "correct": 130,
+        "blank": 0,
+        "wrong": 0,
+        "stated": 18,
+        "read": 18
+      },
+      "languages": {
+        "correct": 127,
+        "blank": 3,
+        "wrong": 0,
+        "stated": 15,
+        "read": 12
+      },
+      "power": {
+        "correct": 130,
+        "blank": 0,
+        "wrong": 0,
+        "stated": 12,
+        "read": 12
+      },
+      "internet": {
+        "correct": 130,
+        "blank": 0,
+        "wrong": 0,
+        "stated": 11,
+        "read": 11
+      },
+      "items": {
+        "correct": 110,
+        "blank": 20,
+        "wrong": 0,
+        "stated": 95,
+        "read": 75
+      }
+    },
+    "total": {
+      "correct": 1256,
+      "blank": 44,
+      "wrong": 0
+    },
+    "misses": [
+      {
+        "id": "en-utrecht",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "teaching": 35,
+          "room": 1
+        },
+        "got": {
+          "teaching": null,
+          "room": 1
+        }
+      },
+      {
+        "id": "zh-typo",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 5
+        },
+        "got": {}
+      },
+      {
+        "id": "zh-one-each",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 12
+        },
+        "got": {
+          "laptop": null
+        }
+      },
+      {
+        "id": "zh-taichung",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "teaching": 5
+        },
+        "got": {
+          "teaching": null
+        }
+      },
+      {
+        "id": "en-round1-h3",
+        "field": "people",
+        "kind": "blank",
+        "expected": 1,
+        "got": null
+      },
+      {
+        "id": "en-round1-h3",
+        "field": "audience",
+        "kind": "blank",
+        "expected": "older-adults",
+        "got": null
+      },
+      {
+        "id": "en-round1-h7",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 12
+        },
+        "got": {}
+      },
+      {
+        "id": "en-round1-h8",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "internet": 1,
+          "laptop": null
+        },
+        "got": {
+          "laptop": null
+        }
+      },
+      {
+        "id": "en-round1-h9",
+        "field": "country",
+        "kind": "blank",
+        "expected": "GHA",
+        "got": null
+      },
+      {
+        "id": "en-round1-h10",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "teaching": 10
+        },
+        "got": {}
+      },
+      {
+        "id": "zh-round1-h15",
+        "field": "people",
+        "kind": "blank",
+        "expected": 2,
+        "got": null
+      },
+      {
+        "id": "zh-round1-h15",
+        "field": "audience",
+        "kind": "blank",
+        "expected": "older-adults",
+        "got": null
+      },
+      {
+        "id": "zh-round1-h15",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 1,
+          "teaching": 2
+        },
+        "got": {
+          "teaching": null
+        }
+      },
+      {
+        "id": "zh-round1-h16",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "screen": null,
+          "internet": 1
+        },
+        "got": {
+          "screen": null
+        }
+      },
+      {
+        "id": "zh-round1-h17",
+        "field": "country",
+        "kind": "blank",
+        "expected": "IND",
+        "got": null
+      },
+      {
+        "id": "zh-round1-h19",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "room": 1
+        },
+        "got": {}
+      },
+      {
+        "id": "zh-round1-h20",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "room": 1,
+          "teaching": null
+        },
+        "got": {
+          "room": null,
+          "teaching": null
+        }
+      },
+      {
+        "id": "en-round2-i7",
+        "field": "people",
+        "kind": "blank",
+        "expected": 1,
+        "got": null
+      },
+      {
+        "id": "en-round2-i9",
+        "field": "people",
+        "kind": "blank",
+        "expected": 1,
+        "got": null
+      },
+      {
+        "id": "en-round2-i9",
+        "field": "audience",
+        "kind": "blank",
+        "expected": "children",
+        "got": null
+      },
+      {
+        "id": "en-round2-i9",
+        "field": "languages",
+        "kind": "blank",
+        "expected": [
+          "fr"
+        ],
+        "got": []
+      },
+      {
+        "id": "en-round2-i9",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "teaching": 1
+        },
+        "got": {
+          "teaching": null
+        }
+      },
+      {
+        "id": "zh-round2-j1",
+        "field": "people",
+        "kind": "blank",
+        "expected": 35,
+        "got": null
+      },
+      {
+        "id": "zh-round2-j2",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "screen": null
+        },
+        "got": {}
+      },
+      {
+        "id": "zh-round2-j8",
+        "field": "audience",
+        "kind": "blank",
+        "expected": "family",
+        "got": null
+      },
+      {
+        "id": "en-round3-k3",
+        "field": "languages",
+        "kind": "blank",
+        "expected": [
+          "sw",
+          "en"
+        ],
+        "got": []
+      },
+      {
+        "id": "en-round3-k4",
+        "field": "by",
+        "kind": "blank",
+        "expected": "2027-02-14",
+        "got": null
+      },
+      {
+        "id": "en-round3-k6",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "teaching": 40
+        },
+        "got": {}
+      },
+      {
+        "id": "en-round3-k8",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 100
+        },
+        "got": {}
+      },
+      {
+        "id": "en-round3-k9",
+        "field": "people",
+        "kind": "blank",
+        "expected": 1,
+        "got": null
+      },
+      {
+        "id": "en-round3-k9",
+        "field": "audience",
+        "kind": "blank",
+        "expected": "older-adults",
+        "got": null
+      },
+      {
+        "id": "en-round3-k9",
+        "field": "languages",
+        "kind": "blank",
+        "expected": [
+          "mi",
+          "en"
+        ],
+        "got": []
+      },
+      {
+        "id": "en-round3-k9",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "home-help": 1
+        },
+        "got": {}
+      },
+      {
+        "id": "en-round3-k10",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "room": 2,
+          "screen": 1
+        },
+        "got": {
+          "screen": 1
+        }
+      },
+      {
+        "id": "en-round3-k14",
+        "field": "country",
+        "kind": "blank",
+        "expected": "MWI",
+        "got": null
+      },
+      {
+        "id": "zh-round3-l4",
+        "field": "by",
+        "kind": "blank",
+        "expected": "2027-01-10",
+        "got": null
+      },
+      {
+        "id": "zh-round3-l6",
+        "field": "audience",
+        "kind": "blank",
+        "expected": "family",
+        "got": null
+      },
+      {
+        "id": "zh-round3-l7",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 8
+        },
+        "got": {
+          "laptop": null
+        }
+      },
+      {
+        "id": "zh-round3-l10",
+        "field": "people",
+        "kind": "blank",
+        "expected": 1,
+        "got": null
+      },
+      {
+        "id": "zh-round3-l10",
+        "field": "audience",
+        "kind": "blank",
+        "expected": "older-adults",
+        "got": null
+      },
+      {
+        "id": "zh-round3-l10",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "teaching": 1
+        },
+        "got": {
+          "teaching": null
+        }
+      },
+      {
+        "id": "zh-round3-l11",
+        "field": "by",
+        "kind": "blank",
+        "expected": "2027-03-04",
+        "got": null
+      },
+      {
+        "id": "zh-round3-l14",
+        "field": "people",
+        "kind": "blank",
+        "expected": 10,
+        "got": null
+      },
+      {
+        "id": "zh-round3-l14",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "teaching": 10
+        },
+        "got": {
+          "teaching": null
+        }
+      }
+    ]
+  },
+  "heldOut": {
+    "firstRun": {
+      "set": "9de507fb918c3160",
+      "reader": "a5865a98ca13b7ec",
+      "cases": 30,
+      "fields": {
+        "country": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 24,
+          "read": 24
+        },
+        "city": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 23,
+          "read": 23
+        },
+        "people": {
+          "correct": 28,
+          "blank": 1,
+          "wrong": 1,
+          "stated": 11,
+          "read": 10
+        },
+        "audience": {
+          "correct": 28,
+          "blank": 2,
+          "wrong": 0,
+          "stated": 13,
+          "read": 11
+        },
+        "by": {
+          "correct": 29,
+          "blank": 0,
+          "wrong": 1,
+          "stated": 5,
+          "read": 5
+        },
+        "hours": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 4,
+          "read": 4
+        },
+        "languages": {
+          "correct": 29,
+          "blank": 1,
+          "wrong": 0,
+          "stated": 6,
+          "read": 5
+        },
+        "power": {
+          "correct": 29,
+          "blank": 0,
+          "wrong": 1,
+          "stated": 2,
+          "read": 2
+        },
+        "internet": {
+          "correct": 29,
+          "blank": 0,
+          "wrong": 1,
+          "stated": 2,
+          "read": 2
+        },
+        "items": {
+          "correct": 24,
+          "blank": 4,
+          "wrong": 2,
+          "stated": 19,
+          "read": 14
+        }
+      },
+      "total": {
+        "correct": 286,
+        "blank": 8,
+        "wrong": 6
+      },
+      "misses": [
+        {
+          "id": "held-en-3",
+          "field": "items",
+          "kind": "wrong",
+          "expected": {
+            "screen": null
+          },
+          "got": {
+            "room": 1
+          }
+        },
+        {
+          "id": "held-en-9",
+          "field": "items",
+          "kind": "blank",
+          "expected": {
+            "laptop": null
+          },
+          "got": {}
+        },
+        {
+          "id": "held-en-10",
+          "field": "items",
+          "kind": "wrong",
+          "expected": {},
+          "got": {
+            "power": 1
+          }
+        },
+        {
+          "id": "held-en-11",
+          "field": "items",
+          "kind": "blank",
+          "expected": {
+            "home-help": 1
+          },
+          "got": {}
+        },
+        {
+          "id": "held-zh-2",
+          "field": "people",
+          "kind": "wrong",
+          "expected": null,
+          "got": 1
+        },
+        {
+          "id": "held-zh-2",
+          "field": "audience",
+          "kind": "blank",
+          "expected": "general",
+          "got": null
+        },
+        {
+          "id": "held-zh-2",
+          "field": "items",
+          "kind": "blank",
+          "expected": {
+            "teaching": null
+          },
+          "got": {}
+        },
+        {
+          "id": "held-zh-7",
+          "field": "power",
+          "kind": "wrong",
+          "expected": null,
+          "got": true
+        },
+        {
+          "id": "held-zh-9",
+          "field": "by",
+          "kind": "wrong",
+          "expected": null,
+          "got": "2027-03-04"
+        },
+        {
+          "id": "held-zh-11",
+          "field": "audience",
+          "kind": "blank",
+          "expected": "general",
+          "got": null
+        },
+        {
+          "id": "held-zh-11",
+          "field": "items",
+          "kind": "blank",
+          "expected": {
+            "teaching": 13
+          },
+          "got": {
+            "teaching": null
+          }
+        },
+        {
+          "id": "held-zh-15",
+          "field": "people",
+          "kind": "blank",
+          "expected": 9,
+          "got": null
+        },
+        {
+          "id": "held-zh-15",
+          "field": "languages",
+          "kind": "blank",
+          "expected": [
+            "ceb"
+          ],
+          "got": []
+        },
+        {
+          "id": "held-zh-15",
+          "field": "internet",
+          "kind": "wrong",
+          "expected": null,
+          "got": false
+        }
+      ]
+    },
+    "current": {
+      "cases": 30,
+      "fields": {
+        "country": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 24,
+          "read": 24
+        },
+        "city": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 23,
+          "read": 23
+        },
+        "people": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 11,
+          "read": 11
+        },
+        "audience": {
+          "correct": 29,
+          "blank": 1,
+          "wrong": 0,
+          "stated": 13,
+          "read": 12
+        },
+        "by": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 5,
+          "read": 5
+        },
+        "hours": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 4,
+          "read": 4
+        },
+        "languages": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 6,
+          "read": 6
+        },
+        "power": {
+          "correct": 30,
+          "blank": 0,
+          "wrong": 0,
+          "stated": 2,
+          "read": 2
+        },
+        "internet": {
+          "correct": 29,
+          "blank": 0,
+          "wrong": 1,
+          "stated": 2,
+          "read": 2
+        },
+        "items": {
+          "correct": 27,
+          "blank": 3,
+          "wrong": 0,
+          "stated": 19,
+          "read": 16
+        }
+      },
+      "total": {
+        "correct": 295,
+        "blank": 4,
+        "wrong": 1
+      },
+      "misses": [
+        {
+          "id": "held-en-3",
+          "field": "items",
+          "kind": "blank",
+          "expected": {
+            "screen": null
+          },
+          "got": {}
+        },
+        {
+          "id": "held-en-9",
+          "field": "items",
+          "kind": "blank",
+          "expected": {
+            "laptop": null
+          },
+          "got": {}
+        },
+        {
+          "id": "held-zh-11",
+          "field": "audience",
+          "kind": "blank",
+          "expected": "general",
+          "got": null
+        },
+        {
+          "id": "held-zh-11",
+          "field": "items",
+          "kind": "blank",
+          "expected": {
+            "teaching": 13
+          },
+          "got": {
+            "teaching": null
+          }
+        },
+        {
+          "id": "held-zh-15",
+          "field": "internet",
+          "kind": "wrong",
+          "expected": null,
+          "got": false
+        }
+      ]
+    }
+  }
+}

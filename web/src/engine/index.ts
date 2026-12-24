@@ -1,8 +1,16 @@
-export { addOffer, startRun } from './swarm/coordinator'
+export { addNeed, addOffer, startRun } from './swarm/coordinator'
 export { solveNeed, solvePortfolio } from './assemble/planner'
 export { reviewPlan, reviewFairness } from './review/reviewer'
+export { hiddenGaps } from './review/gaps'
+export type { HiddenGap } from './review/gaps'
 export { issueInvitation, readInvitation, createReply, applyReply, reportPartner } from './follow/links'
 export { readOffer, confirmedOffer, formFields, formSchema } from './search/read-offer'
+export { readNeed, personalDetails } from './search/read-need'
+export type { NeedReading } from './search/read-need'
+export {
+  askable, calendarDay, confirmedNeed, emptyNeedForm, needFormSchema, needItem, needQuestions, needTextLimit, needUnits, NeedFormError, siteFacts, supportedCountries,
+} from './search/need-form'
+export type { NeedField, NeedForm, NeedIssue, NeedItem, NeedQuestion } from './search/need-form'
 export type { OfferForm } from './search/read-offer'
 export { rankSignals, countrySignalsSchema } from './discover/signals'
 export { countryCodes, places, countrySources } from './knowledge/countries'

@@ -1,5 +1,5 @@
 import { sameSite, DAY, isGoods, priority, type Finding, type Need, type Offer, type Piece, type Plan, type World } from '../model'
-import { policy } from '../knowledge/policy'
+import { policy, requestedSupply } from '../knowledge/policy'
 
 function common(a: readonly string[], b: readonly string[]) { return a.some(value => b.includes(value)) }
 const hourFormatters = new Map<string, Intl.DateTimeFormat>()
@@ -53,7 +53,7 @@ export function reviewPlan(need: Need, plan: Plan, offers: Offer[], at: number, 
 
   function requirePiece(capability: SlotCapability, piece: Piece, quantity: number, code: Finding['code'], message: string,
     latest: number, suitable: (offer: Offer) => boolean, perAssignment = false) {
-    const id = perAssignment ? `hidden:${capability}:${piece.slotId}:${piece.offerId}` : `hidden:${capability}`
+    const id = perAssignment ? `hidden:${capability}:${piece.slotId}:${piece.offerId}` : requestedSupply(need, capability, latest)?.id ?? `hidden:${capability}`
     knownHidden.add(id)
     const support = slots.get(id)
     const allocated = plan.pieces.filter(item => {
