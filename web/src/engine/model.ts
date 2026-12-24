@@ -11,10 +11,16 @@ const quantity = z.number().int().positive().max(1000)
 const instant = z.number().int().min(0).max(4_102_444_800_000)
 const language = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/)
 const country = z.string().regex(/^[A-Z]{3}$/)
+// Asking the browser about a time zone is slow, and a world names the same few hundreds of times.
+const knownZones = new Set<string>()
+const isZone = (zone: string) => {
+  if (knownZones.has(zone)) return true
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }) } catch { return false }
+  knownZones.add(zone)
+  return true
+}
 export const placeSchema = z.object({
-  country, siteId: externalId.optional(), city: text, zone: z.string().refine(zone => {
-    try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true } catch { return false }
-  }), plugs: z.array(text).min(1), voltage: z.number().int().min(90).max(260),
+  country, siteId: externalId.optional(), city: text, zone: z.string().refine(isZone), plugs: z.array(text).min(1), voltage: z.number().int().min(90).max(260),
   power: z.boolean().nullable(), internet: z.boolean().nullable(),
 })
 const hours = z.tuple([z.number().int().min(0).max(23), z.number().int().min(1).max(24)])
@@ -86,7 +92,7 @@ const assignmentSchema = z.object({ slotId: id, offerId: id, quantity })
 export const eventSchema = z.object({
   seq: z.number().int().positive(), at: instant, agent: z.enum(['Need finder', 'Resource finder', 'Planner', 'Reviewer', 'Follow-up', 'Coordinator']),
   type: z.enum(['opened', 'candidates', 'planned', 'rejected', 'discovered', 'approved', 'blocked', 'invited', 'accepted', 'declined', 'withdrawn', 'delivered', 'delivery-failed', 'replanned',
-    'released', 'unneeded', 'kept']),
+    'released', 'unneeded', 'kept', 'readmitted']),
   taskId: id, status: boardStatusSchema, message: text,
   data: z.object({
     attempt: z.number().int().positive().optional(), offerId: id.optional(), slotIds: z.array(id).optional(),
@@ -105,6 +111,8 @@ export const eventSchema = z.object({
     comparedPlans: z.number().int().nonnegative().optional(),
     /** Unanswered pieces whose dates were worked out again from today. */
     redatedCount: z.number().int().nonnegative().optional(), expires: instant.optional(),
+    /** Which invitation was sent or answered. A reply counts only for one this run sent. */
+    invitation: id.optional(),
   }).default({}),
 })
 export const runSchema = z.object({
@@ -123,9 +131,13 @@ export type Event = z.infer<typeof eventSchema>
 export type Run = z.infer<typeof runSchema>
 
 export const isGoods = (capability: Capability) => ['laptop', 'plug-adapter', 'voltage-converter', 'power', 'screen'].includes(capability)
-/** Whether a promised day is over. Dates are promised to the day, so the day itself still counts. */
-export const dayPassed = (piece: Piece, at: number) => piece.session === undefined ? piece.arrives + DAY <= at : piece.session < at
 export const priority = (a: Need, b: Need) => b.urgency - a.urgency || b.waitingDays - a.waitingDays || a.id.localeCompare(b.id, 'en')
+
+/** People type a name with other capitals or spaces and still mean the same partner. */
+export const samePartner = (a: string, b: string) => {
+  const [left, right] = [a, b].map(name => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase())
+  return left === right
+}
 
 // Older saved worlds used two place labels as their identifiers.
 export function sameSite(a: Place, b: Place) {

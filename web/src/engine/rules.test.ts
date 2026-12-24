@@ -78,9 +78,10 @@ test('classes avoid the weekend at the site unless the need allows it', () => {
   expect(weekday(run)).toBe('Mon')
   const open = { ...school, weekends: true }
   const flexible = startRun({ ...fictionalWorld, needs: [open] })
-  expect(weekday(flexible)).toBe('Sat')
+  // Not on Saturday itself: what is promised for that day may still arrive until it is over.
+  expect(weekday(flexible)).toBe('Sun')
   expect(checked(flexible).pass).toBe(true)
-  // The same Saturday class is refused when nobody said it works.
+  // The same Sunday class is refused when nobody said it works.
   const strict = { ...flexible, world: { ...flexible.world, needs: [school] } }
   expect(reviewPlan(school, strict.plans[0], strict.world.offers, at)).toMatchObject([{ code: 'hours', reason: 'weekend' }])
   expect(checked(strict).reasons.some(reason => reason.startsWith('hours:'))).toBe(true)

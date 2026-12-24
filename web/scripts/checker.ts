@@ -1,5 +1,4 @@
-import { sameSite } from '../src/engine/model'
-import type { Capability, Need, Offer, Piece, World } from '../src/engine/model'
+import type { Capability, Need, Offer, Piece, Place, World } from '../src/engine/model'
 
 export interface Requirement {
   id: string
@@ -10,14 +9,37 @@ export interface Requirement {
 }
 export interface Allocation { needId: string; pieces: Piece[]; looksComplete: boolean }
 const DAY = 86_400_000
+const HOUR = 3_600_000
 const goods = new Set<Capability>(['laptop', 'plug-adapter', 'voltage-converter', 'power', 'screen'])
-const samePlace = (need: Need, offer: Offer) => sameSite(need.place, offer.from)
 const share = (left: readonly string[], right: readonly string[]) => left.some(language => right.includes(language))
+const address = ({ country, siteId, city }: Place) => [country, siteId ? `id ${siteId}` : `city ${city.normalize('NFKC').trim().toLowerCase()}`].join()
+const samePlace = (need: Need, offer: Offer) => address(need.place) === address(offer.from)
 
-export function dueFrom(need: Need, offer: Offer, from: number) {
-  const transit = goods.has(offer.capability) && offer.from.country !== need.place.country ? 7 : 0
-  return from + (offer.readyInDays + transit) * DAY
+const formats = new Map<string, Intl.DateTimeFormat>()
+/** Date and clock at a place as text, such as "2027-03-14 08:30". Text in this form sorts in calendar order. */
+function localText(time: number, timeZone: string) {
+  let format = formats.get(timeZone)
+  if (!format) formats.set(timeZone, format = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'short' }))
+  return format.format(time)
 }
+const localDate = (time: number, need: Need) => localText(time, need.place.zone).slice(0, 10)
+
+/** The date something is ready at the site: getting ready and crossing a border are counted in dates there. */
+function dueDate(need: Need, offer: Offer, from: number) {
+  const transit = goods.has(offer.capability) && offer.from.country !== need.place.country ? 7 : 0
+  return new Date(Date.parse(localDate(from, need)) + (offer.readyInDays + transit) * DAY).toISOString().slice(0, 10)
+}
+
+/** An instant on that date, at the same time of day when that time exists. */
+export function dueFrom(need: Need, offer: Offer, from: number) {
+  const date = dueDate(need, offer, from)
+  const wanted = `${date} ${localText(from, need.place.zone).slice(11)}`
+  const near = [0, -HOUR, HOUR].map(shift => from + Math.round((Date.parse(date) - Date.parse(localDate(from, need))) / DAY) * DAY + shift)
+  return near.find(time => localText(time, need.place.zone) === wanted) ?? near.find(time => localDate(time, need) === date)!
+}
+
+/** A promise and a deadline both last until the end of their date. */
+export const meetsDate = (need: Need, arrives: number, due: number) => localDate(arrives, need) <= localDate(due, need)
 
 export function canSupply(need: Need, requirement: Requirement, offer: Offer) {
   if (requirement.capability !== offer.capability || !requirement.permits(offer)) return false
@@ -79,46 +101,51 @@ export function impliedRequirements(world: World, need: Need, pieces: Piece[]) {
   return [...requirements.values()]
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>()
-function localMinutes(time: number, timeZone: string) {
-  let formatter = formatters.get(timeZone)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    formatters.set(timeZone, formatter)
+/**
+ * The rules for the hour of a class. It takes place on a later date than the last promise it relies on, on a weekday unless the
+ * need allows weekends, inside the hours of the site, and is over by the exact time of the deadline. A teacher who named hours
+ * is free then. A remote class is between 8 and 18 on both sides.
+ */
+function teachable(need: Need, offer: Offer, start: number, lastPromise: number, due: number) {
+  const inside = (timeZone: string, [open, close]: readonly number[]) => {
+    const [first, last] = [start, start + HOUR - 60_000].map(time => localText(time, timeZone))
+    const earliest = offer.remote ? Math.max(open, 8) : open
+    const latest = offer.remote ? Math.min(close, 18) : close
+    const text = (hour: number) => `${String(hour).padStart(2, '0')}:00`
+    return first.slice(0, 10) === last.slice(0, 10) && first.slice(11) >= text(earliest) && last.slice(11) < text(latest)
   }
-  const [hour, minute] = formatter.format(time).split(':').map(Number)
-  return hour * 60 + minute
+  const date = localDate(start, need)
+  const restDay = [0, 6].includes(new Date(date).getUTCDay())
+  return date > localDate(lastPromise, need) && (need.weekends || !restDay) && start + HOUR <= due &&
+    inside(need.place.zone, need.hours) && inside(offer.from.zone, offer.hours ?? (offer.remote ? [8, 18] : [0, 24]))
 }
 
-const weekdays = new Map<string, Intl.DateTimeFormat>()
-function schoolDay(time: number, need: Need) {
-  if (need.weekends) return true
-  let formatter = weekdays.get(need.place.zone)
-  if (!formatter) weekdays.set(need.place.zone, formatter = new Intl.DateTimeFormat('en-US', { timeZone: need.place.zone, weekday: 'long' }))
-  return !/^S/.test(formatter.format(time))
+const lastPromise = (world: World, offers: ReadonlyMap<string, Offer>, pieces: Piece[]) =>
+  Math.max(world.at, ...pieces.filter(piece => !['teaching', 'home-help'].includes(offers.get(piece.offerId)?.capability ?? 'laptop')).map(piece => piece.arrives))
+
+const foundHours = new WeakMap<Need, Map<string, number | undefined>>()
+/** Tries every quarter of an hour. Every time zone in use is a whole number of quarters from UTC. */
+function firstHour(need: Need, offer: Offer, promised: number, due: number) {
+  const known = foundHours.get(need) ?? new Map<string, number | undefined>()
+  foundHours.set(need, known)
+  const key = JSON.stringify([offer, promised, due])
+  if (!known.has(key)) {
+    let time = Math.ceil(promised / 900_000) * 900_000
+    while (time + HOUR <= due && !teachable(need, offer, time, promised, due)) time += 900_000
+    known.set(key, time + HOUR <= due ? time : undefined)
+  }
+  return known.get(key)
 }
 
-function daytime(time: number, need: Need, offer: Offer) {
-  const site = localMinutes(time, need.place.zone)
-  const provider = localMinutes(time, offer.from.zone)
-  const [start, end] = offer.hours ?? [8, 18]
-  return site >= Math.max(8, need.hours[0]) * 60 && site + 60 <= Math.min(18, need.hours[1]) * 60 &&
-    provider >= Math.max(8, start) * 60 && provider + 60 <= Math.min(18, end) * 60
-}
-
+/** Gives each class the first hour that follows the rules. A class without one stays without an hour and fails the audit. */
 export function schedulePieces(world: World, need: Need, pieces: Piece[], preserve = false) {
   const offers = new Map(world.offers.map(offer => [offer.id, offer]))
-  const setup = pieces.filter(piece => !['teaching', 'home-help'].includes(offers.get(piece.offerId)!.capability))
-    .reduce((latest, piece) => Math.max(latest, piece.arrives), world.at)
+  const promised = lastPromise(world, offers, pieces)
   return pieces.map(piece => {
     const offer = offers.get(piece.offerId)!
-    if (!offer.remote || (preserve && piece.session !== undefined)) return piece
     const slot = need.slots.find(item => item.id === piece.slotId)
-    const step = 1_800_000
-    for (let time = Math.ceil(Math.max(setup, piece.arrives) / step) * step; slot && time + 2 * step <= slot.by; time += step) {
-      if (daytime(time, need, offer) && schoolDay(time, need)) return { ...piece, session: time }
-    }
-    return piece
+    if (offer.capability !== 'teaching' || !slot || (preserve && piece.session !== undefined && piece.status !== 'proposed')) return piece
+    return { ...piece, session: firstHour(need, offer, Math.max(promised, piece.arrives), slot.by) }
   })
 }
 
@@ -135,8 +162,7 @@ export function audit(world: World, allocations: Allocation[]) {
     const definitions = new Map(impliedRequirements(world, need, plan.pieces).map(item => [item.id, item]))
     const volumes = new Map<string, number>()
     const seen = new Set<string>()
-    const setup = plan.pieces.filter(piece => !['teaching', 'home-help'].includes(resources.get(piece.offerId)?.capability ?? 'laptop'))
-      .reduce((latest, piece) => Math.max(latest, piece.arrives), world.at)
+    const promised = lastPromise(world, resources, plan.pieces)
     for (const piece of plan.pieces) {
       const offer = resources.get(piece.offerId)
       const requirement = definitions.get(piece.slotId)
@@ -145,15 +171,14 @@ export function audit(world: World, allocations: Allocation[]) {
       if (seen.has(key) || piece.quantity < 1 || !Number.isInteger(piece.quantity) || (caps.get(piece.offerId) ?? 0) < 0) reasons.push(`allocation:${key}`)
       seen.add(key)
       if (offer && !requirement && piece.status !== 'proposed' && piece.slotId.startsWith(`hidden:${offer.capability}`) &&
-          piece.plannedAt >= world.at && piece.arrives === dueFrom(need, offer, piece.plannedAt)) continue
+          piece.plannedAt >= world.at && localDate(piece.arrives, need) === dueDate(need, offer, piece.plannedAt)) continue
       if (!offer || !requirement || !canSupply(need, requirement, offer)) {
         reasons.push(`capability:${key}`)
         continue
       }
       volumes.set(piece.slotId, (volumes.get(piece.slotId) ?? 0) + piece.quantity)
-      if (piece.plannedAt < world.at || piece.arrives !== dueFrom(need, offer, piece.plannedAt) || piece.arrives > requirement.due) reasons.push(`date:${key}`)
-      if (offer.remote && (piece.session === undefined || piece.session < Math.max(setup, piece.arrives) ||
-        piece.session + 3_600_000 > requirement.due || !daytime(piece.session, need, offer) || !schoolDay(piece.session, need))) reasons.push(`hours:${key}`)
+      if (piece.plannedAt < world.at || localDate(piece.arrives, need) !== dueDate(need, offer, piece.plannedAt) || !meetsDate(need, piece.arrives, requirement.due)) reasons.push(`date:${key}`)
+      if (offer.capability === 'teaching' ? piece.session === undefined || !teachable(need, offer, piece.session, Math.max(promised, piece.arrives), requirement.due) : piece.session !== undefined) reasons.push(`hours:${key}`)
     }
     for (const item of definitions.values()) {
       // Confirmed support may be more than is still needed. Requested pieces must match exactly.

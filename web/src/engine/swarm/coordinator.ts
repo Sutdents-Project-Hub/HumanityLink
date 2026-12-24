@@ -1,10 +1,11 @@
 import {
-  candidate, compareScore, rebuild, remainingOffers, shareOut, solveNeed, solvePortfolio, type Options, type Sharing, type SolveOne, type Step,
+  candidate, compareScore, lessUrgent, reaches, rebuild, remainingOffers, shareOut, solveNeed, solvePortfolio, type Options, type Sharing, type SolveOne, type Step,
 } from '../assemble/planner'
 import { policy } from '../knowledge/policy'
 import { dependencies, waitingFor } from '../knowledge/rules'
+import { dayAfter, dayNumber, pieceIsOver } from '../knowledge/time'
 import {
-  DAY, dayPassed, priority, type Assignment, type Capability, type Event, type Finding, type Need, type Offer, type Piece, type Plan, type Run, type World, needSchema, worldSchema,
+  priority, runSchema, samePartner, type Assignment, type Capability, type Event, type Finding, type Need, type Offer, type Piece, type Plan, type Run, type World, needSchema, worldSchema,
 } from '../model'
 import { reviewFairness, reviewPlan } from '../review/reviewer'
 
@@ -135,7 +136,9 @@ function conclude(run: Run, entries: Entry[], at: number, changed: ReadonlySet<s
         data: { slotIds: plans[index].missing.map(slot => slot.id), missingCount: plans[index].missing.length } })
   }
   // Confirmed help stays where it is. A person is told once when moving it would finish a more urgent need.
-  for (const confirmed of [false, true]) for (const finding of reviewFairness(world, plans, { excluded: run.excluded, asOf: at, confirmed })) {
+  const noticed = [false, true].flatMap(confirmed => reviewFairness(world, plans, { excluded: run.excluded, asOf: at, confirmed }))
+  const indirect = plans.filter(plan => !plan.complete && !noticed.some(finding => finding.params!.urgentNeedId === plan.needId)).flatMap(plan => confirmedElsewhere({ ...run, plans }, plan, at))
+  for (const finding of [...noticed, ...indirect]) {
     const urgent = finding.params!.urgentNeedId!
     const told = [...run.events, ...entries].some(entry => entry.type === 'kept' && entry.taskId === urgent && entry.data.offerId === finding.offerId && entry.data.forNeedId === finding.needId)
     if (told) continue
@@ -145,6 +148,37 @@ function conclude(run: Run, entries: Entry[], at: number, changed: ReadonlySet<s
       data: { findings: [finding], partner, offerId: finding.offerId, forNeedId: finding.needId } })
   }
   return appendEvents({ ...run, plans }, entries, at)
+}
+
+/**
+ * Confirmed help of less urgent needs that would finish this plan, worked out without changing anything. Reviewer compares
+ * pieces directly. Planner also sees help that only works with other pieces, such as laptops that need adapters.
+ */
+function confirmedElsewhere(run: Run, plan: Plan, at: number): Finding[] {
+  const { world } = run
+  const need = needOf(world, plan.needId)
+  const refused = refusedOffers(run, need.id)
+  const later = run.plans.filter(other => other !== plan && lessUrgent(needOf(world, other.needId), need))
+  const lendable = later.flatMap(({ needId, pieces }) => pieces.filter(piece => piece.status === 'accepted' && !refused.has(piece.offerId)).map(piece => ({ needId, piece })))
+    .filter(({ piece }) => reaches(need, world.offers.find(offer => offer.id === piece.offerId)!))
+  if (!lendable.length) return []
+  // Unconfirmed help of these needs would move by itself.
+  const free = remainingOffers(world.offers, run.plans.filter(other => other !== plan).map(other => later.includes(other) ? { ...other, pieces: other.pieces.filter(piece => piece.status !== 'proposed') } : other))
+  const finishes = (items: typeof lendable) => {
+    const supply = new Map(free)
+    for (const { piece } of items) supply.set(piece.offerId, supply.get(piece.offerId)! + piece.quantity)
+    return replan(run, need, plan, at, supply).plan.complete
+  }
+  if (!finishes(lendable)) return []
+  let used = lendable
+  for (const item of lendable) {
+    const fewer = used.filter(other => other !== item)
+    if (finishes(fewer)) used = fewer
+  }
+  return used.map(({ needId, piece }) => ({
+    code: 'fairness', needId, slotId: piece.slotId, offerId: piece.offerId, params: { urgentNeedId: need.id }, reason: 'confirmed-elsewhere',
+    message: `${needId} already confirmed help that would finish, with other help, higher-priority ${need.id}.`,
+  }))
 }
 
 export function startRun(input: unknown): Run {
@@ -160,6 +194,35 @@ export function startRun(input: unknown): Run {
   return conclude({ world, plans, events: [], excluded: {} }, entries, world.at, new Set(plans.map(plan => plan.needId)))
 }
 
+/** Every offer of a partner who said no to a need, also one that came in later under a new ID. */
+function refusedOffers(run: Run, needId: string) {
+  const refused = refusedPartners(run, needId)
+  return new Set(run.world.offers.filter(offer => refused.some(partner => samePartner(partner, offer.org))).map(offer => offer.id))
+}
+
+/** Partners who declined, withdrew or failed to deliver for a need. They are not asked again until `readmitPartner`. */
+export function refusedPartners(run: Run, needId: string): string[] {
+  return [...new Set((run.excluded[needId] ?? []).flatMap(id => run.world.offers.find(offer => offer.id === id)?.org ?? []))].sort()
+}
+
+/** Lets a partner be asked for a need again, after a person has spoken to them. An unfinished plan is worked out again. */
+export function readmitPartner(run: Run, needId: string, partner: string, at: number): Run {
+  const plan = run.plans.find(item => item.needId === needId)
+  if (!plan) throw new Error('Unknown plan')
+  if (at < run.world.at) throw new Error('The report predates the run')
+  if (!refusedPartners(run, needId).some(name => samePartner(name, partner))) throw new Error(`${partner} has not said no to this need`)
+  const theirs = new Set(run.world.offers.filter(offer => samePartner(offer.org, partner)).map(offer => offer.id))
+  const welcome = appendEvents({ ...run, excluded: { ...run.excluded, [needId]: run.excluded[needId].filter(id => !theirs.has(id)) } }, [{
+    taskId: needId, agent: 'Coordinator', type: 'readmitted', status: plan.complete ? 'done' : 'blocked', message: `${partner} may be asked for this need again.`, data: { partner } }], at)
+  return plan.complete ? welcome : ifChanged(welcome, repairPlan(welcome, needId, at))
+}
+
+/** Working plans out again is only worth recording when a plan came out differently. */
+function ifChanged(before: Run, after: Run) {
+  const looks = (run: Run) => JSON.stringify(run.plans.map(({ pieces, missing }) => [pieces, missing]))
+  return looks(before) === looks(after) ? before : after
+}
+
 /** Partners with an invitation that is still open. Their dates stay as written while they decide. */
 function openInvitations(run: Run, needId: string, at: number) {
   const open = new Map<string, number>()
@@ -170,13 +233,22 @@ function openInvitations(run: Run, needId: string, at: number) {
 }
 
 /**
+ * Whether an unanswered piece keeps its date. Getting ready starts when a partner is asked, so a date holds for the rest of
+ * the day it was worked out on, or while the partner has an open invitation with it, and never once it has gone by.
+ */
+function keepsDate(piece: Piece, partner: string, invited: ReadonlyMap<string, number>, at: number, zone: string) {
+  return !pieceIsOver(piece, at, zone) && ((invited.get(partner) ?? -1) >= piece.plannedAt || dayNumber(piece.plannedAt, at, zone) === 0)
+}
+
+/**
  * What a plan can hold on to when it is worked out again. Confirmed pieces stay as they are. An unanswered piece stays only if its
- * partner can still deliver in time, the supply is still there and something still needs it. Its dates count from now once a
- * day has gone by, unless the partner is holding an open invitation.
+ * partner can still deliver in time, the supply is still there and something still needs it. A date that no longer holds is
+ * worked out again from now.
  */
 function keepable(run: Run, need: Need, plan: Plan, at: number, remaining: Supply) {
   const offers = byId(run.world.offers)
-  const excluded = new Set(run.excluded[need.id] ?? [])
+  const { zone } = need.place
+  const excluded = refusedOffers(run, need.id)
   const invited = openInvitations(run, need.id, at)
   const left = new Map(remaining)
   const take = (piece: Piece) => { left.set(piece.offerId, (left.get(piece.offerId) ?? 0) - piece.quantity); return left.get(piece.offerId)! >= 0 }
@@ -186,15 +258,14 @@ function keepable(run: Run, need: Need, plan: Plan, at: number, remaining: Suppl
   let redated = 0
   let open = plan.pieces.filter(piece => piece.status === 'proposed' && !excluded.has(piece.offerId) && take(piece)).flatMap(piece => {
     const offer = offers.get(piece.offerId)!
-    const promised = (invited.get(offer.org) ?? -1) >= piece.plannedAt || at - piece.plannedAt < DAY
-    if (promised && !dayPassed(piece, at)) return [piece]
+    if (keepsDate(piece, offer.org, invited, at, zone)) return [piece]
     const slot = plan.slots.find(item => item.id === piece.slotId)!
     // The deadline of a hidden piece follows from the others, so it is checked below.
     const arrives = candidate(need, isHidden(piece) ? { ...slot, by: Infinity } : slot, offer, at, offers)
     if (arrives === undefined) return []
     redated++
     return [{ ...piece, plannedAt: at, arrives, session: undefined }]
-  }).filter(piece => piece.arrives <= classAt || ['teaching', 'home-help'].includes(offers.get(piece.offerId)!.capability))
+  }).filter(piece => dayAfter(piece.arrives, zone) <= classAt || ['teaching', 'home-help'].includes(offers.get(piece.offerId)!.capability))
   const dated = open
   for (let size = -1; size !== open.length;) {
     size = open.length
@@ -295,11 +366,64 @@ export function repairPlan(run: Run, needId: string, at: number): Run {
   return shareRun({ ...run, plans }, at, entries, new Set([needId]), { tried: new Map([[needId, [remaining]]]) })
 }
 
-/** Works out new dates when unanswered pieces of a plan are out of date. Returns the same run when nothing is. */
+/** Works a plan out again when unanswered pieces have dates that no longer hold. Returns the same run when there are none. */
 export function refreshPlan(run: Run, needId: string, at: number): Run {
   const plan = run.plans.find(item => item.needId === needId)
   if (!plan) throw new Error('Unknown plan')
-  return plan.pieces.some(piece => piece.status === 'proposed' && dayPassed(piece, at)) ? repairPlan(run, needId, at) : run
+  const { zone } = needOf(run.world, needId).place
+  const invited = openInvitations(run, needId, at)
+  const orgOf = new Map(run.world.offers.map(offer => [offer.id, offer.org]))
+  return plan.pieces.some(piece => piece.status === 'proposed' && !keepsDate(piece, orgOf.get(piece.offerId)!, invited, at, zone)) ? repairPlan(run, needId, at) : run
+}
+
+/**
+ * Opens a saved run. Saved plans may contradict the data they came from, so Reviewer checks every plan again next to the others,
+ * starting with the least urgent one. A plan that fails is blocked: unconfirmed pieces that no longer fit go back, confirmed
+ * ones stay, and events say why. Dates that have gone by since are not a contradiction, see `refreshPlan`. It throws when the
+ * run cannot be read or a plan cannot be put right, and returns an equal run when nothing is wrong.
+ */
+export function recheckRun(saved: unknown, at: number): Run {
+  const run = runSchema.parse(saved)
+  const { world } = run
+  const offers = byId(world.offers)
+  if (run.plans.map(plan => plan.needId).sort().join() !== world.needs.map(need => need.id).sort().join()) throw new Error('The saved plans do not match the needs')
+  if (run.plans.some(plan => plan.pieces.some(piece => !offers.has(piece.offerId) || !plan.slots.some(slot => slot.id === piece.slotId)))) throw new Error('A saved plan names help that is not there')
+  const now = Math.max(at, world.at, ...run.events.map(event => event.at))
+  const plans = [...run.plans]
+  const entries: Entry[] = []
+  for (const need of [...world.needs].sort(priority).reverse()) {
+    const index = plans.findIndex(plan => plan.needId === need.id)
+    const plan = plans[index]
+    const others = plans.filter(other => other !== plan)
+    // A blocked plan may have gaps. It may not promise what is not there.
+    const accepted = ['date-passed', ...(plan.complete ? [] : ['unmet-dependency', 'slot-quantity', 'totals'])]
+    const faults = reviewPlan(need, plan, world.offers, world.at, others, now).filter(finding => !accepted.includes(finding.reason ?? ''))
+    if (!faults.length) continue
+    const left = remainingOffers(world.offers, others)
+    const fits = (piece: Piece) => {
+      const slot = plan.slots.find(item => item.id === piece.slotId)!
+      left.set(piece.offerId, left.get(piece.offerId)! - piece.quantity)
+      return left.get(piece.offerId)! >= 0 && candidate(need, slot, offers.get(piece.offerId)!, piece.plannedAt, offers) === piece.arrives
+    }
+    const confirmed = plan.pieces.filter(piece => piece.status !== 'proposed')
+    const sound = [...confirmed.filter(fits), ...plan.pieces.filter(piece => piece.status === 'proposed' && fits(piece))]
+    const held = plan.pieces.filter(piece => sound.includes(piece) || confirmed.includes(piece))
+    let next = rebuild(need, plan.slots, held, world.offers, world.at)
+    if (next && confirmed.some(piece => !sound.includes(piece))) {
+      // Confirmed help that no longer fits does not move by itself, and it does not fill its place either.
+      next = { ...next, missing: plan.slots.flatMap(slot => {
+        const open = slot.quantity - sound.reduce((sum, piece) => sum + (piece.slotId === slot.id ? piece.quantity : 0), 0)
+        return slot.required && open > 0 ? [{ ...slot, quantity: open }] : []
+      }) }
+    }
+    if (next && !next.missing.length) next = confirmedOnly(world, need, plan)
+    if (!next?.missing.length) throw new Error(`The saved plan for ${need.id} contradicts itself`)
+    plans[index] = { ...next, complete: false }
+    entries.push({ taskId: need.id, agent: 'Reviewer', type: 'rejected', status: 'review', message: `The saved plan no longer passes the checks. ${faults[0].message}`, data: { findings: faults } },
+      { taskId: need.id, agent: 'Coordinator', type: 'blocked', status: 'blocked', message: `The plan needs human input. Still missing: ${names(next.missing.map(slot => slot.id))}.`,
+        data: { slotIds: next.missing.map(slot => slot.id), missingCount: next.missing.length } })
+  }
+  return entries.length ? appendEvents({ ...run, plans }, entries, now) : run
 }
 
 /**
@@ -323,12 +447,10 @@ export function addNeed(run: Run, input: unknown, at = run.world.at): Run {
 export function addOffer(run: Run, input: unknown, at: number): Run {
   const world = worldSchema.parse({ ...run.world, offers: [...run.world.offers, input] })
   if (!Number.isSafeInteger(at) || at < world.at) throw new Error('Invalid offer submission time')
-  const looks = (plans: Plan[]) => JSON.stringify(plans.map(({ pieces, missing }) => [pieces, missing]))
   let updated: Run = { ...run, world }
   for (const { id } of [...world.needs].sort(priority)) {
     if (!updated.plans.some(plan => plan.needId === id && !plan.complete)) continue
-    const next = repairPlan(updated, id, at)
-    if (looks(next.plans) !== looks(updated.plans)) updated = next
+    updated = ifChanged(updated, repairPlan(updated, id, at))
   }
   return updated
 }

@@ -1,7 +1,7 @@
-import { sameSite, DAY, isGoods, priority, type Capability, type Need, type Offer, type Piece, type Plan, type Slot, type World } from '../model'
+import { sameSite, isGoods, priority, type Capability, type Need, type Offer, type Piece, type Plan, type Slot, type World } from '../model'
 import { crossesBorder, policy, servedSlot } from '../knowledge/policy'
 import { dependencies, interpreterFits, isApart } from '../knowledge/rules'
-import { clock, dayNumber, firstSession } from '../knowledge/time'
+import { addDays, clock, dayAfter, dayNumber, firstSession, inTime } from '../knowledge/time'
 
 export interface Options {
   asOf?: number
@@ -13,6 +13,8 @@ export interface Options {
   remaining?: ReadonlyMap<string, number>
   excluded?: ReadonlySet<string>
 }
+/** Only a need that is really less urgent has to share. */
+export const lessUrgent = (a: Need, b: Need) => a.urgency < b.urgency || (a.urgency === b.urgency && a.waitingDays < b.waitingDays)
 const order = (a: string, b: string) => a.localeCompare(b, 'en')
 
 export function compareScore(a: readonly number[], b: readonly number[]) {
@@ -38,11 +40,15 @@ export function candidate(need: Need, slot: Slot, offer: Offer, at: number, offe
     const output = offer.conversion?.to
     if (offer.conversion?.from !== conversion.from || !output || !low || !high || output < low || output > high) return
   }
-  const arrives = at + (offer.readyInDays + (crossesBorder(offer, slot) ? policy.borderDays : 0)) * DAY
-  if (arrives > slot.by) return
-  if (offer.remote && firstSession(arrives, slot.by, need, offer) === undefined) return
+  const { zone } = need.place
+  const arrives = addDays(at, offer.readyInDays + (crossesBorder(offer, slot) ? policy.borderDays : 0), zone)
+  if (!inTime(arrives, slot.by, zone)) return
+  if (offer.capability === 'teaching' && firstSession(dayAfter(arrives, zone), slot.by, need, offer) === undefined) return
   return arrives
 }
+
+/** Work that happens at the site. Everything else has to be there before a class can start. */
+const activity = (offer: Offer) => offer.capability === 'teaching' || offer.capability === 'home-help'
 
 /** How far help comes: already at the site, from the same country, from another country. */
 const distance = (offer: Offer, need: Need) => sameSite(offer.from, need.place) ? 0 : offer.from.country === need.place.country ? 1 : 2
@@ -81,24 +87,25 @@ function finalize(need: Need, slots: Slot[], pieces: Piece[], offers: ReadonlyMa
     const amount = slot.quantity - pieces.filter(piece => piece.slotId === slot.id).reduce((sum, piece) => sum + piece.quantity, 0)
     return slot.required && amount > 0 ? [{ ...slot, quantity: amount }] : []
   })
-  const setup = pieces.filter(piece => !['teaching', 'home-help'].includes(offers.get(piece.offerId)!.capability))
-    .reduce((latest, piece) => Math.max(latest, piece.arrives), at)
+  const { zone } = need.place
+  const setup = pieces.filter(piece => !activity(offers.get(piece.offerId)!)).reduce((latest, piece) => Math.max(latest, piece.arrives), at)
   const scheduled: Piece[] = []
   const schedule: Plan['schedule'] = []
   for (const piece of pieces) {
     const offer = offers.get(piece.offerId)!
     const slot = slots.find(item => item.id === piece.slotId)
-    if (!slot || piece.arrives > slot.by) return
-    if (!offer.remote) {
+    if (!slot || !inTime(piece.arrives, slot.by, zone)) return
+    if (offer.capability !== 'teaching') {
       scheduled.push(piece)
       continue
     }
-    const session = piece.status === 'proposed'
-      ? sessionFor(Math.max(setup, piece.arrives, asOf), slot.by, need, offer)
-      : piece.session
-    if (session === undefined || session < setup || session < piece.arrives || session + 3_600_000 > slot.by) return
+    const ready = dayAfter(Math.max(setup, piece.arrives), zone)
+    // An hour that was already written down stays while it works, so an open invitation keeps its time.
+    const holds = piece.session !== undefined && piece.session >= ready && piece.session + 3_600_000 <= slot.by && (piece.status !== 'proposed' || piece.session >= asOf)
+    const session = holds ? piece.session : piece.status === 'proposed' ? sessionFor(Math.max(ready, asOf), slot.by, need, offer) : undefined
+    if (session === undefined) return
     scheduled.push({ ...piece, session })
-    schedule.push({
+    if (offer.remote) schedule.push({
       slotId: piece.slotId, offerId: piece.offerId, at: session, site: clock(session, slot.place.zone), provider: clock(session, offer.from.zone),
       because: 'Both sites have a full daytime hour after equipment and support are ready.', source: policy.time,
     })
@@ -124,7 +131,8 @@ export function solveNeed(need: Need, offerList: Offer[], at: number, options: O
   const fixed = options.fixed ?? []
   const asOf = options.asOf ?? at
   const fixedSlots = (options.priorSlots ?? []).filter(slot => slot.origin === 'hidden' && fixed.some(piece => piece.slotId === slot.id))
-  const latestSetup = Math.min(Infinity, ...fixed.filter(piece => piece.status !== 'proposed' && piece.session !== undefined).map(piece => piece.session!))
+  const { zone } = need.place
+  const agreedClass = Math.min(Infinity, ...fixed.filter(piece => piece.status !== 'proposed' && piece.session !== undefined).map(piece => piece.session!))
   const pieces = [...fixed]
   const used = new Map<string, number>()
   for (const piece of fixed) used.set(piece.offerId, (used.get(piece.offerId) ?? 0) + piece.quantity)
@@ -159,7 +167,7 @@ export function solveNeed(need: Need, offerList: Offer[], at: number, options: O
       matches = offerList.flatMap(offer => {
         if (options.excluded?.has(offer.id)) return []
         const arrives = candidate(need, slot, offer, asOf, offers)
-        return arrives === undefined || (arrives > latestSetup && !['teaching', 'home-help'].includes(offer.capability)) ? [] : [{ offer, arrives }]
+        return arrives === undefined || (!activity(offer) && dayAfter(arrives, zone) > agreedClass) ? [] : [{ offer, arrives }]
       }).sort((a, b) => Number(a.offer.reliability < policy.reliable) - Number(b.offer.reliability < policy.reliable) ||
         distance(a.offer, need) - distance(b.offer, need) || b.offer.reliability - a.offer.reliability || a.offer.cost - b.offer.cost ||
         a.arrives - b.arrives || order(a.offer.id, b.offer.id))
@@ -210,7 +218,7 @@ export function solveNeed(need: Need, offerList: Offer[], at: number, options: O
     // A later choice can move a deadline forward or bring in the person who was going to be the companion.
     if (pieces.some(piece => {
       const slot = slots.get(piece.slotId)
-      return slot && (piece.arrives > slot.by || !isApart(slot, offers.get(piece.offerId)!, offers))
+      return slot && (!inTime(piece.arrives, slot.by, zone) || !isApart(slot, offers.get(piece.offerId)!, offers))
     })) return
     const missing = all.filter(slot => slot.required && closed.has(slot.id)).flatMap(slot => {
       const filled = pieces.filter(piece => piece.slotId === slot.id).reduce((sum, piece) => sum + piece.quantity, 0)
@@ -313,6 +321,8 @@ export interface Sharing {
   tried?: Map<string, ReadonlyMap<string, number>[]>
 }
 
+/** Whether an offer can serve a need at all, before anything else is checked. */
+export const reaches = (need: Need, offer: Offer) => offer.remote || sameSite(offer.from, need.place) || offer.reach.includes(need.place.country)
 const proposed = (plan: Plan) => plan.pieces.filter(piece => piece.status === 'proposed')
 
 /**
@@ -324,8 +334,6 @@ export function shareOut(world: World, start: readonly Plan[], solve: SolveOne, 
   const needs = world.needs.filter(need => start.some(plan => plan.needId === need.id)).sort(priority)
   const plans = new Map(start.map(plan => [plan.needId, plan]))
   const offers = new Map(world.offers.map(offer => [offer.id, offer]))
-  const reaches = (need: Need, offer: Offer) => offer.remote || sameSite(offer.from, need.place) || offer.reach.includes(need.place.country)
-  const lessUrgent = (a: Need, b: Need) => a.urgency < b.urgency || (a.urgency === b.urgency && a.waitingDays < b.waitingDays)
 
   function finish(need: Need) {
     const plan = plans.get(need.id)!

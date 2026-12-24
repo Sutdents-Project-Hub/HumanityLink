@@ -2,7 +2,6 @@ import { isGoods, type Capability, type Need, type Offer, type Slot } from '../m
 
 export const policy = {
   borderDays: 7,
-  halfHourMs: 1_800_000,
   daytime: [8, 18],
   /** Partners below this simulated reliability are asked only when nobody else can help. */
   reliable: 85,

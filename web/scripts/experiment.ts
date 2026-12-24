@@ -1,8 +1,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { dayNumber, reportPartner, startRun } from '../src/engine'
+import { dayNumber, startRun } from '../src/engine'
 import { audit, type Allocation } from './checker'
-import { baseline, exact, methodNames, type Method } from './methods'
+import { dropOut, toAllocation } from './dropout'
+import { baseline, exact, methodNames, oneGiverChecked, type Method } from './methods'
 import { experimentSettings as settings } from './settings'
 import { makeWorld, random } from './worlds'
 import { sameSite, type Piece, type Run, type World } from '../src/engine/model'
@@ -16,8 +17,6 @@ const local = (world: World, needId: string, piece: Piece) => {
   const offer = world.offers.find(item => item.id === piece.offerId)!
   return sameSite(need.place, offer.from)
 }
-const toAllocation = (run: Run) => run.plans.map(plan => ({ needId: plan.needId, pieces: plan.pieces,
-  looksComplete: run.events.some(event => event.taskId === plan.needId && event.type === 'planned' && plan.missing.every(slot => slot.origin === 'hidden')) }))
 const keyOf = (needId: string, piece: Piece) => JSON.stringify([needId, piece.slotId, piece.offerId, piece.quantity, piece.arrives, piece.session])
 
 /** What is left of a list after taking each entry of another list out once. */
@@ -32,51 +31,20 @@ function without(list: string[], taken: string[]) {
 }
 
 function removal(world: World, index: number, allocations: Allocation[], method: Method, complete: Set<string>, run?: Run) {
-  const supply = new Map(world.offers.map(offer => [offer.id, offer.org]))
-  const allocatedPartners = [...new Set(allocations.flatMap(item => item.pieces.map(piece => supply.get(piece.offerId)!)))].sort()
-  if (!allocatedPartners.length) return { restored: 0, confirmedKept: 0, piecesChanged: 0, finishedHit: 0 }
-  const chosen = allocatedPartners[random(settings.seed + index + 12_123_199)(allocatedPartners.length)]
-  const affected = allocations.filter(item => item.pieces.some(piece => supply.get(piece.offerId) === chosen))
-  const remaining = world.offers.filter(offer => offer.org !== chosen)
-  // In every method, partners of a finished plan have confirmed and can still be asked for more.
-  const held = new Map(allocations.map(item => [item.needId, {
-    ...item, looksComplete: false, pieces: item.pieces.filter(piece => supply.get(piece.offerId) !== chosen)
-      .map(piece => complete.has(item.needId) ? { ...piece, status: 'accepted' as const } : piece),
-  }]))
-  let after: Allocation[] = [...held.values()]
-  if (run) {
-    let active: Run = { ...run, plans: run.plans.map(item => ({ ...item, pieces: item.pieces.map(piece =>
-      complete.has(item.needId) ? { ...piece, status: 'accepted' as const } : piece) })) }
-    // Remove the selected partner from all affected plans before any replacement can use its offers.
-    active = { ...active, excluded: Object.fromEntries(active.plans.map(item => [item.needId, world.offers.filter(offer => offer.org === chosen).map(offer => offer.id)])) }
-    for (const { needId } of affected) {
-      // Sharing may already have worked this plan out again without the partner.
-      const current = active.plans.find(plan => plan.needId === needId)!
-      if (current.pieces.some(piece => supply.get(piece.offerId) === chosen)) active = reportPartner(active, needId, chosen, 'withdrawn', world.at)
-    }
-    after = toAllocation(active)
-  } else {
-    if (method === 'swarm') throw new Error('Recovery requires a swarm run')
-    const reduced = { ...world, offers: remaining }
-    for (const plan of affected) {
-      const fixed = new Map(after.map(item => [item.needId, item]))
-      after = method === 'exact' ? exact(reduced, fixed, plan.needId) : baseline(reduced, method, fixed, plan.needId)
-    }
-  }
-  const checked = audit({ ...world, offers: remaining }, after)
-  const restored = affected.filter(item => complete.has(item.needId) && checked.some(result => result.needId === item.needId && result.pass)).length
+  const drop = dropOut(world, index, allocations, method, complete, run)
+  if (!drop) return { restored: 0, confirmedKept: 0, piecesChanged: 0, finishedHit: 0 }
   const keys = (items: Allocation[]) => items.flatMap(item => item.pieces.map(piece => keyOf(item.needId, piece)))
-  const [original, current] = [keys(allocations), keys(after)]
-  const confirmed = keys([...held.values()].filter(item => complete.has(item.needId)))
+  const [original, current] = [keys(allocations), keys(drop.after)]
+  const confirmed = keys(drop.held.filter(item => complete.has(item.needId)))
   const confirmedKept = confirmed.length - without(confirmed, current).length
   const piecesChanged = without(original, current).length + without(current, original).length
-  return { restored, confirmedKept, piecesChanged, finishedHit: affected.filter(item => complete.has(item.needId)).length }
+  return { restored: drop.restored.length, confirmedKept, piecesChanged, finishedHit: drop.hit.length }
 }
 
 function measure(world: World, index: number, method: Method): Metrics {
   const start = performance.now()
   const run = method === 'swarm' ? startRun(world) : undefined
-  const plans = run ? toAllocation(run) : method === 'exact' ? exact(world) : baseline(world, method as 'oneGiver' | 'bestPerPiece')
+  const plans = run ? toAllocation(run) : method === 'exact' ? exact(world) : method === 'oneGiverChecked' ? oneGiverChecked(world) : baseline(world, method as 'oneGiver' | 'bestPerPiece')
   const planningMs = performance.now() - start
   const checked = audit(world, plans)
   const complete = new Set(checked.filter(item => item.pass).map(item => item.needId))

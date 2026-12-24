@@ -1,8 +1,10 @@
-import { sameSite, type Need, type Offer, type Piece, type World, priority } from '../src/engine/model'
-import { askedRequirements, audit, canSupply, dueFrom, impliedRequirements, schedulePieces, type Allocation } from './checker'
+import { compareScore, solveNeed, solvePortfolio } from '../src/engine/assemble/planner'
+import { sameSite, type Need, type Offer, type Piece, type Plan, type World, priority } from '../src/engine/model'
+import { askedRequirements, audit, canSupply, dueFrom, impliedRequirements, meetsDate, schedulePieces, type Allocation } from './checker'
 import { experimentSettings } from './settings'
 
-export const methodNames = ['oneGiver', 'bestPerPiece', 'swarm', 'exact'] as const
+// New methods go last, so the random samples behind the intervals of the others stay the same.
+export const methodNames = ['oneGiver', 'bestPerPiece', 'swarm', 'exact', 'oneGiverChecked'] as const
 export type Method = typeof methodNames[number]
 
 export function pool(world: World, plans: Allocation[]) {
@@ -30,17 +32,16 @@ function baselineNeed(world: World, need: Need, method: 'oneGiver' | 'bestPerPie
     let filled = 0
     for (const requirement of asked) {
       let left = requirement.quantity - fixed.filter(piece => piece.slotId === requirement.id).reduce((sum, piece) => sum + piece.quantity, 0)
-      for (const offer of offers) {
-        if (left <= 0 || !canSupply(need, requirement, offer)) continue
-        const arrives = dueFrom(need, offer, world.at)
-        const quantity = Math.min(left, used.get(offer.id) ?? 0)
-        if (arrives > requirement.due || quantity <= 0) continue
-        const existing = pieces.find(piece => piece.slotId === requirement.id && piece.offerId === offer.id && piece.status === 'proposed')
-        if (existing) continue
-        pieces.push({ slotId: requirement.id, offerId: offer.id, quantity, arrives, plannedAt: world.at, status: 'proposed' })
-        used.set(offer.id, (used.get(offer.id) ?? 0) - quantity)
+      const usable = offers.filter(offer => canSupply(need, requirement, offer) && (used.get(offer.id) ?? 0) > 0 && meetsDate(need, dueFrom(need, offer, world.at), requirement.due) &&
+        !pieces.some(piece => piece.slotId === requirement.id && piece.offerId === offer.id && piece.status === 'proposed'))
+      // One offer per piece: the closest that covers all of it, or else the closest there is.
+      const chosen = method === 'oneGiver' ? usable : [usable.find(offer => used.get(offer.id)! >= left) ?? usable[0]].filter(offer => offer !== undefined)
+      for (const offer of chosen) {
+        if (left <= 0) break
+        const quantity = Math.min(left, used.get(offer.id)!)
+        pieces.push({ slotId: requirement.id, offerId: offer.id, quantity, arrives: dueFrom(need, offer, world.at), plannedAt: world.at, status: 'proposed' })
+        used.set(offer.id, used.get(offer.id)! - quantity)
         left -= quantity
-        if (method === 'bestPerPiece') break
       }
       filled += Number(left === 0)
     }
@@ -64,7 +65,43 @@ export function baseline(world: World, method: 'oneGiver' | 'bestPerPiece', fixe
   return result
 }
 
-function feasibleAllocations(world: World, need: Need, others: Allocation[], fixed: Piece[] = []) {
+/** The best plan one organization can make alone, hidden pieces included. */
+function aloneBest(world: World, need: Need, remaining: ReadonlyMap<string, number>): Plan {
+  return [...new Set(world.offers.map(offer => offer.org))].sort().map(org => solveNeed(need, world.offers.filter(offer => offer.org === org), world.at, { remaining }))
+    .reduce((best, plan) => compareScore(plan.score, best.score) < 0 ? plan : best)
+}
+
+const toAllocation = (plan: Plan): Allocation => ({ needId: plan.needId, pieces: plan.pieces, looksComplete: plan.missing.every(slot => slot.origin === 'hidden') })
+
+/**
+ * The same planner as the swarm, with the same sharing between needs, except that each need gets its whole plan from one
+ * organization. The difference to the swarm is what combining partners adds.
+ */
+export function oneGiverChecked(world: World, fixedByNeed?: ReadonlyMap<string, Allocation>, target?: string): Allocation[] {
+  if (target && fixedByNeed) {
+    // The plan had one organization, so nothing of it is left. Another one has to take over all of it. As in the swarm, a plan
+    // that is not finished gives up unconfirmed help when that finishes this one.
+    const need = world.needs.find(item => item.id === target)!
+    const others = [...fixedByNeed.values()].filter(plan => plan.needId !== target)
+    const firm = others.map(plan => ({ ...plan, pieces: plan.pieces.filter(piece => piece.status !== 'proposed') }))
+    let next = aloneBest(world, need, pool(world, others))
+    if (!next.complete) {
+      const borrowed = aloneBest(world, need, pool(world, firm))
+      if (borrowed.complete) next = borrowed
+    }
+    const left = pool(world, [...others, toAllocation(next)])
+    const reduced = others.map(plan => ({ ...plan, pieces: plan.pieces.filter(piece => {
+      const over = piece.status === 'proposed' && left.get(piece.offerId)! < 0
+      if (over) left.set(piece.offerId, left.get(piece.offerId)! + piece.quantity)
+      return !over
+    }) }))
+    return [...reduced, toAllocation(next)]
+  }
+  return solvePortfolio(world, (need, remaining) => aloneBest(world, need, remaining)).map(toAllocation)
+}
+
+/** Every way to finish one need around the other allocations and its own fixed pieces, checked by the independent checker. */
+export function feasibleAllocations(world: World, need: Need, others: Allocation[], fixed: Piece[] = []) {
   const used = pool(world, [...others, { needId: need.id, pieces: fixed, looksComplete: false }])
   const found: Allocation[] = []
   const pieces = [...fixed]
@@ -87,7 +124,7 @@ function feasibleAllocations(world: World, need: Need, others: Allocation[], fix
     const assigned = pieces.filter(piece => piece.slotId === slotId)
     const remaining = subproblem.quantity - assigned.reduce((sum, piece) => sum + piece.quantity, 0)
     const offers = world.offers.filter(offer => (used.get(offer.id) ?? 0) > 0 && !assigned.some(piece => piece.offerId === offer.id && piece.status === 'proposed') &&
-      canSupply(need, subproblem, offer) && dueFrom(need, offer, world.at) <= subproblem.due)
+      canSupply(need, subproblem, offer) && meetsDate(need, dueFrom(need, offer, world.at), subproblem.due))
 
     function distribute(index: number, units: number) {
       if (units === 0) {

@@ -1,0 +1,111 @@
+{
+  "version": 6,
+  "method": "swarm",
+  "worlds": 200,
+  "fixed": [
+    "The same worlds, the same organization that drops out and the same confirmed help as in the experiment. The organization is drawn from the partners of the swarm, so another method can lose another one.",
+    "Finished plans that did not lose the partner keep everything. Finished plans that lost it keep what their other partners confirmed, and these partners may give more.",
+    "Help held by plans that were never finished counts as free, and those plans are not finished instead.",
+    "Alone: every other plan that lost the partner stays unfinished but keeps its confirmed help. Together: the largest number of these plans that fit at the same time."
+  ],
+  "total": {
+    "finishedHit": 253,
+    "restored": 85,
+    "alone": 92,
+    "together": 85
+  },
+  "conflicts": [
+    {
+      "world": 34,
+      "hit": [
+        "need-3",
+        "need-0"
+      ],
+      "alone": [
+        "need-3",
+        "need-0"
+      ],
+      "restored": [
+        "need-3"
+      ],
+      "together": 1
+    },
+    {
+      "world": 44,
+      "hit": [
+        "need-1",
+        "need-3",
+        "need-0"
+      ],
+      "alone": [
+        "need-1",
+        "need-3",
+        "need-0"
+      ],
+      "restored": [
+        "need-1"
+      ],
+      "together": 1
+    },
+    {
+      "world": 118,
+      "hit": [
+        "need-0",
+        "need-1"
+      ],
+      "alone": [
+        "need-0",
+        "need-1"
+      ],
+      "restored": [
+        "need-0"
+      ],
+      "together": 1
+    },
+    {
+      "world": 131,
+      "hit": [
+        "need-1",
+        "need-0"
+      ],
+      "alone": [
+        "need-1",
+        "need-0"
+      ],
+      "restored": [
+        "need-1"
+      ],
+      "together": 1
+    },
+    {
+      "world": 166,
+      "hit": [
+        "need-0",
+        "need-1"
+      ],
+      "alone": [
+        "need-0",
+        "need-1"
+      ],
+      "restored": [
+        "need-0"
+      ],
+      "together": 1
+    },
+    {
+      "world": 177,
+      "hit": [
+        "need-0",
+        "need-1"
+      ],
+      "alone": [
+        "need-0",
+        "need-1"
+      ],
+      "restored": [
+        "need-0"
+      ],
+      "together": 1
+    }
+  ]
+}

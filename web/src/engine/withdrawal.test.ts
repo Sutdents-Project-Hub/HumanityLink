@@ -29,7 +29,7 @@ function withdraw(run: Run, id: string, partner: string, label: string) {
     ...template,
     id: 'matching-replacement-test',
     org: 'Matching replacement fixture',
-    from: gap.place, quantity: gap.quantity, remote: false, reach: [], readyInDays: 0, vetted: true,
+    from: gap.place, quantity: gap.quantity, remote: false, hours: undefined, reach: [], readyInDays: 0, vetted: true,
     languages: [...new Set([...(gap.languages ?? []), ...(gap.learnerLanguages ?? []), ...(trigger?.languages ?? [])])],
     electrical: template.electrical && { plug: gap.place.plugs[0], input: [gap.place.voltage, gap.place.voltage] },
     conversion: gap.conversion && { ...gap.conversion, socket: gap.conversion.socket?.split(',')[0] },

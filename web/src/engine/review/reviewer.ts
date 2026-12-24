@@ -1,24 +1,41 @@
-import { sameSite, DAY, dayPassed, isGoods, priority, type Finding, type Need, type Offer, type Piece, type Plan, type World } from '../model'
+import { sameSite, samePartner, DAY, isGoods, priority, type Finding, type Need, type Offer, type Piece, type Plan, type World } from '../model'
 import { policy, requestedSupply, supportId } from '../knowledge/policy'
 
 function common(a: readonly string[], b: readonly string[]) { return a.some(value => b.includes(value)) }
-const wallFormatters = new Map<string, Intl.DateTimeFormat>()
+interface Wall { date: number; clock: string; minutes: number; weekend: boolean }
+const walls = new Map<string, { formatter: Intl.DateTimeFormat; read: Map<number, Wall> }>()
 
 /** Clock, weekday and date at a site. Worked out here on purpose, apart from the planner's own clock. */
-function wall(at: number, zone: string) {
-  let formatter = wallFormatters.get(zone)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', weekday: 'short' })
-    wallFormatters.set(zone, formatter)
+function wall(at: number, zone: string): Wall {
+  let known = walls.get(zone)
+  if (!known) {
+    const formatter = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', weekday: 'short' })
+    walls.set(zone, known = { formatter, read: new Map() })
   }
-  const fields = Object.fromEntries(formatter.formatToParts(at).map(part => [part.type, part.value]))
+  const seen = known.read.get(at)
+  if (seen) return seen
+  const fields = Object.fromEntries(known.formatter.formatToParts(at).map(part => [part.type, part.value]))
   const date = Date.UTC(Number(fields.year), Number(fields.month) - 1, Number(fields.day)) / DAY
-  return { date, clock: `${fields.hour}:${fields.minute}`, minutes: Number(fields.hour) * 60 + Number(fields.minute), weekend: fields.weekday.startsWith('S') }
+  const reading = { date, clock: `${fields.hour}:${fields.minute}`, minutes: Number(fields.hour) * 60 + Number(fields.minute), weekend: fields.weekday.startsWith('S') }
+  known.read.set(at, reading)
+  return reading
 }
 
-function hasDaylight(at: number, zone: string, hours: readonly [number, number]) {
-  const { minutes } = wall(at, zone)
-  return minutes >= Math.max(8, hours[0]) * 60 && minutes + 60 <= Math.min(18, hours[1]) * 60
+const lesson = 3_600_000
+/** Whether the clock stays between two hours of one date for the whole lesson. */
+function staysWithin(start: number, zone: string, [open, close]: readonly number[]) {
+  const [first, last] = [wall(start, zone), wall(start + lesson - 60_000, zone)]
+  return first.date === last.date && first.minutes >= open * 60 && last.minutes < close * 60
+}
+
+/** Everything wrong with the hour of a class. `after` is when the last thing it needs is promised for. */
+function lessonFault(need: Need, offer: Offer, start: number | undefined, after: number, by: number): 'hours' | 'weekend' | undefined {
+  const { zone } = need.place
+  const daylight = (hours: readonly number[]) => offer.remote ? [Math.max(8, hours[0]), Math.min(18, hours[1])] : hours
+  // What is promised for a date may arrive until that date is over.
+  if (start === undefined || wall(start, zone).date <= wall(after, zone).date || start + lesson > by || !staysWithin(start, zone, daylight(need.hours))) return 'hours'
+  if ((offer.remote || offer.hours) && !staysWithin(start, offer.from.zone, daylight(offer.hours ?? policy.daytime))) return 'hours'
+  return !need.weekends && wall(start, zone).weekend ? 'weekend' : undefined
 }
 
 /**
@@ -75,6 +92,8 @@ function reviewAssignments(need: Need, plan: Plan, offers: Offer[], at: number, 
     const capability = resources.get(piece.offerId)?.capability
     return capability && !['teaching', 'home-help'].includes(capability) ? Math.max(latest, piece.arrives) : latest
   }, at)
+  // Help is promised for a date at the site. Getting ready counts dates, and the whole last day of a deadline still counts.
+  const dateAt = (instant: number) => wall(instant, need.place.zone).date
 
   if (plan.needId !== need.id || slots.size !== plan.slots.length) report('integrity', 'The plan has mismatched or duplicate slot identifiers.', { reason: 'invalid-plan' })
   for (const slot of need.slots) {
@@ -101,7 +120,7 @@ function reviewAssignments(need: Need, plan: Plan, offers: Offer[], at: number, 
     knownHidden.add(id)
     const support = slots.get(id)
     const allocated = plan.pieces.filter(item => {
-      if (item.slotId !== id || item.arrives > latest) return false
+      if (item.slotId !== id || dateAt(item.arrives) > dateAt(latest)) return false
       const offer = resources.get(item.offerId)
       return offer?.capability === capability && suitable(offer)
     }).reduce((total, item) => total + item.quantity, 0)
@@ -128,9 +147,9 @@ function reviewAssignments(need: Need, plan: Plan, offers: Offer[], at: number, 
       report('place', `${offer.org} cannot serve this site.`, piece)
     }
     const crosses = isGoods(offer.capability) && offer.from.country !== need.place.country
-    const expectedArrival = piece.plannedAt + DAY * (offer.readyInDays + (crosses ? policy.borderDays : 0))
-    if (piece.plannedAt < at || piece.plannedAt > asOf || piece.arrives !== expectedArrival || piece.arrives > original.by) report('date', `${offer.org} cannot arrive as recorded before the deadline.`, piece)
-    else if (piece.status === 'proposed' && dayPassed(piece, asOf)) report('date', `${offer.org} never confirmed, and the planned date has passed.`, { ...piece, reason: 'date-passed' })
+    const expectedDate = dateAt(piece.plannedAt) + offer.readyInDays + (crosses ? policy.borderDays : 0)
+    if (piece.plannedAt < at || piece.plannedAt > asOf || dateAt(piece.arrives) !== expectedDate || expectedDate > dateAt(original.by)) report('date', `${offer.org} cannot arrive as recorded before the deadline.`, piece)
+    else if (piece.status === 'proposed' && (piece.session === undefined ? expectedDate < dateAt(asOf) : piece.session < asOf)) report('date', `${offer.org} never confirmed, and the planned date has passed.`, { ...piece, reason: 'date-passed' })
     if (crosses) requirePiece('receiver', piece, 1, 'receiver', 'Cross-border goods need a local receiver before they arrive.', piece.arrives, local)
 
     const specs = offer.electrical
@@ -145,18 +164,17 @@ function reviewAssignments(need: Need, plan: Plan, offers: Offer[], at: number, 
     if ((specs || offer.remote) && need.place.power !== true) {
       requirePiece('power', piece, 1, 'power', specs ? 'The equipment has no verified power source.' : 'The remote class has no verified power source.', original.by, () => true)
     }
+    if (offer.capability === 'teaching') {
+      const fault = lessonFault(need, offer, piece.session, Math.max(piece.arrives, setupBy), original.by)
+      if (fault === 'weekend') report('hours', 'The class falls on a weekend, and nobody said that works.', { ...piece, reason: 'weekend' })
+      else if (fault) report('hours', offer.remote ? 'The class lacks a full hour during daytime for both sites after setup.' :
+        'The class lacks a full hour while the site is open, after everything is in place and before the deadline.', piece)
+    } else if (piece.session !== undefined) {
+      report('integrity', 'Only a class has an hour.', { ...piece, reason: 'unexpected-session' })
+    }
     if (offer.remote) {
-      const date = piece.session
-      if (date === undefined || date < Math.max(piece.arrives, setupBy) || date + 3_600_000 > original.by ||
-          !hasDaylight(date, need.place.zone, need.hours) || !hasDaylight(date, offer.from.zone, offer.hours ?? policy.daytime)) {
-        report('hours', 'The class lacks a full hour during daytime for both sites after setup.', piece)
-      } else if (!need.weekends && wall(date, need.place.zone).weekend) {
-        report('hours', 'The class falls on a weekend, and nobody said that works.', { ...piece, reason: 'weekend' })
-      }
       if (need.place.internet !== true) requirePiece('internet', piece, 1, 'internet', 'The remote class has no verified connection.', original.by, () => true)
       requirePiece('screen', piece, 1, 'screen', 'The remote class needs a shared display.', original.by, () => true)
-    } else if (piece.session !== undefined) {
-      report('integrity', 'A non-remote assignment has a remote session.', { ...piece, reason: 'unexpected-session' })
     }
     const languages = original.languages ?? need.slots.find(item => item.languages?.length)?.languages ?? []
     if (offer.capability === 'teaching' && languages.length && !common(offer.languages, languages)) {
@@ -182,44 +200,91 @@ function reviewAssignments(need: Need, plan: Plan, offers: Offer[], at: number, 
 type SlotCapability = Offer['capability']
 
 export interface FairnessOptions {
-  /** Offers that already said no to a need, by need. They cannot help it. */
+  /** Offers that already said no to a need, by need. Nothing else from those partners can help it either. */
   excluded?: Record<string, readonly string[]>
   asOf?: number
   /** Look at confirmed pieces instead. They never move, so these are for a person to decide, not faults. */
   confirmed?: boolean
 }
 
-/** Help held by a less urgent need that would close the last gap of a more urgent one. */
+/** Part of a piece that one need holds and another could use. */
+interface Loan { from: Need; piece: Piece; offer: Offer; gap: Plan['missing'][number]; quantity: number }
+
+/**
+ * Help held by less urgent needs that would finish a more urgent one. When one piece is enough, every such piece is named.
+ * Otherwise the first set of pieces that is enough together.
+ */
 export function reviewFairness(world: World, plans: Plan[], { excluded = {}, asOf = world.at, confirmed = false }: FairnessOptions = {}): Finding[] {
   const findings: Finding[] = []
+  const offers = new Map(world.offers.map(offer => [offer.id, offer]))
   const ranked = [...world.needs].sort(priority)
   for (const [index, urgent] of ranked.entries()) {
-    const incomplete = plans.find(plan => plan.needId === urgent.id && !plan.complete)
-    if (incomplete?.missing.length !== 1) continue
-    const [gap] = incomplete.missing
-    for (const later of ranked.slice(index + 1)) {
-      if (later.urgency === urgent.urgency && later.waitingDays === urgent.waitingDays) continue
-      const laterPlan = plans.find(plan => plan.needId === later.id)
-      if (!laterPlan) continue
-      for (const piece of laterPlan.pieces) {
-        const offer = world.offers.find(item => item.id === piece.offerId)
-        if (!offer || offer.remote || offer.capability !== gap.capability || piece.quantity < gap.quantity ||
-            (piece.status !== 'proposed') !== confirmed || excluded[urgent.id]?.includes(offer.id)) continue
-        const transit = isGoods(offer.capability) && offer.from.country !== urgent.place.country ? policy.borderDays : 0
-        const addition: Piece = { slotId: gap.id, offerId: offer.id, quantity: gap.quantity, status: 'proposed', plannedAt: asOf, arrives: asOf + DAY * (offer.readyInDays + transit) }
-        const matching = incomplete.pieces.find(item => item.slotId === gap.id && item.offerId === offer.id && item.status === 'proposed')
-        const urgentPieces = [...incomplete.pieces.filter(item => item !== matching), { ...addition, quantity: gap.quantity + (matching?.quantity ?? 0) }]
-        const reduced = laterPlan.pieces.flatMap(item => item !== piece ? [item] :
-          item.quantity > gap.quantity ? [{ ...item, quantity: item.quantity - gap.quantity }] : [])
-        const otherPlans = plans.filter(plan => plan !== incomplete && plan !== laterPlan)
-        const wouldFinish = reviewAssignments(urgent, { ...incomplete, pieces: urgentPieces }, world.offers, world.at,
-          [...otherPlans, { ...laterPlan, pieces: reduced }], asOf).length === 0
-        if (wouldFinish) {
-          findings.push({ code: 'fairness', needId: later.id, slotId: piece.slotId, offerId: offer.id, params: { urgentNeedId: urgent.id }, ...(confirmed && { reason: 'confirmed-elsewhere' as const }),
-            message: confirmed ? `${later.id} already confirmed help that would close the last gap for higher-priority ${urgent.id}.` : `${later.id} uses help that would close the last gap for higher-priority ${urgent.id}.` })
-        }
+    const open = plans.find(plan => plan.needId === urgent.id && !plan.complete)
+    if (!open?.missing.length) continue
+    const refused = (excluded[urgent.id] ?? []).flatMap(id => offers.get(id)?.org ?? [])
+    const pool = ranked.slice(index + 1).filter(later => later.urgency !== urgent.urgency || later.waitingDays !== urgent.waitingDays).flatMap(from =>
+      (plans.find(plan => plan.needId === from.id)?.pieces ?? []).filter(piece => piece.status === (confirmed ? 'accepted' : 'proposed')).flatMap(piece => {
+        const offer = offers.get(piece.offerId)
+        return offer && !refused.some(partner => samePartner(partner, offer.org)) ? [{ from, piece, offer }] : []
+      }))
+
+    const finishes = (loans: Loan[]) => {
+      const taken = (piece: Piece) => loans.reduce((sum, loan) => sum + (loan.piece === piece ? loan.quantity : 0), 0)
+      const others = plans.filter(plan => plan !== open).map(plan => ({ ...plan, pieces: plan.pieces.flatMap(piece =>
+        taken(piece) < piece.quantity ? [{ ...piece, quantity: piece.quantity - taken(piece) }] : []) }))
+      let pieces = [...open.pieces]
+      for (const { offer, gap, quantity } of loans) {
+        const days = offer.readyInDays + (isGoods(offer.capability) && offer.from.country !== urgent.place.country ? policy.borderDays : 0)
+        const asked = pieces.find(piece => piece.slotId === gap.id && piece.offerId === offer.id && piece.status === 'proposed')
+        pieces = [...pieces.filter(piece => piece !== asked), { slotId: gap.id, offerId: offer.id, quantity: quantity + (asked?.quantity ?? 0), status: 'proposed', plannedAt: asOf, arrives: sameTime(asOf, days, urgent.place.zone) }]
       }
+      return reviewAssignments(urgent, { ...open, pieces: withHours(urgent, pieces, offers) }, world.offers, world.at, others, asOf).length === 0
+    }
+    /** Fills one gap after another. The number of tries is limited, because this only points something out. */
+    let tries = 200
+    const together = (gaps: Plan['missing'], loans: Loan[]): Loan[] | undefined => {
+      const [gap, ...rest] = gaps
+      if (!gap) return tries-- > 0 && finishes(loans) ? loans : undefined
+      const spare = (piece: Piece) => piece.quantity - loans.reduce((sum, loan) => sum + (loan.piece === piece ? loan.quantity : 0), 0)
+      const last = loans.at(-1)
+      const from = last?.gap.id === gap.id ? pool.findIndex(item => item.piece === last.piece) + 1 : 0
+      for (const item of pool.slice(from).filter(item => item.offer.capability === gap.capability && spare(item.piece) > 0)) {
+        const quantity = Math.min(gap.quantity, spare(item.piece))
+        const found = tries > 0 && together(quantity < gap.quantity ? [{ ...gap, quantity: gap.quantity - quantity }, ...rest] : rest, [...loans, { ...item, gap, quantity }])
+        if (found) return found
+      }
+    }
+    const [gap] = open.missing
+    const single = open.missing.length > 1 ? [] : pool.filter(({ offer, piece }) => offer.capability === gap.capability && piece.quantity >= gap.quantity)
+      .map(item => ({ ...item, gap, quantity: gap.quantity })).filter(loan => finishes([loan]))
+    for (const { from, piece, offer } of single.length ? single : together(open.missing, []) ?? []) {
+      findings.push({ code: 'fairness', needId: from.id, slotId: piece.slotId, offerId: offer.id, params: { urgentNeedId: urgent.id }, ...(confirmed && { reason: 'confirmed-elsewhere' as const }),
+        message: `${from.id} ${confirmed ? 'already confirmed' : 'uses'} help that would ${single.length ? 'close the last gap for' : 'finish, with other help,'} higher-priority ${urgent.id}.` })
     }
   }
   return findings
+}
+
+/** The same time of day, some dates later at the site. */
+function sameTime(at: number, days: number, zone: string) {
+  const later = at + days * DAY
+  const [from, to] = [wall(at, zone), wall(later, zone)]
+  const moved = later + ((from.date + days - to.date) * 1440 + from.minutes - to.minutes) * 60_000
+  // Clocks may skip that very time.
+  return wall(moved, zone).date === from.date + days ? moved : later
+}
+
+/** Gives every class that nobody agreed to yet the first hour that would pass, tried every quarter of an hour. */
+function withHours(need: Need, pieces: Piece[], offers: ReadonlyMap<string, Offer>): Piece[] {
+  const setup = Math.max(0, ...pieces.filter(piece => !['teaching', 'home-help'].includes(offers.get(piece.offerId)!.capability)).map(piece => piece.arrives))
+  return pieces.map(piece => {
+    const offer = offers.get(piece.offerId)!
+    const by = need.slots.find(slot => slot.id === piece.slotId)?.by
+    if (offer.capability !== 'teaching' || piece.status !== 'proposed' || by === undefined) return piece
+    const after = Math.max(setup, piece.arrives)
+    if (!lessonFault(need, offer, piece.session, after, by)) return piece
+    const step = 900_000
+    for (let start = Math.ceil(after / step) * step; start + lesson <= by; start += step) if (!lessonFault(need, offer, start, after, by)) return { ...piece, session: start }
+    return { ...piece, session: undefined }
+  })
 }

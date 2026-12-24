@@ -1,7 +1,7 @@
 import { policy } from '../src/engine/knowledge/policy'
 
 export const experimentSettings = {
-  version: 5,
+  version: 6,
   seed: 20261224,
   worlds: 200,
   exactWorlds: 32,
@@ -17,8 +17,11 @@ export const experimentSettings = {
     'restored', 'confirmedKept', 'piecesChanged', 'planningMs', 'finishedHit'],
   assumptions: [
     'Two to four needs, with overlapping capacities. Exact worlds have two needs and a bounded offer pool.',
-    'One giver can combine offers from the same organization. Best per piece chooses one offer for each requested slot. Neither baseline generates hidden slots.',
-    'Classes fall on weekdays at the site. A remote class needs power, a connection and a screen there. Rooms, home visits and local companions must be at the same site. The checker applies these rules to every method.',
+    'One giver can combine offers from the same organization. Best per piece chooses one offer for each requested slot: the closest that covers all of it, or else the closest there is. Neither generates hidden slots.',
+    'One giver checked is the planner and the reviewer of the swarm, with hidden slots, except that one organization has to supply the whole need.',
+    'Every class, remote or in person, gets a full hour on a weekday at the site, inside its opening hours, on a later date than everything the class needs, and it ends before the deadline. A remote class also fits the hours of the teacher, and needs power, a connection and a screen there.',
+    'Rooms, home visits and local companions must be at the same site. The checker applies these rules to every method.',
+    'Preparation counts calendar days at the site. Help that is not a class is on time until the end of the date it is due.',
     'Before the dropout, the remaining partners of every finished plan count as confirmed. Every method may ask them for more, and none may change what they confirmed.',
     'Finished hit counts the finished plans that lost the partner, per world. Restored counts how many of those are finished again, per world. Restored is a count and not a rate.',
     'The exact ceiling maximizes feasible needs, then urgent needs and then people served under the independent checker.',

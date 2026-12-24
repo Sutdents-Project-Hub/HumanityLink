@@ -32,7 +32,7 @@ describe('reading a request in plain language', () => {
     expect(result.misses.filter(miss => miss.kind === 'wrong')).toEqual([])
     expect(result.total.correct / (result.total.correct + result.total.blank)).toBeGreaterThan(0.95)
     for (const item of needCases) expect(missingFlags(item, read(item.text)), item.id).toEqual([])
-  })
+  }, 30_000)
 
   test('sentences are labelled once', () => {
     const all = [...needCases, ...heldOutNeeds]

@@ -1,14 +1,19 @@
-export { addNeed, addOffer, refreshPlan, startRun } from './swarm/coordinator'
+export { addNeed, addOffer, readmitPartner, recheckRun, refreshPlan, refusedPartners, repairPlan, startRun } from './swarm/coordinator'
+export { removeNeed } from './swarm/remove-need'
 export { solveNeed, solvePortfolio } from './assemble/planner'
 export { reviewPlan, reviewFairness } from './review/reviewer'
 export { hiddenGaps, waitingPieces } from './review/gaps'
 export type { HiddenGap, WaitingPiece } from './review/gaps'
+export { keystone } from './review/keystone'
+export type { Keystone } from './review/keystone'
 export { issueInvitation, readInvitation, createReply, applyReply, reportPartner } from './follow/links'
 export { readOffer, confirmedOffer, formFields, formSchema } from './search/read-offer'
 export { readNeed, personalDetails } from './search/read-need'
 export type { NeedReading } from './search/read-need'
+export { needQuotes } from './search/need-evidence'
+export type { Quotes } from './search/need-evidence'
 export {
-  askable, calendarDay, confirmedNeed, emptyNeedForm, needFormSchema, needItem, needQuestions, needTextLimit, needUnits, NeedFormError, siteFacts, supportedCountries,
+  askable, calendarDay, confirmedNeed, emptyNeedForm, needFormSchema, needIssuesSchema, needItem, needQuestions, needTextLimit, needUnits, NeedFormError, siteFacts, supportedCountries,
 } from './search/need-form'
 export type { NeedField, NeedForm, NeedIssue, NeedItem, NeedQuestion } from './search/need-form'
 export type { OfferForm } from './search/read-offer'
