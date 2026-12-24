@@ -29,6 +29,7 @@ export function ChargerEditor({ capability, local, plug, range, missing, onPlug,
   const plugs = [...new Set([...local, ...(plug ? [plug] : []), ...(all ? everyPlug : ['A', 'C', 'G', 'I'])])]
   const noPlug = missing && !plug
   const noRange = missing && !range
+  const voltageLabel = range && (range[0] === range[1] ? `${range[0]} V` : `${range[0]}–${range[1]} V`)
   return (
     <section className="charger" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>{t(capability === 'screen' ? 'give.charger.screen' : 'give.charger')}</h3>
@@ -47,6 +48,11 @@ export function ChargerEditor({ capability, local, plug, range, missing, onPlug,
       <div role="group" aria-labelledby={`${id}-volt`} aria-describedby={noRange ? `${id}-volt-error` : undefined}>
         <p id={`${id}-volt`} className="charger-label">{t('give.charger.volts')} <span>{t('give.charger.look')}</span></p>
         <div className="choices volt-choices">
+          {range && voltageLabel && !ranges.some(item => item.range[0] === range[0] && item.range[1] === range[1]) && (
+            <button type="button" className="choice choice-picture" aria-pressed="true" onClick={() => onRange(range)}>
+              <Brick volts={voltageLabel} /><span>{voltageLabel}</span>
+            </button>
+          )}
           {ranges.map(item => (
             <button key={item.id} type="button" className="choice choice-picture" aria-pressed={range?.[0] === item.range[0] && range[1] === item.range[1]} onClick={() => onRange(item.range)} data-invalid={noRange || undefined}>
               <Brick volts={`${item.range[0]}–${item.range[1]} V`} /><span>{t(`give.charger.${item.id}`)}</span>

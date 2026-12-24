@@ -209,3 +209,18 @@ test('help that does not fit can still be put on the list', async ({ page }) => 
   await expect(page.locator('.context-banner')).toBeVisible()
   await expect(page.locator('.example[data-aim]')).toBeVisible()
 })
+
+test('Toronto stays without a projector after its partner withdraws and the page reloads', async ({ page }) => {
+  await buildNeed(page, 'community-can')
+  await page.getByRole('link', { name: 'See the plan' }).click()
+  await page.getByRole('button', { name: 'Someone dropped out' }).click()
+  await page.locator('.drop-row').filter({ hasText: 'Toronto Projector Share' }).click()
+  await finishPlayback(page)
+  const result = await planOf(page, 'community-can')
+  expect(result.complete).toBe(false)
+  expect(result.missing).toContain('screen')
+  expect(result.pieces.every(piece => !piece.offerId.startsWith('spare-'))).toBe(true)
+  await page.reload()
+  await expect(page.locator('.page.need')).toHaveAttribute('data-state', 'built')
+  expect(await planOf(page, 'community-can')).toEqual(result)
+})

@@ -1,3 +1,4 @@
+import { ownNeedPrefix } from '../engine/model'
 import type { Capability, Need, Offer, Piece, Plan, Run, Slot } from '../engine'
 import { arrangeSlots, type PieceState, type PuzzleSlot } from '../ui/art/PuzzlePicture'
 import { locate } from '../ui/geo/places'
@@ -8,7 +9,7 @@ export const DAY = 86_400_000
 export const featured = ['school', 'family', 'elder'] as const
 export type Featured = (typeof featured)[number]
 /** Needs that a person wrote in this browser. */
-export const ownPrefix = 'own-'
+export const ownPrefix = ownNeedPrefix
 export const isOwn = (id: string) => id.startsWith(ownPrefix)
 export const isFeatured = (id: string): id is Featured => (featured as readonly string[]).includes(id)
 

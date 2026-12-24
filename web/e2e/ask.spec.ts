@@ -188,3 +188,87 @@ test('a request from a town that is in no story still meets partners and hidden 
   expect(plan.missing).toContain('receiver')
   await expect(page.locator('.need-stage')).toContainText('Bengaluru')
 })
+
+test('the quantity editor does not suggest fragments of invalid amounts', async ({ page }) => {
+  await page.goto('/ask')
+  for (const words of [
+    'Our school in Malawi needs 1,200 laptops within 2 days.',
+    'In Malawi we need 0.5 laptops by yesterday.',
+    'Our school in Malawi needs 1,001 laptops within a week.',
+    '7 adults in Berlin need .5 laptops within 2 weeks.',
+    '台北有 7 位成人需要 １，２００ 台筆電，兩週內送達。',
+    '台北有 7 位成人需要 ２．５ 台筆電，兩週內送達。',
+  ]) {
+    const reword = page.getByRole('button', { name: 'Change the words' })
+    if (await reword.count()) await reword.click()
+    await box(page).fill(words)
+    await page.getByRole('button', { name: 'Find the gaps' }).click()
+    const editor = page.locator('.number-editor')
+    await expect(editor).toBeVisible()
+    await expect(editor.locator('.choices, .icon-btn')).toHaveCount(0)
+    await expect(editor.getByRole('textbox')).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Change the words' }).click()
+  await box(page).fill('7 adults in Berlin need about 3 laptops within 2 weeks.')
+  await page.getByRole('button', { name: 'Find the gaps' }).click()
+  const editor = page.locator('.number-editor')
+  await expect(editor.getByRole('button', { name: '3', exact: true })).toBeVisible()
+  await editor.getByRole('textbox').fill('0.5')
+  await expect(editor.getByRole('button', { name: 'OK', exact: true })).toBeDisabled()
+})
+
+test('class days can be confirmed by keyboard for a weekend-only request', async ({ page }) => {
+  await page.goto('/ask')
+  await box(page).fill('8 adults in Kisumu want to learn to code within 3 weeks. We speak English and are only free on weekends from 13:00 to 16:00. We have power and internet.')
+  await page.getByRole('button', { name: 'Find the gaps' }).click()
+  const hours = page.locator('.read-tiles').getByRole('button', { name: /Free from and to/i })
+  await expect(page.locator('.read-tiles')).toContainText('Weekends only')
+  await hours.click()
+  const classDays = page.getByRole('group', { name: 'Class days' })
+  const weekend = classDays.getByRole('button', { name: 'Weekends only' })
+  await expect(weekend).toHaveAttribute('aria-pressed', 'true')
+  const everyDay = classDays.getByRole('button', { name: /every day|any day/i })
+  await press(page, everyDay, 'keyboard')
+  await expect(everyDay).toHaveAttribute('aria-pressed', 'true')
+  await press(page, weekend, 'keyboard')
+  await expect(weekend).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'OK', exact: true }).click()
+  await page.getByRole('button', { name: 'Fill the puzzle' }).click()
+  await expect(page).toHaveURL(/\/need\/own-/)
+  const { run } = await savedState(page)
+  const need = run.world.needs.find(item => item.id === ownId(page))!
+  expect(need.weekendsOnly).toBe(true)
+  const lessons = run.plans.find(plan => plan.needId === need.id)!.pieces.filter(piece => piece.session !== undefined)
+  expect(lessons.length).toBeGreaterThan(0)
+  for (const lesson of lessons) expect(new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: need.place.zone }).format(lesson.session!)).toMatch(/Sat|Sun/)
+})
+
+test('asks before using a disconnected utility or a corrected count', async ({ page }) => {
+  await page.goto('/ask')
+  for (const [sentence, question] of [
+    ['7 adults in Berlin need 3 laptops in 3 weeks. We have electricity but it is disconnected.', /Is there electricity you can count on/],
+    ['7 adults in Berlin need 6 laptops in 3 weeks. We have power. Instead of 6 please deliver 2.', /How many laptops/],
+    ['台北有 1 位成人需要 1 台筆電，2 週內送達。有電但完全不能用。', /Is there electricity you can count on/],
+  ] as const) {
+    const reword = page.getByRole('button', { name: 'Change the words' })
+    if (await reword.count()) await reword.click()
+    await box(page).fill(sentence)
+    await page.getByRole('button', { name: 'Find the gaps' }).click()
+    await expect(panel(page).getByRole('heading')).toContainText(question)
+    expect((await savedState(page)).run.world.needs.some(need => need.id.startsWith('own-'))).toBe(false)
+  }
+})
+
+test('something we cannot plan is named beside the parts we can, and Saturday stays on a weekend', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/ask')
+  await page.getByRole('button', { name: '中文' }).click()
+  await page.locator('.composer textarea').fill('我們是花蓮的一間小學，20 個學生想上線上英文課，禮拜六早上 9 點到 11 點，兩個月內。學校有電也有網路，但是沒有平板，需要 10 台。')
+  await page.locator('.composer .btn-ink').click()
+  await expect(panel(page)).toBeVisible()
+  await expect(page.getByText('目前還排不了平板，所以拼圖裡沒有這一塊。')).toBeVisible()
+  await expect(page.locator('.ask-card')).toContainText('只有週末')
+  await expect(page.locator('.marked-words mark', { hasText: '禮拜六' })).toBeVisible()
+  await expect(page.locator('.ask-card')).not.toContainText('×10')
+  await noSideScroll(page)
+})

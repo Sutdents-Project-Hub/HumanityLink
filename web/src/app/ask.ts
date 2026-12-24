@@ -17,8 +17,8 @@ export interface AskDraft {
   estimates: string[]
   /** Optional questions answered with "not sure". */
   unknown: NeedField[]
-  /** Classes may also be on Saturday or Sunday. Shown on the card and changed there. */
-  weekends?: boolean
+  /** Which days work for classes. Shown on the card and changed there. */
+  weekends?: Ask['weekends']
   /** The request on the board that this one takes the place of. */
   replaces?: string
 }
@@ -33,12 +33,31 @@ function restore(): AskDraft {
   } catch { return blank }
 }
 
-/** The request form has no box for weekends, so the words pre-set the switch on the card. "Not on weekends" leaves it off. */
-const weekendEn = '\\b(?:weekends?|(?:sat(?:ur)?|sun)days?)\\b'
-const weekendZh = '(?:[週周]末|(?:[週周]|星期|禮拜|礼拜)[六日天])'
-const mentions = new RegExp(`${weekendEn}|${weekendZh}`, 'i')
-const refuses = new RegExp(`\\b(?:not|no|never|except|excluding)\\b[^.,;]{0,24}${weekendEn}|(?:不|除)[^，。]{0,5}${weekendZh}|${weekendZh}[^，。]{0,5}(?:不|沒)`, 'i')
-export const saysWeekends = (text: string) => mentions.test(text) && !refuses.test(text)
+/** The request form has no box for weekends, so the words pre-set the choice on the card. "Not on weekends" keeps it to weekdays. */
+const weekendDay = '\\b(?:sat(?:ur)?|sun)days?\\b|(?:[週周]|星期|禮拜|礼拜)[六日天]'
+const weekend = `(?:\\bweekends?\\b|[週周]末|例?假日|${weekendDay})`
+const mentions = new RegExp(weekend, 'i')
+const refusal = '\\b(?:not|no|never|except|excluding|closed|shut|busy|away|unavailable|(?:do|does|ca|wo|is|are)n[\'’]t|cannot)\\b'
+const refuses = new RegExp(`${refusal}[^.,;]{0,24}${weekend}|${weekend}(?:(?!\\b(?:but|and|fine|ok(?:ay)?|good)\\b)[^.,;]){0,20}${refusal}|(?:不|除)[^，。]{0,5}${weekend}|${weekend}[^，。]{0,5}(?:不(?!錯|限)|[沒没](?!有?問題|關係|差)|休息|休館|公休|關門|很忙)`, 'i')
+const includesWeekends = /\bnot (?:only|just)\b|\bno problem\b|不[只僅]/gi
+/** "By Sunday" is a deadline, not a class day. */
+const deadline = new RegExp(`\\b(?:by|before|until)\\s+(?:(?:this|next|the|coming)\\s+)*${weekend}|${weekend}(?:以|之)?前`, 'gi')
+const exclusively = new RegExp(`\\b(?:only|just|has to be|have to be|must be)\\b[^.,;]{0,35}${weekend}|${weekend}\\s+only\\b|(?:只(?:有|能|在|限)?|僅(?:有|能|在|限)?)[^，。；]{0,8}${weekend}|${weekend}[^，。；]{0,5}才(?:行|可以|有空|能)`, 'i')
+const adds = '(?:\\b(?:too|also|as well|even|including|fine|ok(?:ay)?|possible)\\b|也|都|可以|包括|包含|連)'
+const addsWeekendDay = new RegExp(`${adds}[^.,;，。；]{0,12}(?:${weekendDay})|(?:${weekendDay})[^.,;，。；]{0,12}${adds}`, 'i')
+/** "Saturday mornings" names the day of the class. "Saturdays are fine too" adds one. */
+const namesOnlyWeekendDays = (text: string) => new RegExp(weekendDay, 'i').test(text) && !addsWeekendDay.test(text)
+  && !/\bweekends?\b|[週周]末|假日|\b(?:mon|tues|wednes|thurs|fri)days?\b|\bweekdays?\b|(?:[週周]|星期|禮拜|礼拜)[一二三四五]|平日/i.test(text)
+export function saysWeekends(words: string): NonNullable<Ask['weekends']> {
+  const text = words.replace(includesWeekends, '').replace(deadline, '')
+  if (!mentions.test(text) || refuses.test(text)) return false
+  return exclusively.test(text) || namesOnlyWeekendDays(text) ? 'only' : true
+}
+
+/** The words that set the weekend choice, so the card can mark them like every other value. */
+export const weekendWords = (words: string) => saysWeekends(words)
+  ? new RegExp(`(?:\\b(?:only|just)\\b[^.,;]{0,20}|(?:只|僅)(?:有|能|在|限)?)?${weekend}(?:\\s+only\\b)?`, 'i').exec(words.replace(deadline, ''))?.[0]
+  : undefined
 
 /** The planner knows weekdays and weekends, not single days. Words that name a day get a note, so nobody counts on it. */
 export const namesDay = (text: string) => /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|(?:[週周]|星期|禮拜|礼拜)[一二三四五六日天]/i.test(text)
@@ -64,7 +83,7 @@ export function changeAsk(needId: string, { text, form, weekends, readBy }: Ask)
   const by: ReadBy = readBy ? { kind: 'model', model: readBy } : { kind: 'rules', fellBack: false }
   set(form ? { ...blank, text, weekends, replaces: needId, reading: { form, issues: [], quotes: {}, by } } : { ...blank, text, wanted: true, replaces: needId })
 }
-export const setWeekends = (weekends: boolean) => set({ ...draft, weekends })
+export const setWeekends = (weekends: NonNullable<Ask['weekends']>) => set({ ...draft, weekends })
 export const stopAsk = () => set({ ...draft, wanted: false })
 export const clearAsk = () => set(blank)
 /** The old request stays on the board next to the new one. */

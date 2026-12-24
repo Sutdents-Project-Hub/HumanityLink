@@ -1,7 +1,7 @@
 import { ArrowRight, HandHeart, PencilLine, ShieldAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NeedQuestion } from '../engine'
-import { clearAsk, insistAsk, keepBoth, namesDay, readAsk, stopAsk, useAsk, writeAsk } from '../app/ask'
+import { clearAsk, insistAsk, keepBoth, namesDay, readAsk, saysWeekends, stopAsk, useAsk, weekendWords, writeAsk } from '../app/ask'
 import type { SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
 import { fromOffer } from '../app/give-draft'
@@ -79,6 +79,8 @@ function Card() {
   const notice = useStore(state => state.notice)
   const old = useStore(state => draft.replaces && state.saved ? needById(state.saved.run, draft.replaces) : undefined)
   const { form, issues, quotes, by } = draft.reading!
+  // Asked about when nothing else was read. Beside other needs, a line says it is not in the plan.
+  const leftOut = issues.find(issue => issue.field === 'items' && issue.code === 'unsupported')?.found
   const [checked, setChecked] = useState<{ questions: NeedQuestion[]; site?: SiteFacts } | undefined>()
   const [editing, setEditing] = useState<Editing | undefined>()
   const [answered, setAnswered] = useState(0)
@@ -114,6 +116,7 @@ function Card() {
     clearAsk()
   }
   const reword = () => writeAsk(draft.text)
+  const weekend = form.hours && draft.weekends === saysWeekends(draft.text) ? weekendWords(draft.text) : undefined
   const nothingRead = !Object.keys(quotes).length && !form.country && !form.city && !form.items.length && form.people === null
   const farAway = !editing && question?.field === 'country' && question.code === 'unsupported'
   const also = (field: 'people' | 'country' | 'items') => <button type="button" className="btn btn-quiet" onClick={() => setEditing({ field })}>{t(`ask.change.${field}` as 'ask.change.items')}</button>
@@ -135,7 +138,7 @@ function Card() {
       )}
       <div className="ask-grid">
         <section className="card ask-words" aria-label={t('ask.words')}>
-          <MarkedWords text={draft.text} quotes={quotes} />
+          <MarkedWords text={draft.text} quotes={weekend ? { ...quotes, weekends: weekend } : quotes} />
           {Object.keys(quotes).length > 0 && <p className="muted">{t('ask.words.used')}</p>}
           {!stop && <button type="button" className="btn btn-quiet" onClick={reword}><PencilLine aria-hidden="true" /> {t('ask.reword')}</button>}
         </section>
@@ -187,6 +190,7 @@ function Card() {
         {!stop && <section className="card ask-card" aria-labelledby="ask-card-title">
           <h2 id="ask-card-title">{t('ask.card.lead')}</h2>
           <NeedCard draft={draft} site={checked?.site} editing={editing} onEdit={setEditing} />
+          {form.items.length > 0 && !!leftOut?.length && <p className="notice">{t('ask.leftOut', { things: leftOut.join(t('ask.leftOut.join')) })}</p>}
           {form.hours && namesDay(draft.text) && <p className="notice">{t('ask.oneDay')}</p>}
           {checked?.site?.severalZones && form.country && (
             <p className="notice">{t('ask.zones', { country: fmt.country(form.country), city: fmt.city(checked.site.referenceCity, form.country) })}</p>

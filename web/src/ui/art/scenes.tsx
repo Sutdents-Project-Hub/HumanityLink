@@ -72,7 +72,7 @@ function Bolt({ x, y, scale = 1, fill = '#F6B73C' }: { x: number; y: number; sca
 }
 
 /** The wall on the left, the laptop on the right, and the box that makes one safe for the other. */
-const converter = (from: number, to: number) => (
+const converter = (from?: number, to?: number) => (
   <>
     <Table x={40} width={220} height={58} />
     <path d="M8 128H70M230 128H292" fill="none" stroke="#3A4766" strokeWidth="9" strokeLinecap="round" />
@@ -137,7 +137,7 @@ const capabilityScenes: Record<Capability, { room: Room; art: ReactNode }> = {
   },
   'voltage-converter': {
     room: { wall: '#E3E9F3', floor: '#C5D0E1' },
-    art: converter(230, 120),
+    art: converter(),
   },
   power: {
     room: { wall: '#CBE7F8', floor: '#C4694B', outdoors: true },

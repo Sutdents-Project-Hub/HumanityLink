@@ -33,3 +33,14 @@ test('results come from the saved files and show the losses', async ({ page }) =
   await expect(page).toHaveURL(/q=ceiling$/)
   await noSideScroll(page)
 })
+
+test('the ceiling compares needs completed and shows where fewer people were reached', async ({ page }) => {
+  await page.goto('/results?q=ceiling')
+  await expect(page.locator('.answer')).toContainText('completed as many needs')
+  for (const [index, world] of worlds.entries()) {
+    const { swarm, exact } = world.methods
+    if (!exact || exact.people <= swarm.people) continue
+    const row = page.getByText(`World ${index}:`, { exact: false })
+    await expect(row).toContainText(`${swarm.people} compared with ${exact.people}`)
+  }
+})

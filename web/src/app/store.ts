@@ -32,7 +32,7 @@ export interface Ask {
   readBy?: string
   /** The card as it was confirmed, so a request can be changed without starting over. */
   form?: NeedForm
-  weekends?: boolean
+  weekends?: boolean | 'only'
 }
 
 export interface Playing { needId: string; frames: Frame[]; kind: Epoch['kind'] }
@@ -404,7 +404,7 @@ const forgotten = (saved: Saved, needId: string) => ({
  * Adds a request the person has confirmed and plans it. Other plans stay as they are. Resolves to the new need's id.
  * A changed request takes the place of the old one, whose help is free again before the search starts.
  */
-export function addOwnNeed(form: NeedForm, ask: Ask, weekends = false, replaces?: string) {
+export function addOwnNeed(form: NeedForm, ask: Ask, weekends: NonNullable<Ask['weekends']> = false, replaces?: string) {
   return guarded(async () => {
     const saved = state.saved
     if (!saved) return undefined

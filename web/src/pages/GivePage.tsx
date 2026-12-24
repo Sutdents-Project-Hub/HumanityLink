@@ -1,11 +1,12 @@
 import { ArrowRight, ShieldAlert, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Capability, Need, OfferForm, Place, Slot } from '../engine'
+import { personalDetails } from '../engine/search/personal'
 import { needTitle } from '../app/copy'
 import { writeAsk } from '../app/ask'
 import type { OfferDetails, SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
-import { clearHandedOver, handedOver, saysAbroad, saysOnline, ships, single, speaks } from '../app/give-draft'
+import { chargerIn, clearHandedOver, handedOver, saysAbroad, saysOnline, ships, single, speaks } from '../app/give-draft'
 import { notAnOffer, questionText, type OpenBox } from '../app/offer-questions'
 import { modelLabel, readOfferText, type ReadBy } from '../app/reader'
 import { renderLine } from '../app/render'
@@ -78,7 +79,7 @@ export default function GivePage() {
   const [fields, setFields] = useState<OfferForm | undefined>()
   const [questions, setQuestions] = useState<OpenBox[]>([])
   const [personal, setPersonal] = useState(false)
-  const [plug, setPlug] = useState<string | undefined>()
+  const [plug, setPlug] = useState<string | null | undefined>()
   const [range, setRange] = useState<InputRange | undefined>()
   const [site, setSite] = useState<{ country: string; facts: SiteFacts } | undefined>()
   const [org, setOrg] = useState('')
@@ -109,7 +110,8 @@ export default function GivePage() {
   const electrical = capability === 'laptop' || capability === 'screen'
   const facts = site && site.country === country ? site.facts : undefined
   // The usual plug where the equipment is now, chosen in plain sight. The voltage stays open until somebody reads the label.
-  const chosenPlug = plug ?? facts?.plugs[0]
+  const chosenPlug = plug === undefined ? facts?.plugs[0] : plug ?? undefined
+  const personalGroup = personalDetails(org).length > 0
   useEffect(() => {
     if (!country) return
     let live = true
@@ -121,21 +123,25 @@ export default function GivePage() {
 
   const waitingFor = (what: Capability | null, open = gaps) => [...new Set(open.filter(gap => gap.capability === what).map(gap => gap.need.place.country as string))]
   const read = async (words = text) => {
-    if (!words.trim() || reading) return
-    setReading(true); setProblem(''); setReadBy(undefined); setPersonal(false); setMisfit(undefined)
+    if (!words.trim()) return
+    controller.current?.abort()
+    setFields(undefined); setVetted(false); setReading(true); setProblem(''); setReadBy(undefined); setPersonal(false); setMisfit(undefined)
     const own = new AbortController()
     controller.current = own
     try {
       const { draft: { form, questions: doubts, personal: contact }, by } = await readOfferText(words.trim(), model ?? null, own.signal)
+      if (own.signal.aborted) return
       if (contact) { setPersonal(true); return }
       // Somebody quick can be done writing before the plans are ready.
       await start()
+      if (own.signal.aborted) return
       const waitingNow = getState().saved ? openGaps(getState().saved!) : []
       const context = contextIn(waitingNow)
       // What the page already knows fills a blank. The person still checks every line.
       const what = form.capability ?? context?.capability ?? null
       const country = form.country ?? (context && (!ships(what) || namesTown(words, context.need.place)) ? context.need.place.country as OfferForm['country'] : null)
-      setReadBy(by); setQuestions(doubts); setPlug(undefined); setRange(undefined); setTried(false)
+      const charger = chargerIn(words)
+      setReadBy(by); setQuestions(doubts); setPlug(charger.plug); setRange(charger.range); setTried(false)
       setFields({ ...form, capability: what, country, quantity: form.quantity ?? (single(what) ? 1 : null) })
       const named = ships(what) ? undefined : waitingNow.find(gap => gap.capability === what && gap.need.place.country === country && namesTown(words, gap.need.place))
       const spot = context && context.need.place.country === country ? context.need : named?.need
@@ -150,15 +156,19 @@ export default function GivePage() {
       }
       // "Abroad" names no country, so the ones waiting for exactly this are chosen in plain sight.
       const waiting = waitingFor(what, waitingNow)
-      setReach([...new Set([...(context ? [context.need.place.country] : []), ...(saysAbroad(words) ? waiting.length ? waiting : everyCountry : [])])].filter(code => code !== country))
+      setReach((saysAbroad(words) ? waiting.length ? waiting : everyCountry : []).filter(code => code !== country))
       setOnline(what === 'teaching' && saysOnline(words) ? [9, 21] : undefined)
       setTimeout(() => confirm.current?.scrollIntoView({ block: 'nearest' }), 60)
     } catch (error) {
       if (!own.signal.aborted) setProblem(error instanceof Error ? error.message : '')
-    } finally { setReading(false) }
+    } finally { if (controller.current === own) setReading(false) }
+  }
+  const changeWords = (words: string) => {
+    controller.current?.abort()
+    setText(words); setFields(undefined); setPersonal(false); setVetted(false)
   }
   const useWords = (words: string) => {
-    setText(words); setFields(undefined); setPersonal(false)
+    changeWords(words)
     // With a language model, sending words out waits for the button, so the notice above it is read first.
     if (!model) void read(words)
   }
@@ -168,7 +178,7 @@ export default function GivePage() {
   const submit = async (anyway = false) => {
     if (!fields || !saved) return
     setProblem(''); setTried(true); setMisfit(undefined)
-    if (!complete) {
+    if (!complete || personalGroup) {
       setTimeout(() => confirm.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus(), 0)
       return
     }
@@ -233,7 +243,7 @@ export default function GivePage() {
         <section className="card" aria-labelledby={`${ids}-label`}>
           <label id={`${ids}-label`} htmlFor={`${ids}-text`} className="field-label">{t('give.label')}</label>
           <textarea ref={box} id={`${ids}-text`} rows={4} maxLength={limit} value={text} placeholder={context ? sentenceFor(i18n, context) : t('give.placeholder')}
-            onChange={event => { setText(event.target.value); setFields(undefined); setPersonal(false) }} aria-describedby={model ? `${ids}-notice` : undefined} lang={lang === 'zh' ? 'zh-Hant' : 'en'} />
+            onChange={event => changeWords(event.target.value)} aria-describedby={model ? `${ids}-notice` : undefined} lang={lang === 'zh' ? 'zh-Hant' : 'en'} />
           {model && <p id={`${ids}-notice`} className="notice">{t('give.model.notice', { model: modelLabel(model) })}</p>}
           <div className="actions">
             {reading && model ? (
@@ -300,14 +310,14 @@ export default function GivePage() {
             )}
             <div className="form-grid">
               <label>{t('give.field.cap')}
-                <select value={capability ?? ''} onChange={event => { const next = (event.target.value || null) as Capability | null; setFields({ ...fields, capability: next, quantity: fields.quantity ?? (single(next) ? 1 : null) }) }} {...state('capability')}>
+                <select value={capability ?? ''} onChange={event => { const next = (event.target.value || null) as Capability | null; setVetted(false); setFields({ ...fields, capability: next, quantity: fields.quantity ?? (single(next) ? 1 : null) }) }} {...state('capability')}>
                   <option value="">{t('give.unsure')}</option>
                   {allCapabilities.map(item => <option key={item} value={item}>{capTitle(item)}</option>)}
                 </select>
                 {note('capability')}
               </label>
               <label>{t(capability === 'teaching' ? 'give.field.places' : 'give.field.qty')}
-                <input type="number" min={1} max={1000} inputMode="numeric" value={fields.quantity ?? ''} onChange={event => set('quantity', numberOrNull(event.target.value))} {...state('quantity')} />
+                <input type="number" min={1} max={1000} inputMode="numeric" value={fields.quantity ?? ''} onChange={event => { setVetted(false); set('quantity', numberOrNull(event.target.value)) }} {...state('quantity')} />
                 {note('quantity')}
               </label>
               <label>{t('give.field.country')}
@@ -315,6 +325,7 @@ export default function GivePage() {
                   const value = event.target.value
                   const site = sites.find(need => need.id === value)
                   setNear(site)
+                  setVetted(false)
                   const next = (site ? site.place.country : value || null) as OfferForm['country']
                   set('country', next)
                   setLanguages(languagesAt(next, site))
@@ -349,7 +360,9 @@ export default function GivePage() {
                 </label>
               ))}
               <label>{t('give.field.org')}
-                <input value={org} onChange={event => setOrg(event.target.value)} placeholder={t('give.field.org.default')} maxLength={80} />
+                <input value={org} onChange={event => { setOrg(event.target.value); setVetted(false) }} placeholder={t('give.field.org.default')} maxLength={80}
+                  aria-invalid={personalGroup || undefined} aria-describedby={personalGroup ? `${ids}-org-error` : undefined} />
+                {personalGroup && <span id={`${ids}-org-error`} className="error-text">{t('give.field.org.personal')}</span>}
               </label>
             </div>
             {electrical && <ChargerEditor capability={capability!} local={facts?.plugs ?? []} plug={chosenPlug} range={range} missing={tried} onPlug={setPlug} onRange={setRange} />}

@@ -4,6 +4,7 @@ import type { NeedField, NeedForm, NeedItem, NeedQuestion } from '../../engine'
 import { answerAsk, answerItem, setWeekends, useAsk } from '../../app/ask'
 import { today } from '../../app/reader'
 import { DAY } from '../../app/view'
+import { toWrittenCount, writtenNumber } from '../../engine/search/need-numbers'
 import { askable, needUnits } from '../../engine/search/need-units'
 import { useI18n, type TKey } from '../../i18n'
 import { SceneTile } from '../art/extras'
@@ -21,19 +22,20 @@ function Numbers({ label, value, suggestions, max, onSave }: { label: string; va
   const { t, fmt } = useI18n()
   const id = useId()
   const [raw, setRaw] = useState(value === null ? '' : String(value))
-  const number = /^\d+$/.test(raw) ? Number(raw) : NaN
+  const number = toWrittenCount(raw)
   const valid = number >= 1 && number <= max
+  const hasSuggestions = suggestions.length > 0
   const step = (by: number) => setRaw(String(Math.min(max, Math.max(1, (Number.isFinite(number) ? number : 0) + by))))
   return (
     <form className="number-editor" onSubmit={event => { event.preventDefault(); if (valid) onSave(number) }}>
-      {suggestions.length > 0 && (
+      {hasSuggestions && (
         <div className="choices">{suggestions.map(item => <Choice key={item} pressed={value === item} onClick={() => onSave(item)}>{fmt.n(item)}</Choice>)}</div>
       )}
       <div className="stepper">
-        <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label={t('ask.less')}><Minus aria-hidden="true" /></button>
+        {hasSuggestions && <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label={t('ask.less')}><Minus aria-hidden="true" /></button>}
         <label htmlFor={id} className="sr-only">{label}</label>
-        <input id={id} inputMode="numeric" value={raw} onChange={event => setRaw(event.target.value.replace(/\D/g, '').slice(0, 4))} aria-describedby={`${id}-range`} />
-        <button type="button" className="icon-btn" onClick={() => step(1)} aria-label={t('ask.more')}><Plus aria-hidden="true" /></button>
+        <input id={id} inputMode="numeric" value={raw} onChange={event => setRaw(event.target.value.normalize('NFKC'))} aria-describedby={`${id}-range`} />
+        {hasSuggestions && <button type="button" className="icon-btn" onClick={() => step(1)} aria-label={t('ask.more')}><Plus aria-hidden="true" /></button>}
         <button type="submit" className="btn btn-primary" disabled={!valid}>{t('ask.ok')}</button>
       </div>
       <p id={`${id}-range`} className="muted small">{t('ask.range', { max })}</p>
@@ -42,7 +44,13 @@ function Numbers({ label, value, suggestions, max, onSave }: { label: string; va
 }
 
 /** Numbers the person already wrote, such as the 30 in "about 30". */
-const written = (question?: NeedQuestion, quote?: string) => [...new Set((question?.found?.length ? question.found : quote ? [quote] : []).flatMap(piece => [...piece.matchAll(/\d+/g)].map(hit => Number(hit[0]))))].filter(value => value >= 1 && value <= 1000)
+const written = (question?: NeedQuestion, quote?: string) => {
+  const text = question?.found?.length ? question.found.join(' ') : quote ?? ''
+  const tokens = [...text.normalize('NFKC').matchAll(new RegExp(writtenNumber, 'g'))]
+  if (!tokens.length) return undefined
+  return [...new Set(tokens.map(hit => toWrittenCount(hit[0])))]
+    .filter(value => value >= 1 && value <= 1000)
+}
 const rounded = (question?: NeedQuestion) => question?.code === 'approximate'
 
 function Country({ form, onDone }: EditorProps) {
@@ -98,7 +106,7 @@ function Audience({ form, onDone }: EditorProps) {
 function People({ form, question, onDone }: EditorProps) {
   const { t } = useI18n()
   const found = written(question)
-  return <Numbers label={t('ask.people')} value={form.people} max={1000} suggestions={found.length ? found : [5, 12, 30, 100]} onSave={value => { answerAsk('people', value, { estimate: rounded(question) }); onDone() }} />
+  return <Numbers label={t('ask.people')} value={form.people} max={1000} suggestions={found ?? [5, 12, 30, 100]} onSave={value => { answerAsk('people', value, { estimate: rounded(question) }); onDone() }} />
 }
 
 function By({ form, onDone }: EditorProps) {
@@ -153,7 +161,11 @@ function Hours({ form, onDone }: EditorProps) {
         <select id={`${id}-to`} value={to} onChange={event => setRange([from, Number(event.target.value)])}>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour + 1}>{clock(hour + 1)}</option>)}</select>
         <button type="submit" className="btn btn-primary" disabled={from >= to}>{t('ask.ok')}</button>
       </div>
-      <label className="check"><input type="checkbox" checked={weekends} onChange={event => setWeekends(event.target.checked)} /> {t('ask.weekends')}</label>
+      <div className="choices" role="group" aria-label={t('ask.classDays')}>
+        {([[false, 'ask.weekdays'], [true, 'ask.everyDay'], ['only', 'ask.weekendsOnly']] as const).map(([value, key]) => (
+          <Choice key={key} pressed={weekends === value} onClick={() => setWeekends(value)}>{t(key)}</Choice>
+        ))}
+      </div>
     </form>
   )
 }
@@ -216,7 +228,7 @@ function Quantity({ form, question, capability, onDone }: EditorProps & { capabi
   const found = written(question, useAsk().reading?.quotes[`item:${capability}`])
   const item = form.items.find(entry => entry.capability === capability)
   const usual = capability === 'laptop' || capability === 'teaching' ? [form.people, form.people && Math.ceil(form.people / 2)] : [1, 2]
-  const suggestions = [...new Set(found.length ? found : usual)].filter((value): value is number => !!value)
+  const suggestions = [...new Set(found ?? usual)].filter((value): value is number => !!value)
   return <Numbers label={cap(capability)} value={item?.quantity ?? null} max={1000} suggestions={suggestions} onSave={value => { answerItem(capability, value, rounded(question)); onDone() }} />
 }
 

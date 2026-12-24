@@ -257,6 +257,7 @@ function QuestionView({ question, results }: { question: Question; results: Resu
   }
 
   const ceiling = results.ceilings
+  const fewerPeople = results.behind.filter(item => item.method === 'exact')
   const delta = deltas.exact!.fullyMet
   return (
     <>
@@ -269,6 +270,14 @@ function QuestionView({ question, results }: { question: Question; results: Resu
         <div><dt>{t('results.q.ceiling.largest')}</dt><dd>{fmt.d2(ceiling.largestGap)}</dd></div>
       </dl>
       <p>{t('results.q.ceiling.delta', { exact: fmt.d2(mean('exact', 'fullyMet')), delta: fmt.d2(delta.mean), low: fmt.d2(delta.interval95[0]), high: fmt.d2(delta.interval95[1]) })}</p>
+      {fewerPeople.length > 0 && <>
+        <p>{t('results.q.ceiling.people')}</p>
+        <ul>
+          {fewerPeople.map(({ world, swarm, other }) => (
+            <li key={world}>{t('results.q.ceiling.people.world', { world: fmt.n(world), swarm: fmt.n(swarm), exact: fmt.n(other) })}</li>
+          ))}
+        </ul>
+      </>}
       <p className="muted">{t('results.q.ceiling.note')}</p>
       {tableFor([{ metric: 'fullyMet', label: t('results.q.met.title'), methods: ['exact'] }])}
     </>

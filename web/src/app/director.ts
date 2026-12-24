@@ -58,7 +58,7 @@ export function findingLine(finding: Finding, run: Run, need: Need): Line {
     case 'screen': return { key: 'finding.screen' }
     case 'language': return offer?.capability === 'teaching' ? { key: 'finding.language' } : { key: 'finding.languageOffer', p: { org } }
     case 'safeguarding': return { key: 'finding.safeguarding' }
-    case 'hours': return { key: finding.reason === 'weekend' ? 'finding.weekend' : offer && !offer.remote ? 'finding.hoursLocal' : 'finding.hours' }
+    case 'hours': return { key: finding.reason === 'weekend-only' ? 'finding.weekendOnly' : finding.reason === 'weekend' ? 'finding.weekend' : offer && !offer.remote ? 'finding.hoursLocal' : 'finding.hours' }
     case 'date': if (finding.reason === 'date-passed') return { key: 'finding.datePassed', p: { org } }
       return { key: 'finding.date', p: { org } }
     case 'place': return { key: 'finding.place', p: { org } }

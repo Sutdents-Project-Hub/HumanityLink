@@ -4,9 +4,9 @@ import type { Capability } from '../engine'
 import type { InviteBody } from '../app/engine-api'
 import { engine } from '../app/engine-client'
 import { Link, useLocation } from '../app/router'
-import { inboxKey, storageKey, type Saved } from '../app/store'
+import { applyReply, start, storageKey, type Saved } from '../app/store'
 import { isCurrent } from '../app/links'
-import { isFeatured, pieceKey } from '../app/view'
+import { isFeatured, offerById, pieceKey, planFor } from '../app/view'
 import { useI18n, type TKey } from '../i18n'
 import { PuzzlePicture, type PuzzleSlot } from '../ui/art/PuzzlePicture'
 import { Clock, SceneTile } from '../ui/art/extras'
@@ -21,14 +21,24 @@ import type { Audience } from '../ui/art/scenes'
 function plannerHere(): Saved | undefined {
   try { return JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Saved ?? undefined } catch { return undefined }
 }
-/** Says so before anybody answers a link that no longer counts. Only possible when the plan is in this browser. */
-function past(body: InviteBody, fragment: string): 'answered' | 'replaced' | undefined {
+type Closed = 'answered' | 'replaced' | 'filled'
+const sentHere = (id: string) => !!plannerHere()?.run?.events.some(event => event.type === 'invited' && event.data.invitation === id)
+
+/** Checks a local invitation against the current plan and any recorded answer. */
+function past(body: InviteBody, fragment: string): Closed | undefined {
   const run = plannerHere()?.run
   const sent = run?.events.find(event => event.type === 'invited' && event.data.invitation === body.id)
   if (!run || !sent) return undefined
-  if (run.events.some(event => event !== sent && event.data.invitation === body.id)) return 'answered'
-  return isCurrent(run, body.needId, body.partner, fragment, Date.now()) ? undefined : 'replaced'
+  const response = run.events.find(event => event !== sent && event.data.invitation === body.id)
+  if (response?.type === 'accepted') return 'answered'
+  if (!response && isCurrent(run, body.needId, body.partner, fragment, Date.now())) return undefined
+  const plan = planFor(run, body.needId)
+  const offers = offerById(run)
+  return plan?.complete && !plan.pieces.some(piece => offers.get(piece.offerId)?.org === body.partner) ? 'filled' : 'replaced'
 }
+
+const voltageOf = (item: InviteBody['assignments'][number]): readonly [number, number] | undefined =>
+  item.conversion && 'from' in item.conversion ? [item.conversion.from, item.conversion.to] : undefined
 
 type Loaded = InviteBody & { origins: Record<string, { zone: string; country: string; city: string }> }
 const audiences: Record<string, Audience> = { school: 'children', family: 'family', elder: 'older-adults' }
@@ -38,7 +48,7 @@ export default function PartnerPage() {
   const { t, capTitle, fmt } = i18n
   const location = useLocation()
   useDocumentTitle(t('partner.title'))
-  const [state, setState] = useState<{ kind: 'loading' | 'empty' | 'error' | 'expired' } | { kind: 'answered' | 'replaced'; needId: string } | { kind: 'ready'; body: Loaded }>({ kind: 'loading' })
+  const [state, setState] = useState<{ kind: 'loading' | 'empty' | 'error' | 'expired' } | { kind: Closed | 'unconfirmed'; needId: string } | { kind: 'ready'; body: Loaded; local: boolean }>({ kind: 'loading' })
   const [reply, setReply] = useState<{ decision: 'accept' | 'decline'; fragment: string; sameBrowser: boolean } | undefined>()
   const [copied, setCopied] = useState(false)
   const [working, setWorking] = useState(false)
@@ -52,7 +62,7 @@ export default function PartnerPage() {
       body => {
         if (!live) return
         const over = past(body, location.hash)
-        setState(over ? { kind: over, needId: body.needId } : { kind: 'ready', body })
+        setState(over ? { kind: over, needId: body.needId } : { kind: 'ready', body, local: sentHere(body.id) })
       },
       (error: Error) => { if (live) setState({ kind: /expired/.test(error.message) ? 'expired' : 'error' }) },
     )
@@ -60,16 +70,25 @@ export default function PartnerPage() {
   }, [location.hash])
 
   const answer = async (decision: 'accept' | 'decline') => {
-    if (working) return
+    if (working || state.kind !== 'ready') return
+    const { body, local } = state
     setWorking(true)
     try {
-      const fragment = await engine.reply(location.hash, decision, Date.now())
-      let sameBrowser = false
-      try {
-        sameBrowser = !!plannerHere()?.run.events.some(event => event.data.invitation === body?.id)
-        const inbox = JSON.parse(localStorage.getItem(inboxKey) ?? '[]') as string[]
-        localStorage.setItem(inboxKey, JSON.stringify([...inbox, fragment]))
-      } catch { /* storage blocked: the reply link still works */ }
+      const at = Date.now()
+      if (at >= body.expires) { setState({ kind: 'expired' }); return }
+      const sameBrowser = sentHere(body.id)
+      if (local && !sameBrowser) { setState({ kind: 'replaced', needId: body.needId }); return }
+      const over = sameBrowser && past(body, location.hash)
+      if (over) { setState({ kind: over, needId: body.needId }); return }
+      const fragment = await engine.reply(location.hash, decision, at)
+      if (sameBrowser) {
+        await start()
+        if (await applyReply(fragment, body.needId) !== body.needId) {
+          const status = past(body, location.hash)
+          setState(status ? { kind: status, needId: body.needId } : { kind: 'unconfirmed', needId: body.needId })
+          return
+        }
+      }
       setReply({ decision, fragment, sameBrowser })
     } catch { setState({ kind: 'error' }) } finally { setWorking(false) }
   }
@@ -78,15 +97,17 @@ export default function PartnerPage() {
   // A link carries this partner's own pieces and nothing about the others, so the picture shows only those.
   const slots = useMemo<PuzzleSlot[]>(() => (body?.assignments ?? []).map(item => ({
     id: pieceKey(item), capability: item.capability as Capability,
-    state: reply?.decision === 'accept' ? 'filled' : 'empty',
+    state: reply?.sameBrowser && reply.decision === 'accept' ? 'filled' : 'empty',
+    volts: voltageOf(item),
     places: body!.origins[item.offerId] ? [body!.origins[item.offerId]] : [],
   })), [body, reply])
 
   if (state.kind === 'loading') return <div className="page"><LoadingBlock label={t('partner.loading')} /></div>
   if (state.kind === 'empty') return <div className="page"><EmptyBlock kind="link" title={t('partner.empty.title')} body={t('partner.empty.body')} action={t('partner.empty.cta')} to="/" /></div>
   if (state.kind === 'expired') return <div className="page"><EmptyBlock kind="link" title={t('partner.expired.title')} body={t('partner.expired.body')} action={t('partner.error.cta')} to="/" /></div>
-  if (state.kind === 'answered' || state.kind === 'replaced') {
-    return <div className="page"><EmptyBlock kind="link" title={t(`partner.${state.kind}.title`)} body={t(`partner.${state.kind}.body`)} action={t('partner.back')} to={`/need/${state.needId}/plan`} /></div>
+  if ('needId' in state) {
+    const title = state.kind === 'filled' ? 'replaced' : state.kind
+    return <div className="page"><EmptyBlock kind="link" title={t(`partner.${title}.title`)} body={t(`partner.${state.kind}.body`)} action={t('partner.back')} to={`/need/${state.needId}/plan`} /></div>
   }
   if (state.kind === 'error' || !body) return <div className="page"><EmptyBlock kind="link" title={t('partner.error.title')} body={t('partner.error.body')} action={t('partner.error.cta')} to="/" /></div>
 
@@ -101,12 +122,12 @@ export default function PartnerPage() {
       <header className="partner-head">
         <div>
           <p className="eyebrow">{fmt.org(body.partner)}</p>
-          <PageTitle className="display">{t(reply?.decision === 'accept' ? 'partner.done.title' : 'partner.title')}</PageTitle>
+          <PageTitle className="display">{t(reply?.sameBrowser && reply.decision === 'accept' ? 'partner.done.title' : 'partner.title')}</PageTitle>
           <p className="lead">{t('partner.lead', { who: isFeatured(body.needId) ? t(`partner.who.${body.needId}`) : t('partner.who.other', { city: place }) })}</p>
         </div>
       </header>
       <div className="partner-grid-page">
-        <div className="stage-card partner-stage" data-moment={reply?.decision === 'accept' ? 'repaired' : undefined}>
+        <div className="stage-card partner-stage" data-moment={reply?.sameBrowser && reply.decision === 'accept' ? 'repaired' : undefined}>
           <PuzzlePicture slots={slots} audience={audiences[body.needId] ?? 'general'} className="puzzle-svg"
             label={body.assignments.map(item => capTitle(item.capability)).join(', ')} />
         </div>
@@ -122,10 +143,13 @@ export default function PartnerPage() {
               return (
                 <li key={pieceKey(item)}>
                   <div className="assignment">
-                    <SceneTile capability={item.capability as Capability} className="piece-thumb" />
+                    <SceneTile capability={item.capability as Capability} volts={voltageOf(item)} className="piece-thumb" />
                     <div>
                       <strong>{quantityText(i18n, item.capability, item.quantity)}</strong>
                       <dl>
+                        {item.conversion && ('from' in item.conversion
+                          ? <div><dt>{t('partner.conversion.voltage')}</dt><dd>{fmt.n(item.conversion.from)} → {fmt.n(item.conversion.to)} V</dd></div>
+                          : <div><dt>{t('partner.conversion.plug')}</dt><dd>{item.conversion.plug} → {item.conversion.socket}</dd></div>)}
                         <div><dt>{t('partner.where')}</dt><dd><Flag country={item.country} decorative /> {fmt.place(fmt.city(item.city, item.country), item.country)}</dd></div>
                         <div><dt>{t(item.session === undefined ? 'partner.arrive' : 'partner.session')}</dt><dd>{item.session === undefined ? fmt.date(item.arrives, siteZone) : fmt.dateTime(item.session, siteZone)}</dd></div>
                       </dl>

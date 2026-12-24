@@ -4,7 +4,7 @@ export type Decision = 'accept' | 'decline'
 export type Report = 'withdrawn' | 'delivered' | 'delivery-failed'
 export interface InviteBody {
   version: 1; id: string; needId: string; partner: string; issued: number; expires: number
-  assignments: { slotId: string; offerId: string; quantity: number; plannedAt: number; arrives: number; session?: number; capability: string; city: string; country: string }[]
+  assignments: { slotId: string; offerId: string; quantity: number; plannedAt: number; arrives: number; session?: number; capability: string; city: string; country: string; conversion?: { from: number; to: number } | { plug: string; socket: string } }[]
 }
 export interface OfferDetails {
   id: string; org: string; languages: string[]; site?: Place; reach?: string[]; vetted?: boolean
@@ -48,7 +48,7 @@ export interface Api {
   checkNeed: (form: NeedForm, issues: NeedIssue[], today: string) => { questions: NeedQuestion[]; site?: SiteFacts }
   /** Sockets and voltage where an offer comes from. */
   siteFacts: (country: string) => SiteFacts
-  addNeed: (run: Run, form: NeedForm, id: string, at: number, weekends: boolean) => Run
+  addNeed: (run: Run, form: NeedForm, id: string, at: number, weekends: boolean | 'only') => Run
   removeNeed: (run: Run, needId: string) => Run
   keystone: (run: Run, needId: string, at: number) => Keystone | undefined
 }

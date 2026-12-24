@@ -10,7 +10,7 @@ import { Flag } from './Flag'
 import { DayStrip, type Editing } from './NeedEditors'
 
 /** Which tile a field belongs to, so words and tiles share one colour. */
-const tones: Record<string, number> = { country: 1, city: 1, people: 2, audience: 2, by: 3, hours: 4, languages: 5, power: 6, internet: 6 }
+const tones: Record<string, number> = { country: 1, city: 1, people: 2, audience: 2, by: 3, hours: 4, weekends: 4, languages: 5, power: 6, internet: 6 }
 const toneOf = (key: string) => tones[key] ?? 0
 
 /** The person's own sentence, with the words we used marked in the colour of their tile. */
@@ -89,7 +89,7 @@ export function NeedCard({ draft, site, editing, onEdit }: { draft: AskDraft; si
       {!form.items.length && <Tile art={<CircleHelp />} label={t('ask.what')} value={none} flag="missing" {...edit('items')} />}
       <Tile art={<CalendarDays />} label={t('ask.by')} value={form.by ? fmt.date(Date.parse(`${form.by}T12:00:00Z`)) : none} quote={quotes.by} quoteKey="by" flag={flagFor('by', !form.by)} {...edit('by')} />
       {(talks || form.hours) && <Tile art={form.hours ? <DayStrip hours={form.hours} /> : <CircleHelp />} label={t('ask.hours')}
-        value={form.hours ? <>{hour(form.hours[0])}–{hour(form.hours[1])} <small>{t(draft.weekends ? 'ask.everyDay' : 'ask.weekdays')}</small></> : none} quote={quotes.hours} quoteKey="hours" flag={flagFor('hours', !form.hours)} {...edit('hours')} />}
+        value={form.hours ? <>{hour(form.hours[0])}–{hour(form.hours[1])} <small>{t(draft.weekends === 'only' ? 'ask.weekendsOnly' : draft.weekends ? 'ask.everyDay' : 'ask.weekdays')}</small></> : none} quote={quotes.hours} quoteKey="hours" flag={flagFor('hours', !form.hours)} {...edit('hours')} />}
       {(talks || form.languages.length > 0) && <Tile art={<Languages />} label={t('ask.languages')} value={form.languages.length ? form.languages.map(fmt.language).join(', ') : none}
         quote={quotes.languages} quoteKey="languages" flag={flagFor('languages', !form.languages.length)} {...edit('languages')} />}
       {(['power', 'internet'] as const).map(field => (
