@@ -38,7 +38,7 @@ Partners are shown by what they bring and where from. Never draw a face for an o
 | `/ask` | Your sentence with the used words marked, the same values as picture tiles, and one question | **Fill the puzzle** |
 | `/need/:id` | The puzzle, large. Beside it one sentence, what each helper did, and a small globe with arcs. Five small helpers sit under the picture, quiet until they work. | **Fill the puzzle**, then **See the plan** |
 | `/need/:id/plan` | The picture so far: a piece turns solid when its partner says yes. Partners beside it, then two clocks and a timeline. Partners who left stay listed with a way to ask them again. | **Ask everyone** |
-| `/partner#…` | "You are the missing piece." Only that piece, its date and place. | **We can do this** / **Not this time** |
+| `/partner#…` | "You are the missing piece." Only that piece, its date, place and any plug or voltage conversion. A reply is shown as recorded once it has been applied in the planner’s browser. | **We can do this** / **Not this time** |
 | `/give` | One large text box with three picture examples, and what is missing right now. Somebody who comes from a gap finds a ready sentence for that piece. Then a card to confirm, the charger drawn as you would see it, and the finished picture with your piece in it. | **Offer this** |
 | `/results` | "Looks complete, but does it work?" drawn as ten small puzzles. One question at a time. | See the numbers |
 

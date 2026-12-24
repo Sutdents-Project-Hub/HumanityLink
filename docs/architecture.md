@@ -34,7 +34,7 @@ web/
 
 ```ts
 type Slot  = { id; capability; quantity; unit; required; by; place; languages?; origin: 'asked'|'hidden'; because?: string }
-type Need  = { id; story; place; people; urgency; waitingDays; hours; weekends?; slots: Slot[] }
+type Need  = { id; story; place; people; urgency; waitingDays; hours; weekends?; weekendsOnly?; slots: Slot[] }
 type Offer = { id; org; kind: 'company'|'ngo'|'group'|'person'; capability; quantity; from; remote; reach; readyInDays; languages; cost; hours?; reliability }
 type Plan  = { needId; slots; pieces: { slotId; offerId; quantity; plannedAt; arrives; session?; status }[]; missing: Slot[]; schedule; cost; days; risks; score; complete; searchExhausted }
 type Event = { seq; at; agent; type; taskId; status; message; data }   // append only, the UI renders from this
@@ -52,7 +52,7 @@ There are two kinds of time.
 Every class gets a full hour, whether the teacher is there in person or remote:
 
 1. It falls on a later date than everything the class needs: the teacher, the equipment, the room and any helpers. Help promised for Tuesday may come on Tuesday evening, so the class is on Wednesday at the earliest.
-2. It is on a weekday at the site, unless the people there say weekends work, and inside the hours the site is open.
+2. It is inside the hours the site is open and on a day the people there can attend. Weekdays are the default. The request card also allows any day or weekends only.
 3. When the teacher is remote, it is also daytime for both sides, between 8:00 and 18:00, and inside the hours the teacher gave. A teacher in person who gave hours must be free too.
 4. The search compares the edges of these periods and no fixed grid, so places 15 or 45 minutes apart find an hour. It converts local clocks through the IANA time-zone data, so a change to summer time does not shift a class.
 
@@ -92,12 +92,12 @@ One need is solved by branch and bound. Each search stops after a fixed 4,000 st
 
 Both stop after a fixed number of rounds. Confirmed help never moves. If moving it would finish a more urgent need, a `kept` event says so and leaves the decision to a person. This includes the case where only the confirmed help of several partners together would do it.
 
-**Repair.** When a partner drops out or declines, only what they already delivered stays. Accepted and delivered pieces of other partners are fixed, and a confirmed partner may be asked for more. Unanswered pieces stay if they are still needed and can still arrive, with dates counted from today. Hidden pieces nobody needs any more are released, and a confirmed partner in that position is reported to a person. Every changed plan is then checked again next to all the others.
+**Repair.** The extra demo reserve offers are available for visitor-written requests. Built-in stories use their existing supply. When a partner drops out or declines, only what they already delivered stays. Accepted and delivered pieces of other partners are fixed, and a confirmed partner may be asked for more. Unanswered pieces stay if they are still needed and can still arrive, with dates counted from today. Hidden pieces nobody needs any more are released, and a confirmed partner in that position is reported to a person. Every changed plan is then checked again next to all the others.
 
 **Asking and answering.** An invitation is only as good as the plan behind it, so the plan is checked at the moment it matters:
 
 - Before a link is made, dates that no longer hold are worked out again from now, and Reviewer checks the whole plan. If the same team can no longer do it, no link is made and the person reads why.
-- A reply counts only for an invitation that this run sent, and only once. Before an acceptance is stored, everything that the help relies on must still be able to come in time.
+- Links show the assigned plug and voltage conversions when they are known. Earlier links still open, with the conversion left out if it was absent. A reply counts only for an invitation that this run sent, and only once. Before an acceptance is stored, everything that the help relies on must still be able to come in time.
 - Someone who declines, withdraws or fails to deliver is not asked again for that need. This is stored for the partner, so a new offer from them does not bring them back. A person can readmit them.
 - A saved run is data that may have been changed. When it is opened, Reviewer checks every plan against the world and the other plans. A plan that fails is blocked, and its events say why.
 
@@ -147,7 +147,7 @@ Locally, `pnpm dev` and `vite preview` serve `/api/*` from the same file through
 
 "We have 30 students in rural Kenya who want to learn coding, no computers, slow internet, before March" becomes a form the person corrects and confirms. Only then does it turn into a `Need`.
 
-- `search/read-need.ts` reads English and Chinese with rules. `search/standing.ts` first removes what is no current request by the writer. Then it fills a field only when the text states it once and clearly, and otherwise returns a question. Slow or unmentioned internet is unknown, not missing.
+- `search/read-need.ts` reads English and Chinese with rules. `search/standing.ts` first removes what is no current request by the writer. Then it fills a field only when the text states it once and clearly, and otherwise returns a question. Slow or unmentioned internet is unknown, not missing. Tablets, phones, desks and other things the planner has no piece for are named on the page instead of dropped. Naming only Saturday or Sunday means weekends only.
 - `api/read-need.ts` can read with a model instead, `gpt-6-luna` through the OpenAI Responses API with strict JSON and `store: false`. It needs `OPENAI_API_KEY` on the server, and `OPENAI_MODEL` changes the model. OpenAI may still keep abuse-monitoring logs for up to 30 days. Every value must come with the words it was read from. Code drops it, and asks, unless those words are in a live part of the text and the field's own rule reads the same value from them. The model has no field for partners, feasibility or vetting. Without a key, or when it refuses, times out after 15 seconds, is rate limited, does not finish or answers badly, the rules answer in the same shape. They also answer, without a model call, when they take the request for cancelled, quoted or made up. Real model quality is **not verified yet**. `pnpm model:check` measures it once a key exists.
 - The time zone, voltage and plugs come from the country table. Other countries are refused with the supported list.
 - `/ask` shows one tile per value, with the words it came from, and one open question at a time. "About 30" is marked as an estimate after the person picks a number. Nothing is planned before the person confirms the card, and `removeNeed` takes the request, its plan and its words back out.
