@@ -14,7 +14,9 @@ web/
     follow/        confirmations, drop-outs, replanning
     swarm/         board, events, coordinator
   src/data/        fictional needs and offers, generated country data
-  src/ui/  src/i18n/
+  src/app/         router, worker client, store, replay director, view model
+  src/ui/          components, illustrations (art/), globe, charts
+  src/i18n/        typed English and Chinese dictionaries, number/date formats
   api/             optional model proxy
   scripts/         data build, experiment runner
   bench/results/   committed experiment output
@@ -73,13 +75,32 @@ When a partner drops out, accepted and delivered pieces stay fixed and only the 
 
 The first plan is built from what was asked. Reviewer's rejection, such as "Plugs do not fit in Malawi", is a real failed check that leads to a hidden slot.
 
+## Interface
+
+Screens, in `src/pages/`: World, Needs, Need, Plan, Partner, Give, Results. A small history router gives each its own address. Everything except World loads on demand.
+
+- **Worker.** `src/engine/worker.ts` is a request/response worker: `start` (rebases the fictional world to the current minute, runs planning), `load`, `invite`, `readInvite`, `reply`, `apply`, `report`, `readOffer`, `addOffer`. The main thread imports only engine types, so Zod and the hashing library stay out of the first-load bundle.
+- **State.** `app/store.ts` keeps the run, which needs were built, replay epochs, puzzle layout and issued invitations in local storage (`humanitylink.state.v2`). The coordinator secret has its own key. A partner page in the same browser hands its reply over through an inbox key and the `storage` event. From another browser the reply is a link or pasted text.
+- **Replay director.** `app/director.ts` turns the finished event list into frames: one speaker, one sentence, one puzzle state. Text is built from event `type`, `data` and finding `code`; the engine `message` is only a fallback. The engine's `planned` event gained an optional `assignments` list so the first, rejected plan can be drawn. Chinese sentences are supplied by id from `src/i18n/zh.ts`.
+- **Puzzle.** `app/view.ts` derives piece states from plans. A known piece keeps its cell. A new piece takes the cell of a retired piece of the same capability, so a replacement changes one piece. Retired pieces become "not needed".
+- **Globe.** d3-geo orthographic SVG, imperative per-frame updates, `touch-action: pan-y` so a drag rotates without blocking page scroll, button controls, and a list view with the same actions. Pins are not focusable; the list is the accessible equivalent.
+- **Results.** `app/results.ts` reads `bench/results/*.json` with `import.meta.glob`, checks their shape, and shows one question at a time: a chart first, then a data table. Losses are listed.
+- **Accessibility.** One `<nav>` restyled as a bottom bar on phones and a top bar on desktop. Focus moves to the page heading after each route change. Explanations are collapsed `<details>`. Motion respects `prefers-reduced-motion`. Playback can be paused, sped up or skipped.
+
 ## Coordinator and Hermes
 
 The in-app board uses the same states as the [Hermes Agent](https://github.com/NousResearch/hermes-agent) Kanban (MIT): ready, running, review, blocked, done. `pnpm hermes:sync <run.json>` copies a run onto a local Hermes installation through its command line. The app never claims to run Hermes in the browser.
 
 ## Reading offers in plain language
 
-"We have 40 used laptops in Taipei, ready in two weeks" becomes a form the giver confirms. A rule-based reader covers English and Chinese and leaves a field empty when unsure. It never decides that someone is vetted. The coordinator ticks that box after a real check, and confirms the site and the countries served. Two optional upgrades: `paraphrase-multilingual-MiniLM-L12-v2` through Transformers.js on the device after the user chooses to download it, and `api/read-offer.ts`, off unless `LLM_API_KEY` is set on the server. Both return the same form and never decide a match.
+"We have 40 used laptops in Taipei, ready in two weeks" becomes a form the giver confirms. Two readers produce the same form:
+
+- **Built-in rules** (`src/engine/search/read-offer.ts`) cover English and Chinese and leave a field empty when unsure. They run in the browser and are always available.
+- **An OpenAI model** through `web/api/read-offer.ts`, only when the server has `OPENAI_API_KEY`. The default model is `gpt-6-luna` with `reasoning.effort: "low"`, a 12 second timeout, the Responses API, strict JSON Schema output and `store: false`. `GET /api/read-offer` tells the page whether a model is on, and only then does the page show the notice that the text goes to OpenAI and name the model. The function accepts same-origin requests only, caps the body at 8 KB and the text at 1,500 characters, and allows 20 calls a minute per instance.
+
+The model's answer is untrusted data. The function checks it against the schema, the browser checks it again with the engine's own schema, and a person confirms the card. Fields the model could not read stay empty. If the model fails, times out, refuses or answers badly, the page falls back to the rules and says so. The card always states who read it ("Read by GPT-6 Luna" or "Read by built-in rules"). Neither reader decides that someone is vetted: the model has no such field, and the coordinator ticks that box after a real check. Neither reader decides a match.
+
+Locally, `pnpm dev` and `vite preview` serve `/api/*` from the same file through a small Vite plugin that reads `web/.env.local`. A planned on-device sentence model (Transformers.js) is not built.
 
 ## Reading needs in plain language
 
