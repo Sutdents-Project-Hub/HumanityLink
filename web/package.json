@@ -1,0 +1,45 @@
+{
+  "name": "humanitylink-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build",
+    "test:e2e": "playwright test",
+    "data:build": "node --import tsx scripts/build-data.ts",
+    "experiment": "node --import tsx scripts/experiment.ts",
+    "hermes:sync": "node --import tsx scripts/hermes-sync.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "latest",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@eslint/js": "latest",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "22",
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "@vitejs/plugin-react": "latest",
+    "eslint": "10.17.0",
+    "globals": "latest",
+    "tailwindcss": "4.3.5",
+    "tsx": "latest",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "latest",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "world-atlas": "2.0.2"
+  }
+}

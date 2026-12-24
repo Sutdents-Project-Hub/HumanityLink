@@ -1,0 +1,9 @@
+import { defineConfig } from '@playwright/test'
+
+export default defineConfig({
+  testDir: './e2e',
+  timeout: 15_000,
+  fullyParallel: true,
+  use: { baseURL: 'http://localhost:5183' },
+  webServer: { command: 'pnpm dev --host localhost', url: 'http://localhost:5183', reuseExistingServer: false },
+})
