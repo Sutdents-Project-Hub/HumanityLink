@@ -2,10 +2,10 @@
   "needs": {
     "current": {
       "tuned": {
-        "at": "2026-12-25T08:02:29.857Z",
+        "at": "2026-12-25T08:26:01.158Z",
         "model": "gpt-6-luna",
         "effort": "low",
-        "version": "bf084c39bf2dd0eb",
+        "version": "a01d47811c523dce",
         "instructions": "a3b087303ecd76ba",
         "rules": {
           "sentences": 252,
@@ -23,13 +23,13 @@
         },
         "calls": 200,
         "noAnswer": 0,
-        "usd": 0.0551
+        "usd": 0.05521
       },
       "earlier rounds": {
-        "at": "2026-12-25T08:02:29.857Z",
+        "at": "2026-12-25T08:26:01.158Z",
         "model": "gpt-6-luna",
         "effort": "low",
-        "version": "bf084c39bf2dd0eb",
+        "version": "a01d47811c523dce",
         "instructions": "a3b087303ecd76ba",
         "rules": {
           "sentences": 70,
@@ -40,20 +40,20 @@
         },
         "joined": {
           "sentences": 70,
-          "allCorrect": 62,
-          "correct": 689,
-          "blank": 9,
+          "allCorrect": 61,
+          "correct": 687,
+          "blank": 11,
           "wrong": 2
         },
         "calls": 60,
         "noAnswer": 0,
-        "usd": 0.01711
+        "usd": 0.01703
       },
       "new 1": {
-        "at": "2026-12-25T08:02:29.857Z",
+        "at": "2026-12-25T08:26:01.158Z",
         "model": "gpt-6-luna",
         "effort": "low",
-        "version": "bf084c39bf2dd0eb",
+        "version": "a01d47811c523dce",
         "instructions": "a3b087303ecd76ba",
         "rules": {
           "sentences": 40,
@@ -64,20 +64,20 @@
         },
         "joined": {
           "sentences": 40,
-          "allCorrect": 19,
+          "allCorrect": 20,
           "correct": 371,
           "blank": 28,
           "wrong": 1
         },
         "calls": 38,
         "noAnswer": 0,
-        "usd": 0.01069
+        "usd": 0.01085
       },
       "new 2": {
-        "at": "2026-12-25T08:02:29.857Z",
+        "at": "2026-12-25T08:26:01.158Z",
         "model": "gpt-6-luna",
         "effort": "low",
-        "version": "bf084c39bf2dd0eb",
+        "version": "a01d47811c523dce",
         "instructions": "a3b087303ecd76ba",
         "rules": {
           "sentences": 28,
@@ -95,7 +95,7 @@
         },
         "calls": 23,
         "noAnswer": 0,
-        "usd": 0.00647
+        "usd": 0.00655
       }
     },
     "firstRun": {
@@ -248,6 +248,106 @@
         "calls": 38,
         "noAnswer": 0,
         "usd": 0.00931
+      },
+      {
+        "set": "tuned",
+        "at": "2026-12-25T08:02:29.857Z",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "version": "bf084c39bf2dd0eb",
+        "instructions": "a3b087303ecd76ba",
+        "rules": {
+          "sentences": 252,
+          "allCorrect": 221,
+          "correct": 2476,
+          "blank": 44,
+          "wrong": 0
+        },
+        "joined": {
+          "sentences": 252,
+          "allCorrect": 223,
+          "correct": 2476,
+          "blank": 44,
+          "wrong": 0
+        },
+        "calls": 200,
+        "noAnswer": 0,
+        "usd": 0.0551
+      },
+      {
+        "set": "earlier rounds",
+        "at": "2026-12-25T08:02:29.857Z",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "version": "bf084c39bf2dd0eb",
+        "instructions": "a3b087303ecd76ba",
+        "rules": {
+          "sentences": 70,
+          "allCorrect": 64,
+          "correct": 692,
+          "blank": 7,
+          "wrong": 1
+        },
+        "joined": {
+          "sentences": 70,
+          "allCorrect": 62,
+          "correct": 689,
+          "blank": 9,
+          "wrong": 2
+        },
+        "calls": 60,
+        "noAnswer": 0,
+        "usd": 0.01711
+      },
+      {
+        "set": "new 1",
+        "at": "2026-12-25T08:02:29.857Z",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "version": "bf084c39bf2dd0eb",
+        "instructions": "a3b087303ecd76ba",
+        "rules": {
+          "sentences": 40,
+          "allCorrect": 18,
+          "correct": 367,
+          "blank": 32,
+          "wrong": 1
+        },
+        "joined": {
+          "sentences": 40,
+          "allCorrect": 19,
+          "correct": 371,
+          "blank": 28,
+          "wrong": 1
+        },
+        "calls": 38,
+        "noAnswer": 0,
+        "usd": 0.01069
+      },
+      {
+        "set": "new 2",
+        "at": "2026-12-25T08:02:29.857Z",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "version": "bf084c39bf2dd0eb",
+        "instructions": "a3b087303ecd76ba",
+        "rules": {
+          "sentences": 28,
+          "allCorrect": 20,
+          "correct": 268,
+          "blank": 11,
+          "wrong": 1
+        },
+        "joined": {
+          "sentences": 28,
+          "allCorrect": 21,
+          "correct": 270,
+          "blank": 9,
+          "wrong": 1
+        },
+        "calls": 23,
+        "noAnswer": 0,
+        "usd": 0.00647
       }
     ],
     "replayed": {

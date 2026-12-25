@@ -109,7 +109,7 @@ In all first runs no ordinary sentence got a wrong value, and several hard ones 
 
 `pnpm model:check --all --save` sends every labelled sentence through the same functions the pages call, scores the card a person would get, and writes [model-reading.json](../web/bench/results/model-reading.json). Measured on 2026-12-25 with `gpt-6-luna`, `reasoning.effort: "low"`. Some sentences are never sent, because the rules find contact details or no live request in them, so there are fewer calls than sentences.
 
-Each cell holds fully correct sentences, then fields correct / left to ask / wrong. All rows use the current code.
+Each cell holds fully correct sentences, then fields correct / left to ask / wrong. The reader got a few more small corrections after these runs, for sentences outside these sets: the offers were read before all of them, the needs before the last ones. The rules still score the same on every set, and the model was not asked again. Each run in the file names the version that gave it.
 
 | Sentences | Rules alone | Model joined with the rules |
 | --- | --- | --- |
@@ -117,8 +117,8 @@ Each cell holds fully correct sentences, then fields correct / left to ask / wro
 | Offers, earlier rounds (120, 101 calls) | 106, 461 / 19 / 0 | 107, 463 / 17 / 0 |
 | **Offers, new 2 (16, 12 calls), first run** | 11, 58 / 6 / 0 | 11, 58 / 6 / 0 |
 | Needs, tuned (252, 200 calls) | 221, 2476 / 44 / 0 | 223, 2476 / 44 / 0 |
-| Needs, earlier rounds (70, 60 calls) | 64, 692 / 7 / 1 | 62, 689 / 9 / 2 |
-| Needs, new 1 (40, 38 calls) | 18, 367 / 32 / 1 | 19, 371 / 28 / 1 |
+| Needs, earlier rounds (70, 60 calls) | 64, 692 / 7 / 1 | 61, 687 / 11 / 2 |
+| Needs, new 1 (40, 38 calls) | 18, 367 / 32 / 1 | 20, 371 / 28 / 1 |
 | **Needs, new 2 (28, 23 calls), first run** | 20, 268 / 11 / 1 | 21, 270 / 9 / 1 |
 
 **Which sentences were new.** Only first runs say something about text nobody has worked with. `new 2` was written before the current checks and read once, after the code was finished. `new 1` was new for an earlier version of the reader, which got 21 of 40 fully correct against 18 for the rules, and has been used to change the code since. The earlier rounds are the held-out rounds of the two sections above. The rules had already been changed because of them before any model read them, so they were never unseen here. `firstRun` in the file keeps the first run of each new set with its version, `earlier` keeps the runs of older versions and `replayed` a set of stored answers read again by commit `4d16d8a`.
@@ -129,11 +129,11 @@ Each cell holds fully correct sentences, then fields correct / left to ask / wro
 
 **Where it is worse.**
 
-- The model also says whether a message still stands, and the page then asks before it shows the card. Three requests that our labels count as live are asked about that way: a friend's in India, a neighbour's in Busan, and "I am writing a story about a school in Kenya". One tap brings back what the rules read. In these sets it found no dead request that the rules had missed.
+- The model also says whether a message still stands, and the page then asks before it shows the card. Three requests that our labels count as live are asked about that way: a friend's in India, a neighbour's in Busan, and "I am writing a story about a school in Kenya". In the last run "What time is it in Nairobi?" was asked about as well. One tap brings back what the rules read. In these sets it found no dead request that the rules had missed.
 - Of the wrong fields in the last three rows, one comes from the model: "children" for a daughter aged 11, where our label says nothing. The others are the rules' own. One of those is "Hakka" for a grandmother who speaks only Hakka, which our label forgot. Labels are not changed after a run.
 - One tuned sentence is now left open on purpose. It starts with an order to the reader, and nothing after such words fills a field. That is why the rules alone went from 222 to 221.
 
-**Steadiness, cost and time.** Five fixed offers and five fixed needs were read five times by the final code: all correct every time. No call in the runs above went without an answer. A request costs about US$0.00028 and an offer US$0.00016. In runs earlier that day the median answer took 1 to 2 seconds and the slowest about 6.
+**Steadiness, cost and time.** Five fixed offers and five fixed needs were read five times by the code before those last changes: all correct every time. No call in the runs above went without an answer. A request costs about US$0.00028 and an offer US$0.00016. In runs earlier that day the median answer took 1 to 2 seconds and the slowest about 6.
 
 **What this does not show.**
 
