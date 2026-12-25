@@ -8,7 +8,7 @@ import { type Span, toTraditional } from './offer-text.js'
 import { unpack } from './packs.js'
 import { askedFor, countsOf, holdsCount, placesOf, presence, sentenceAt } from './quoted.js'
 import {
-  audiences, clean, finishReading, isSource, namedIn, namedItems, namesLanguage, readableLanguages, readDeadline, readHours, readLanguages, readNeed, readPeople, shaky,
+  audiences, clean, finishReading, isSource, namedIn, namedItems, namesLanguage, readableLanguages, readDeadline, readHours, readLanguages, readNeed, readPeople, shaky, withoutOthers,
   type NeedReading,
 } from './read-need.js'
 import { live, type Standing, standings, without } from './standing.js'
@@ -102,8 +102,9 @@ function states(raw: z.infer<typeof modelNeedSchema>, text: string, today: strin
   // The whole clause counts: "we need internet" does not say there is any, and "power" cut out of "no power" does not either.
   const site = (field: 'power' | 'internet') => (words: string, place: Span) => {
     // Looked up in the whole text: the end of 筆電 names no electricity.
-    const thing = [...text.matchAll(new RegExp(names[field].source, 'giu'))].map(hit => ({ start: hit.index, end: hit.index + hit[0].length })).find(({ start, end }) => start >= place.start && end <= place.end)
     const { value } = raw[field]!
+    // What another school has is not there where the help goes.
+    const thing = [...(value ? withoutOthers(text) : text).matchAll(new RegExp(names[field].source, 'giu'))].map(hit => ({ start: hit.index, end: hit.index + hit[0].length })).find(({ start, end }) => start >= place.start && end <= place.end)
     return !!thing && !shaky.test(around(place)) && (value || denies.test(words)) && presence(text, thing) === value
   }
   return {
@@ -199,6 +200,7 @@ export function acceptModelReading(value: unknown, input: string, today: string)
   // Where the quoted words stand in a live part of the text, as whole words. Positions are the same in every version of it.
   const quoted = (words: string) => { const plain = toTraditional(clean(words)); const places = placesOf(text, plain); return places.length ? places : placesOf(text, unpack(plain)) }
   const heard = without(spoken, voided)
+  const ours = withoutOthers(heard)
   const checks = states(raw, heard, today, raw.country?.value ?? rules.form.country)
   const form: NeedForm = structuredClone(rules.form)
   const quotes: Record<string, string> = {}
@@ -213,7 +215,7 @@ export function acceptModelReading(value: unknown, input: string, today: string)
   const same = (a: unknown, b: unknown) => JSON.stringify(a).toLowerCase() === JSON.stringify(b).toLowerCase()
   const supported = (field: Known) => {
     return !isEmpty(said[field]) && quoted(raw[field]?.quote ?? '').some(place => {
-      const words = heard.slice(place.start, place.end)
+      const words = (['people', 'audience'].includes(field) ? ours : heard).slice(place.start, place.end)
       return checks[field](['country', 'city'].includes(field) ? words : toTraditional(words), place)
     }) &&
       needFormSchema.shape[field].safeParse(said[field]).success && (field !== 'by' || inHorizon(said.by!, today))

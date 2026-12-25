@@ -142,7 +142,7 @@ export default function GivePage() {
       const country = form.country ?? (context && (!ships(what) || namesTown(words, context.need.place)) ? context.need.place.country as OfferForm['country'] : null)
       const charger = chargerIn(words)
       setReadBy(by); setQuestions(doubts); setPlug(charger.plug); setRange(charger.range); setTried(false)
-      setFields({ ...form, capability: what, country, quantity: startingQuantity(what, form.quantity, doubts) })
+      setFields({ ...form, capability: what, country, quantity: startingQuantity(what, form.quantity, doubts, words) })
       const named = ships(what) ? undefined : waitingNow.find(gap => gap.capability === what && gap.need.place.country === country && namesTown(words, gap.need.place))
       const spot = context && context.need.place.country === country ? context.need : named?.need
       setNear(spot)
@@ -219,7 +219,7 @@ export default function GivePage() {
   const doubt = questions.find(question => standingOf(question.code))
   const guess = questions.find(({ code }) => code === 'perhaps')?.found
   const guessed = allCapabilities.find(item => item === guess?.[0])
-  const chooseKind = (next: Capability | null, count: number | null = null) => { setVetted(false); setFields(current => current && { ...current, capability: next, quantity: startingQuantity(next, current.quantity ?? count, questions) }) }
+  const chooseKind = (next: Capability | null, count: number | null = null) => { setVetted(false); setFields(current => current && { ...current, capability: next, quantity: startingQuantity(next, current.quantity ?? count, questions, text) }) }
   const reword = () => { setFields(undefined); setPersonal(false); box.current?.focus() }
   /** A blank box says why it is blank. The answer goes right there. */
   const note = (field: OpenBox['field']): ReactNode => fields?.[field] === null

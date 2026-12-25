@@ -25,6 +25,8 @@ const asking = "needs?|needed|needing|wants?|wanted|requires?|required|requestin
 const askingHan = '需要|急需|需求|想要|想借|想找|想有|想申請|申請|要借|要有|缺|徵|求|借我|借給我|請(?!假)|希望|拜託|募集|能不能|可不可以|找(?!到)'
 const having = "(?<!(?:n't|not|never|no longer|to) )(?:have|has|had|having|own|owns|got|with|there(?:'s| is| are)|there's|equipped|comes? with|already|keep|use|uses|using|includes?|including)"
 const havingHan = '(?<![沒没無没])有(?!人|沒|没|需|意)|具備|附(?!近)|手邊|現有|已經'
+/** After something is asked for, "with power" and "that has internet" describe what is wanted. Only a new statement says it is there. */
+const stating = "(?<!(?:n't|not|never|no longer|to|that|which|who|must|should) )(?:have|has|had|own|owns|got|there(?:'s| is| are)|already)"
 const denying = "no|not|none|never|neither|nor|without|lacks?|lacking|missing|zero|(?:do|does|did|is|are|was|has|have)n't(?: \\w+)?(?: have)?|cannot|can't|cut off"
 const denyingHan = '沒有?|没有?|無|缺乏|不(?!但|只|僅)|斷|停'
 const word = (source: string) => `(?<![a-z])(?:${source})(?![a-z])`
@@ -40,6 +42,7 @@ export function presence(text: string, thing: Span): boolean | null {
   if (supposing.test(before + after)) return null
   const [asked, there, denied] = [last(before, `${word(asking)}|${askingHan}`), last(before, `${word(having)}|${havingHan}`), last(before, `${word(denying)}|${denyingHan}`)]
   if (denied > there && denied > asked) return false
+  if (asked >= 0 && last(before, `${word(stating)}|${havingHan}`) < asked || asked >= 0 && /^[^,.。;!?]{0,4}的/u.test(after)) return null
   if (fails.test(after)) return null
   return there > asked && there > denied || (asked < 0 && works.test(after)) ? true : null
 }
@@ -54,7 +57,7 @@ export function askedFor(text: string, thing: Span): boolean {
 
 const person = 'people|persons?|students?|pupils?|learners?|kids?|child(?:ren)?|adults?|seniors?|girls?|boys?|women|men|teachers?|staff|families|members?|users?'
 /** Words that may stand between a number and the thing it counts. A preposition, another noun with its own measure, or people end the link. */
-const linkLatin = rx(`^\\s*(?:(?:of (?:our|my|the|these|those|them)|more|extra|additional|(?!(?:${person}|for|with|in|at|on|to|from|per|by|of|and|or|that|which|who|is|are|have|has|need|gb|tb|mb|gig(?:s|abytes?)?|inch(?:es)?|cm|kg|w|kw|watts?|volts?|v|percent|days?|weeks?|months?|hours?|years?|times|euros?|dollars?|pounds?)(?![a-z]))[a-z][a-z'-]*)\\s+){0,4}$`)
+const linkLatin = rx(`^\\s*(?:(?:of (?:our|my|the|these|those|them)|more|extra|additional|(?!(?:${person}|for|with|in|at|on|to|from|per|by|of|and|or|that|which|who|is|are|have|has|need|gb|tb|mb|gig(?:s|abytes?)?|inch(?:es)?|cm|kg|w|kw|watts?|volts?|v|percent|days?|weeks?|months?|hours?|years?|times|seats?|seaters?|places?|donors|sponsors|friends|colleagues|volunteers|schools|companies|offering|giving|donating|lending|euros?|dollars?|pounds?)(?![a-z]))[a-z][a-z'-]*)\\s+){0,4}$`)
 const linkHan = /^\s*(?:[台臺部間个個支套張座](?!月|小時|禮拜|星期|人|學生|孩子|小孩)[^\d,.。;!?給供為讓生童孩員歲年]{0,8}?)?$/u
 const trailing = rx(`^\\s*(?:[台臺部間个個支套張座](?!月|小時|禮拜|星期|人|學生|孩子|小孩)|(?:pcs|pieces|units|of them|in total|altogether)(?![a-z])|\\)|[,.;!。]|$)`)
 export interface Counted extends Span { value: number }

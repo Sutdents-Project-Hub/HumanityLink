@@ -36,7 +36,9 @@ const called = /(?:(?<![a-z])(?:phone|tel(?:ephone)?|call|ring|text|sms|whats ?a
 /** One number, also when a line break stands in it. */
 const run = /\+?\(?\d(?:[\s().\-/_]*\d)+/g
 /** A number that starts with 0 or + is no quantity, so commas and colons may stand in it too. */
-const trunk = /(?:\+|(?<![\d.,:/-]))\(?(?:0|(?<=\+\(?)\d)(?:[\s().\-_,;、]*\d)+/g
+const trunk = /(?:\+|(?<!\d|\d[.,:/-]))\(?(?:0|(?<=\+\(?)\d)(?:[\s().\-_,;、]*\d)+/g
+/** After a word such as "call", commas may stand between the parts of any number. */
+const listed = /\d(?:[\s().\-/_,;、]*\d)+/g
 /** Digits written as words, one after the other. */
 const spelled = /(?:(?<![a-z])(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)(?![a-z])[\s,.-]*){7,}|(?:[零〇○一二三四五六七八九][\s,、.-]*){8,}/iu
 /** An address with nothing between its parts but "@" and a dot. Line breaks are taken out before this looks. */
@@ -44,7 +46,9 @@ const joinedAddress = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.\p{L}{2,}/iu
 const address = /[^\s@<>(),;:]+\s?(?:@|\(\s?at\s?\))\s?[^\s@<>(),;:]+(?:\.|\s?\(\s?dot\s?\)\s?)\p{L}{2,}|[^\s@<>(),;:]+\s(?:at|@)\s[^\s@<>(),;:]+\sdot\s\p{L}{2,}/iu
 
 /** A name on a messaging service: "@school_taipei", "LINE ID: happy2025", 微信:abc123. The word "line" alone is none. */
-const handle = /(?<![\p{L}\d._%+-])@[a-z\d_][\w.-]{2,}|(?<![a-z])(?:line|wechat|weixin|telegram|instagram|ig|facebook|fb|messenger|skype|signal|kakao(?:talk)?|zalo|viber|discord|snapchat)(?![a-z])\s?(?:(?:id|account|user(?:name)?|handle|帳號|账号)(?![a-z])\s?(?:is|是|:|=)?|:)\s?[a-z\d_][\w.-]{2,}|(?:微信|賴|加賴|加line|帳號|账号)\s?(?:id|號|号|是|:)+\s?[a-z\d_][\w.-]{2,}/iu
+const handle = /(?<![\p{L}\d._%+-])@[a-z\d_][\w.-]{2,}|(?<![a-z])(?:line|wechat|weixin|telegram|instagram|ig|facebook|fb|messenger|skype|signal|kakao(?:talk)?|zalo|viber|discord|snapchat)(?![a-z])(?:\s?(?:id|account|user(?:name)?|handle|帳號|账号)(?![a-z])\s?(?:is|是|:|=)?|\s?,\s?(?:id|account|user(?:name)?|handle|帳號|账号)\s?(?:is(?![a-z])|是|:|=)|\s?:)\s?[a-z\d_][\w.-]{2,}|(?:微信|賴|加賴|加line|帳號|账号)[\s,]{0,2}(?:id|號|号|是|:|\s)+[a-z\d_][\w.-]{2,}/iu
+/** "My Telegram is maya_demo". "Our signal is weak" and "our line is down" are no names, so those two words need a digit, a dot or a "_" in the name. */
+const named = /(?:(?<![a-z])(?:my|our)|我們?的?)\s?(?:(?:line|signal)\s?(?:is(?![a-z])|是)\s?(?=[a-z\d]*[\d_.][a-z\d_])|(?:wechat|telegram|instagram|ig|facebook|fb|messenger|skype|kakao(?:talk)?|zalo|viber|discord|snapchat)\s?(?:is(?![a-z])|是)\s?(?!(?:not|down|broken|blocked|closed|full|off|slow|bad|weak|dead|gone|the|our|for|only|also|now|still|always|very|too|empty|open|public|private|here|there|working|used|where|how|what)(?![\w.-])))[a-z\d_][\w.-]{2,}/iu
 
 /**
  * Finds phone numbers, email addresses and names on messaging services before any text leaves. A number counts as a phone number when it has eight digits or more,
@@ -55,13 +59,14 @@ export function personalDetails(input: string): ('email' | 'phone')[] {
   const without = (text: string, patterns: RegExp[]) => patterns.reduce((left, pattern) => left.replace(pattern, ' ; '), text)
   const whole = plain(input)
   const timed = without(whole, datesAndTimes)
-  const text = timed.replace(compactDates, (hit, ...rest) => called.test(timed.slice(0, rest.at(-2) as number)) ? hit : ' ; ')
+  const text = timed.replace(compactDates, (hit, ...rest) => called.test(timed.slice(0, rest.at(-2) as number)) || /\+\d{1,3}[-/. ()]*$/.test(timed.slice(0, rest.at(-2) as number)) ? hit : ' ; ')
   const found: ('email' | 'phone')[] = []
   // Addresses are looked for before dates are taken out, because digits such as 20250101 can be part of one.
-  if (address.test(whole) || joinedAddress.test(whole.replace(/ *\n */g, '')) || handle.test(whole)) found.push('email')
+  if (address.test(whole) || joinedAddress.test(whole.replace(/ *\n */g, '')) || handle.test(whole) || named.test(whole)) found.push('email')
   const digits = (hit: string) => hit.replace(/\D/g, '').length
   const counts = without(text, periods)
   if (spelled.test(whole) || [...counts.matchAll(trunk)].some(([hit]) => digits(hit) >= 8) || [...text.matchAll(run)].some(hit => digits(hit[0]) >= 6 && called.test(text.slice(0, hit.index))) ||
+    [...text.matchAll(listed)].some(hit => digits(hit[0]) >= 8 && called.test(text.slice(0, hit.index))) ||
     [...counts.matchAll(run)].some(([hit]) => digits(hit) >= 8 || (digits(hit) === 7 && /\d{3}[-. /]\d{4}/.test(hit)))) found.push('phone')
   return found
 }

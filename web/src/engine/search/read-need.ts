@@ -253,6 +253,9 @@ const notBefore = /(?:(?:n't|not|never|cannot|no one|nobody|closed|away|unavaila
 const notBeforeHan = /^\s*(?:日|號)?(?:以前|之前|前)?(?:都|還|先|暫時|請|均|皆)*(?:不要|不能|不行|不可|不收|不用|不需要|不開|不方便|別|勿|無法|沒辦法|沒空|沒人|沒有人|未|關閉|休|放假|不在|停課|停止|封閉)/u
 /** Another event has that date. */
 const otherEvent = /(?<![a-z])(?:applied|submitted|asked|wrote|registered|signed up|expires?|expired|exams?|closes?|closed|holidays?|moved|started|opened|born|founded|met|visited|broke|stolen)(?![a-z])[^.;!?]{0,30}$|(?<![a-z])(?:back|returned)(?: by| before| on| until| till)?(?: the)?\s*$|(?:申請過|報名|考試|放假|開學典禮|過期|到期|搬走|壞掉|遺失)[^,.。;]{0,6}$/iu
+/** "We bought chairs before 5 January" is no last day for the help. */
+const pastDeal = /(?<![a-z])(?:bought|purchased|sold|ordered|paid|received|borrowed|finished|ended|held|lost)(?![a-z])[^,.;!?]{0,30}$|(?:買|賣|借|收|辦|訂|用)(?:到)?(?:了|過)[^,.。;!?]{0,8}$/iu
+const pastDealHan = /^\s*(?:之前|以前|前)?[^,.。;!?]{0,4}(?:買|賣|借|收|辦|訂|用)(?:到)?(?:了|過)/u
 /** 一月二十日前要還給圖書館 is the day something goes back. */
 const givenBack = /^\s*(?:日|號)?(?:以前|之前|前)?(?:就|都|必須|得|要|需要?|應該)*(?:歸?還(?:給|回|掉|書|$|[,.。;!?])|歸還)/u
 /** A last day that is said and cannot be worked out: 下週五以前, 開學之前, "before term starts". The question repeats it. */
@@ -289,7 +292,7 @@ export function readDeadline(text: string, today: string): Values<string> {
     if (/(?:去年|前年|上次|上一次|曾經|last (?:year|time)|previously)[^.。!?\n]*$/iu.test(before)) continue
     const clause = /[^.。;!?\n]*$/u.exec(before)![0].replace(/^.*(?:,|(?<![a-z])(?:but|so|and)(?![a-z]))(?=[^,]*$)/iu, '')
     if (!/not until\s*$/iu.test(before) && (notBefore.test(clause.replace(/(?:not|n't) (?:be )?(?:later|after|beyond)(?![a-z]).*$/iu, '')) || notBeforeHan.test(after)) && !/no(?:t)? later than(?: the)?\s*$/iu.test(before)) { flag('unclear', hit[0] + (/^\s*[^\s,.。;!?]{1,8}/u.exec(after)?.[0] ?? '')); continue }
-    if (otherEvent.test(clause) || givenBack.test(after)) continue
+    if (otherEvent.test(clause) || pastDeal.test(clause) || pastDealHan.test(after) || givenBack.test(after)) continue
     if (untilBefore.test(before) && !inclusive && !later && !strict) { flag('unclear', hit[0]); continue }
     let day: string | undefined
     let whole = false
@@ -368,12 +371,15 @@ const zhRange = rx(`${zhPeriod}\\s*${zhClock}\\s*(?:-|–|~|到|至)\\s*${zhPeri
 const shut = "not|never|busy|unavailable|closed|shut|occupied|taken|booked|in use|used|full|off|out|away|reserved|blocked|no (?:one|electricity|power|internet|class(?:es)?)"
 const closed = /\b(?:not|never|except|excluding|apart from|other than|outside|busy|unavailable|closed|shut|occupied|can't|cannot|won't|don't|avoid|break|lunch|nap|exams?|power cuts?|outages?)\b|n't(?![a-z])|不行|不能|不可以?|不要|不開|除了|以外|避開|避免|沒空|没空|不方便|休息|關|午休|停電|限電|沒電|沒人|有課|有別的|佔用|占用|考試|禁止/iu
 const closedAfter = new RegExp(`^[^,.。;!?]{0,24}?(?:(?<![a-z])(?:${shut})(?![a-z])|n't(?![a-z])|不|沒|没|無法|除外|以外|休息|關|有課|有人(?:在|要)?(?:用|借|使用)|有(?:別的|其他)|有(?:活動|會議)|佔用|占用|已滿|額滿|停電|限電|考試|禁止|被(?:借|訂|用))`, 'iu')
+const reachable = /(?<![a-z])(?:call|phone|ring|reach|contact|text|message|email|reply|answer|office|reception)(?: (?:us|me|her|him|them|back|the [a-z]+|is|open|hours?|staff|only|any ?time|on weekdays))*(?: (?:between|from))?\s*$|(?:打電話|來電|致電|撥打|聯絡|聯繫|回覆|電話|辦公)[^,.。;!?]{0,8}$/iu
 export function readHours(source: string): Values<[number, number]> {
   const text = source.replace(/\b(?:12 )?(?:noon|midday)\b/giu, '12 pm')
   const values: [number, number][] = []
   let issue: NeedIssue | undefined
   const add = (hit: RegExpMatchArray, start: number, end: number, whole: boolean) => {
     const clause = /[^.。,;!?\n]*$/u.exec(text.slice(0, hit.index))![0]
+    // "Please call between 9am and 5pm" is no time for a class.
+    if (reachable.test(clause) || /^[^,.。;!?]{0,6}(?:打電話|來電|致電|撥打|聯絡|聯繫|回覆)/u.test(text.slice(hit.index! + hit[0].length))) return
     const refused = closed.test(clause) || closedAfter.test(text.slice(hit.index! + hit[0].length))
     if (!whole || refused || !(start < end) || end > 24) issue ??= { field: 'hours', code: 'unclear', found: [hit[0].trim()] }
     else values.push([start, end])
@@ -1017,10 +1023,13 @@ const ownPlace = /(?:(?<![a-z])(?:we(?:'re| are)?|i(?:'m| am)?|our [a-z]+(?: is)
 const wentTo = rx(`(?<![a-z])(?:moved|relocated|went|gone|flew|travell?ed|returned|emigrated)(?: [a-z']+){0,4}? to ${regionBefore}$`, 'iu')
 const wantsAfter = /^(?:(?! (?:and|but|so|we|i|they)(?![a-z]))[^,.。;!?]){0,20}?(?:(?<![a-z])(?:needs?|wants?|lacks?|requires?)(?![a-z])|需要|急需|缺|想要)/iu
 
+/** "Our old classroom was in Taipei" says where it no longer is. */
+const formerSite = /(?<![a-z])(?:old|former|previous) (?:[a-z]+ ){1,2}(?:was|were|used to be|is|are) (?:located |based )?(?:in|at|near)(?: the)?\s*$|(?:舊|以前的?|之前的?|原本的?|從前的?)(?:教室|學校|校舍|辦公室|地址|地點|家|中心|社區)(?:是|就)?在$/iu
 /** A place counts as the site unless the words around it say that help or people come from there. */
 export function isSource(text: string, { start, end }: { start: number; end: number }) {
   const [before, after] = [text.slice(Math.max(0, start - 90), start), text.slice(end, end + 40)]
   const clause = /[^,.。;!?\n]*$/u.exec(before)![0]
+  if (formerSite.test(clause)) return true
   if (/\p{Script=Han}/u.test(clause.slice(-2) + after.slice(0, 2))) {
     if (sourceHanBefore.test(clause.trimEnd()) || beforeNowHan.test(clause.trimEnd()) || sourceHanAfter.test(after)) return !wantsAfter.test(after) || /來自$/u.test(clause.trimEnd())
     return fromHan.test(clause.trimEnd()) && movedOnHan.test(after)
@@ -1030,6 +1039,11 @@ export function isSource(text: string, { start, end }: { start: number; end: num
   if (wentTo.test(clause) && !/(?<![a-z])(?:we|i)(?![a-z])/iu.test(clause)) return true
   return (sourceBefore.test(clause) && !wantsAfter.test(after)) || sourceAfter.test(after) && !wantsAfter.test(after)
 }
+
+const otherGroup = /(?<![a-z])(?:(?:the|an) ?other|another|(?:the |our )?(?:neighbou?ring|nearby|next[- ]door|sister)) (?:school|class(?:room)?|village|group|cent(?:er|re)|library|club|town)(?:'s)?(?![a-z])[^.;!?\n]*?(?=, (?:but |and |so )?(?:we|our)(?![a-z])|[.;!?\n]|$)|(?:另一?[所間個]|別[的所間]|隔壁的?|附近的?)(?:學校|班級?|村子?|中心|社團)[^,.。;!?\n]*/giu
+const inNeed = /(?<![a-z])(?:needs?|wants?|lacks?|requires?|asks?|asking|for)(?![a-z])|需要|缺|想要|要|求/iu
+/** The same text without what is said of others: "the other school has 30 students" counts nobody here. */
+export const withoutOthers = (text: string) => text.replace(otherGroup, words => inNeed.test(words) ? words : ' '.repeat(words.length))
 
 function readPlace(text: string): { country: Values<NonNullable<NeedForm['country']>>; city: Values<string> } {
   const all = findPlaces(text)
@@ -1160,9 +1174,13 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
   // First decide what is a real, current request. Only then read fields, and only from those clauses.
   const { text, voided } = live(whole, 'need')
   const issues: NeedIssue[] = []
-  const people = readPeople(text)
-  const { items, power, internet, issues: itemIssues, offering, refused, asking, mentions, extras } = readItems(text, people, people.values.length > 0 || findPlaces(text).length > 0,
-    takenOff(spelled, voided))
+  const ours = withoutOthers(text)
+  const people = readPeople(ours)
+  const settled = people.values.length > 0 || findPlaces(text).length > 0
+  const { items, issues: itemIssues, offering, refused, asking, mentions, extras, ...seen } = readItems(text, people, settled, takenOff(spelled, voided))
+  // "Our sister school has power" does not say that there is power where the help goes.
+  const own = ours !== text && (seen.power || seen.internet) ? readItems(ours, people, settled, takenOff(spelled, voided)) : seen
+  const [power, internet] = (['power', 'internet'] as const).map(field => seen[field] && !own[field] ? null : seen[field])
   if (offering) return finishReading(emptyNeedForm(), [{ field: 'text', code: 'offer' }], today)
   if (!items.length && !asking && (voided.length || refused.length)) {
     const [first] = voided
@@ -1188,7 +1206,7 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
     country: agreed('country', place.country, issues),
     city: agreed('city', place.city, issues),
     people: agreed('people', people, issues),
-    audience: agreed('audience', readAudience(text, items.some(item => item.capability === 'teaching')), issues),
+    audience: agreed('audience', readAudience(ours, items.some(item => item.capability === 'teaching')), issues),
     by: agreed('by', retimed(text, today), issues),
     hours: agreed('hours', rehoured(text), issues, ([start, end]) => `${start}:00–${end}:00`),
     languages: relearned(text, issues), power, internet, items,

@@ -180,7 +180,7 @@ const classifiers: Partial<Record<Capability, string>> = {
   laptop: '台臺部個架套組', room: '間個處', screen: '台臺部個架套組支塊', power: '台臺部個組顆套', internet: '台臺部個組支顆', 'plug-adapter': '個顆支組套',
   'voltage-converter': '個顆台臺部組', interpreter: '位名個', receiver: '位名個', 'local-companion': '位名個',
 }
-const adjective = "(?!(?:of|with|in|at|on|for|to|from|by|and|or|have|has|had|are|is|was|were|need|needs|want|who|whose|that|which|can|will|per|each|every|days?|weeks?|months?|hours?|minutes?|years?|people|persons?|students?|kids|children|boxes|sets|pairs|bags|other|our|their|his|her|your|more or less|times?)(?![a-z]))(?:\\d+-?)?[\\p{L}][\\p{L}\\d'./-]*"
+const adjective = "(?!(?:of|with|in|at|on|for|to|from|by|and|or|have|has|had|are|is|was|were|need|needs|want|who|whose|that|which|can|will|per|each|every|days?|weeks?|months?|hours?|minutes?|years?|people|persons?|students?|kids|children|boxes|sets|pairs|bags|other|our|their|his|her|your|more or less|times?|seats?|seaters?|donors|sponsors|friends|colleagues|volunteers|members|teachers|parents|neighbou?rs|schools|companies|families|offering|giving|donating|lending|sharing|sending)(?![a-z]))(?:\\d+-?)?[\\p{L}][\\p{L}\\d'./-]*"
 const adjectiveHan = '(?:全新|二手|中古|舊款?|新款?|可用|閒置|多餘|堪用|備用|舊|新|小|大|空|輕薄|捐贈|免費|行動|商用|乾淨|安靜|好)'
 const brokenThing = /(?:broken|damaged|faulty|dead|壞掉?|故障|損壞)(?:的)?\s*$/iu
 const learner = "(?:students?|pupils?|learners?|trainees?|children|kids?|adults?|teens?|teenagers?|seniors?|elders|people|persons?|women|men|girls|boys|beginners?|places?|seats?)"
@@ -223,7 +223,7 @@ function countsFor(text: string, thing: Thing & { kind: Capability }, amounts: A
   }
   // "A classroom", "our spare projector": one, because the noun is singular.
   if (/[a-z]$/i.test(thing.text) && !/s$/i.test(thing.text) && !['internet', 'home-help'].includes(thing.kind) || /hotspot$|router$/i.test(thing.text)) {
-    const article = rx(`(?<![a-z])(?:an?|our|my)\\s+(?:${adjective}\\s+){0,3}$`).exec(before)
+    const article = rx(`(?<![a-z])(?:an?|our|my)\\s+(?:\\d+ (?:seat|seater|person|place) )?(?:${adjective}\\s+){0,3}$`).exec(before)
     if (article && !/(?<![a-z])(?:few|lot|couple|number|box|set|dozen|bunch|pair|pile|batch|range|variety|stack)(?![a-z])/i.test(article[0]) && !/(?<![a-z])(?:such|half) $/i.test(before.slice(0, article.index))) {
       found.push({ start: thing.start, end: thing.start, text: article[0].trim(), value: 1 })
     }
