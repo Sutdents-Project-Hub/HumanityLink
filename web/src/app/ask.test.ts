@@ -86,6 +86,12 @@ it('hears that weekdays are out as well as that weekends are in', () => {
   for (const text of ['Not on weekdays only, weekends too', 'Weekdays and weekends are fine', 'Free on weekdays after work and on weekends', 'Saturdays from 9 to 12, closed on Mondays', 'We are free on weekends. We do not have power.', '平日下班後和週末都可以', '不只平日，週末也可以', '週一休館，週末開放', 'Weekends are best, weekdays if we must', 'Weekdays or weekends, it does not matter']) expect(saysWeekends(text), text).toBe(true)
 })
 
+it('goes by when the learners can, not by when the helpers can', () => {
+  for (const text of ['The learners are free on weekdays, the volunteers only at weekends.', '學生週末都要補習，志工卻只有週末能來。']) expect(saysWeekends(text), text).toBe(false)
+  for (const text of ['Our volunteers are free every day, the learners only at weekends.', '志工平日都行，學生只有週末有空。', 'The teacher can only come at weekends.', '老師只有週末能來。']) expect(saysWeekends(text), text).toBe('only')
+  expect(saysWeekends('補習班週末可以上課')).toBe(true)
+})
+
 it('does not take the reason somebody is free for a refusal', () => {
   for (const text of [
     'We are only free on weekends when we are off work.', 'We can only come on weekends because we have to work on weekdays.', 'We can only come when we are off work, on weekends.', 'We work on weekdays and are off on weekends.', 'We are free on Saturdays, when there is no school. Only then.',

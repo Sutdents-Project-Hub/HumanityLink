@@ -50,11 +50,12 @@ const deadline = new RegExp(`\\b(?:by|before|until)\\s+(?:(?:this|next|the|comin
 /** An hour that is too early, or "not only", turns no day down. */
 const noRefusal = /\bnot (?:only|just)\b|\bnot (?=(?:\w+ ){1,3}only\b)|不[只僅仅]|\bnot (?:before|after|until|earlier|later|too early|too late)\b(?: than)?|\bafter (?:work|school|class)\b|不[早晚遲]於|不要太[早晚]|下班|放學|放学/gi
 /** People who are away, at work or shut on a day are not free that day. */
-const away = /\b(?:closed|shut|busy|away|off|working|at work|(?:we|they|all|everyone|people|adults|parents) (?:all )?(?:have |has )?(?:to )?works?|have jobs?|at school|booked|unavailable|taken|uses|used by|in use|(?:is|are) out|for (?:the |our |my )?(?:family|church|rest|chores|market|farming))\b|(?:帶|陪|照顧|顧)(?:小孩|孩子|家人|家裡|田|店)|休息|休館|休馆|公休|關(?:門|閉)?|关(?:门|闭)?|很忙|忙碌|上班|工作|上學|上学|額滿|额满/i
+const away = /\b(?:closed|shut|busy|away|off|working|at work|(?:we|they|all|everyone|people|adults|parents) (?:all )?(?:have |has )?(?:to )?works?|have jobs?|at school|booked|unavailable|taken|uses|used by|in use|(?:is|are) out|for (?:the |our |my )?(?:family|church|rest|chores|market|farming))\b|(?:帶|陪|照顧|顧)(?:小孩|孩子|家人|家裡|田|店)|休息|休館|休馆|公休|關(?:門|閉)?|关(?:门|闭)?|很忙|忙碌|上班|工作|上學|上学|補習(?!班)|額滿|额满/i
 const welcome = /\b(?:open|free|available|fine|ok(?:ay)?|good|great|works?(?! on\b)|suits?|possible|can|could|come|meet|happy|prefer(?:red)?|better|best|ideal|easiest)\b|有空|可以|開放|开放|方便|都行|也行|才行|沒問題|没问题|開門|开门|比較好|有開/i
 /** Whoever works all week rests on the other days: "we work on weekdays and are off on weekends". */
 const atWork = /\b(?:works?|working|jobs?|school|busy)\b|上班|工作|上學|上学|上課|上课|忙/i
 const resting = /\b(?:off|rest(?:ing)?|(?:do|does)(?:n['’]?t| not) work|not working)\b|休息|休假|不(?:用|必)?(?:上班|工作|上學|上学|上課|上课)/i
+const helpers = /^\W*(?:(?:and|but|while|the|our|my|some|most|all|a|that) )*(?:volunteers?|teachers?|tutors?|helpers?|instructors?|trainers?)\b|^\s*(?:但是?|而|我們的?|那位|這位)*(?:志工|義工|老師|教師|講師|家教)/i
 const rarely = /\b(?:once|twice|one (?:sat|sun|week)\w*|every (?:other|second)|sometimes|occasionally|rarely)\b|有時|偶爾|隔週|每[兩二]週|每個?月|一個月/i
 const onlyWord = /\b(?:only|just|has to be|have to be|must be|nothing but)\b|只|僅|仅|才(?:行|可以|有空|能|開|开|有)/i
 const adds = /\b(?:too|also|as well|even|including|plus)\b|也|包括|包含|連|连/i
@@ -115,7 +116,9 @@ function daysIn(text: string): Said[] {
   // "Closed on Saturdays and Sundays", "weekdays and weekends are fine": days in one list share the verdict.
   for (let index = 1; index < found.length; index++) if (found[index].joined && !found[index].says) found[index].says = found[index - 1].says
   for (let index = found.length - 2; index >= 0; index--) if (!found[index].says && found[index + 1].joined) found[index].says = found[index + 1].says
-  return found
+  // "The volunteers can only come at weekends" is about those who help. When the text also says when the learners can, that decides.
+  const learners = found.filter(({ text: part }) => !helpers.test(part))
+  return learners.length ? learners : found
 }
 
 export function saysWeekends(words: string): NonNullable<Ask['weekends']> {
