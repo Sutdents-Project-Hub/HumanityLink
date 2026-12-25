@@ -107,6 +107,18 @@ it('does not take the reason somebody is free for a refusal', () => {
   expect(dayWords('We have power. We are only free on weekends when we are off work.')).toEqual({ weekends: 'only free on weekends' })
 })
 
+it('does not take a place without power or internet at weekends for people who cannot come', () => {
+  for (const text of [
+    'We have electricity and internet, but both are off on weekends. We can only come on weekends.', 'The power is out on Sundays. We can only meet on weekends.',
+    '場地有電也有網路，但週末都會斷電。我們只能週末早上九點到下午三點上課。', '有電有網路，但週末都沒有。只有週末能上課。', '週末沒電，學生只有週末能來。',
+  ]) expect(saysWeekends(text), text).toBe('only')
+  for (const text of ['Internet does not work on weekends, but weekends are when we are free.', 'Weekends are fine. The wifi is off on weekends.']) expect(saysWeekends(text), text).toBe(true)
+  for (const text of [
+    'We have power and internet, but we are off on weekends.', 'We have power, but it is off on weekends. We are free on weekdays.', 'The power is off on weekends, so only weekdays work.',
+    '有電有網路，但週末沒空。', '有電有網路，但週末都不行。', '停電都在週末，學生平日可以來。',
+  ]) expect(saysWeekends(text), text).toBe(false)
+})
+
 it('marks both statements when weekdays are ruled out', () => {
   expect(dayWords('We are free from 09:00 to 16:00. We are closed on weekdays and open on weekends.')).toEqual({ weekends: 'open on weekends', weekdays: 'We are closed on weekdays' })
   expect(dayWords('平日休息，週末開放')).toEqual({ weekends: '週末', weekdays: '平日休息' })

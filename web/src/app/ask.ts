@@ -56,6 +56,11 @@ const welcome = /\b(?:yes|open|free|available|fine|ok(?:ay)?|good|great|works?(?
 const atWork = /\b(?:works?|working|jobs?|school|busy)\b|上班|工作|上學|上学|上課|上课|忙/i
 const resting = /\b(?:off|rest(?:ing)?|(?:do|does)(?:n['’]?t| not) work|not working)\b|休息|休假|不(?:用|必)?(?:上班|工作|上學|上学|上課|上课)/i
 const helpers = /^\W*(?:(?:and|but|while|the|our|my|some|most|all|a|that) )*(?:volunteers?|teachers?|tutors?|helpers?|instructors?|trainers?)\b|^\s*(?:但是?|而|我們的?|那位|這位)*(?:志工|義工|老師|教師|講師|家教)/i
+/** "The power is off at weekends" is about the place, and the page asks about that by itself. It says nothing about who can come. */
+const supply = /[電电網网]|\b(?:power|electricity|mains|internet|wi-?fi|connection|network|generator|signal)\b/i
+const outage = /[斷断跳]|停[電电網网水]|[沒没]有?(?:[電电網网]|\s*$)|不(?:能用|通|供)|\b(?:off|out|down|cut|gone|disconnected|unavailable|goes?|fails?|stops?|no)\b|(?:n['’]?t|not|never) (?:work|run)\b/i
+const pronoun = /^\s*(?:both|they|it|these|those|which)\b|^\s*(?:但是?|可是)?(?:兩[個樣者]|两[个样者]|[它牠]們?|都|(?:[週周]末|假日)都?[沒没不停斷断])/i
+const aboutSupply = (part: string, before: string) => outage.test(part) && (supply.test(part) || (pronoun.test(part) && supply.test(before.split(/[.。!！?？;；\n]/).at(-1)!)))
 const rarely = /\b(?:once|twice|one (?:sat|sun|week)\w*|every (?:other|second)|sometimes|occasionally|rarely)\b|有時|偶爾|隔週|每[兩二]週|每個?月|一個月/i
 const onlyWord = /\b(?:only|just|has to be|have to be|must be|nothing but)\b|只|僅|仅|才(?:行|可以|有空|能|開|开|有)/i
 const adds = /\b(?:too|also|as well|even|including|plus)\b|也|包括|包含|連|连/i
@@ -117,7 +122,7 @@ function daysIn(text: string): Said[] {
   for (let index = 1; index < found.length; index++) if (found[index].joined && !found[index].says) found[index].says = found[index - 1].says
   for (let index = found.length - 2; index >= 0; index--) if (!found[index].says && found[index + 1].joined) found[index].says = found[index + 1].says
   // "The volunteers can only come at weekends" is about those who help. When the text also says when the learners can, that decides.
-  const learners = found.filter(({ text: part }) => !helpers.test(part))
+  const learners = found.filter(({ text: part, start: at }) => !helpers.test(part) && !aboutSupply(part, text.slice(0, at)))
   return learners.length ? learners : found
 }
 
