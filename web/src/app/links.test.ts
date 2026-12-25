@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { olderLink } from '../../e2e/older-link'
 import { dropExamples } from '../data/examples'
 import { fictionalWorld } from '../data/fictional'
 import { applyReply, createReply, DAY, issueInvitation, readmitPartner, repairPlan, reportPartner, startRun, type Run } from '../engine'
 import { refusal } from '../ui/components/Notice'
 import { currentInvites, isCurrent } from './links'
-import { refusedIn } from './view'
+import { partnersOf, planFor, refusedIn } from './view'
 
 const run = startRun(fictionalWorld)
 const secret = 'a'.repeat(64)
@@ -45,6 +46,34 @@ describe('private links', () => {
     const days = [0, 6, 12, 18, 40].map(day => refusedWith(() => issueInvitation(run, 'school', replaceable, at + day * DAY, at + (day + 3) * DAY, secret))?.key)
     const seen = days.filter((key, index) => index === 0 || key !== days[index - 1])
     expect(seen).toEqual([undefined, 'plan.refused.late', 'plan.reply.deadline'])
+  })
+})
+
+describe('a link from before class hours were shown', () => {
+  const companion = run.world.offers.find(offer => offer.id === 'mzuzu-companion')!.org
+  const issued = issue(run, companion)
+  const old = olderLink(issued.fragment, secret)
+  const partner = (from: Run) => partnersOf(from, planFor(from, 'school')!).find(item => item.org === companion)!
+
+  it('still opens, and is over once it is answered, although the hours stay open', () => {
+    expect(isCurrent(issued.run, 'school', companion, old, at)).toBe(true)
+    const answered = applyReply(issued.run, createReply(old, 'accept', at), at, secret)
+    expect(partner(answered)).toMatchObject({ status: 'proposed', moved: { was: undefined } })
+    expect(isCurrent(answered, 'school', companion, old, at)).toBe(false)
+    expect(currentInvites(answered, { school: { [companion]: old } }, at).school).toEqual({})
+  })
+
+  it('makes room for a new one with the hours at once, and that yes settles it', () => {
+    const answered = applyReply(issued.run, createReply(old, 'accept', at), at, secret)
+    const again = issue(answered, companion)
+    expect(again.fragment).not.toBe(old)
+    expect(isCurrent(again.run, 'school', companion, again.fragment, at)).toBe(true)
+    // The first answer does not count for the new question.
+    expect(refusedWith(() => applyReply(again.run, createReply(old, 'accept', at), at, secret))).toEqual({ key: 'plan.reply.stale' })
+    const settled = applyReply(again.run, createReply(again.fragment, 'accept', at), at, secret)
+    expect(partner(settled)).toMatchObject({ status: 'accepted' })
+    expect(partner(settled).moved).toBeUndefined()
+    expect(isCurrent(settled, 'school', companion, again.fragment, at)).toBe(false)
   })
 })
 

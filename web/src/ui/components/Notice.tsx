@@ -31,7 +31,7 @@ export function Notice() {
   const again = refused?.next === 'again' && notice?.kind === 'error' ? notice.needId : undefined
   return (
     <div className="plan-notice" role="status" data-kind={notice?.kind === 'replanned' && !notice.complete ? 'error' : notice?.kind}>
-      {notice?.kind === 'reply' && <p>{t(notice.decision === 'accepted' ? 'plan.reply.applied' : 'plan.reply.declined', { org: fmt.org(notice.org) })}</p>}
+      {notice?.kind === 'reply' && <p>{t(notice.again ? 'plan.reply.again' : notice.decision === 'accepted' ? 'plan.reply.applied' : 'plan.reply.declined', { org: fmt.org(notice.org) })}</p>}
       {notice?.kind === 'dates' && <p>{t('plan.dates.moved', { n: notice.count })}</p>}
       {notice?.kind === 'replanned' && <p>{t(!notice.complete ? 'plan.again.gap' : notice.asking ? 'plan.again.look' : 'plan.again.done')}</p>}
       {notice?.kind === 'readmitted' && <p>{t('refused.back', { org: fmt.org(notice.org) })}</p>}

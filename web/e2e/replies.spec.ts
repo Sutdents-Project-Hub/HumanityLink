@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { dropExamples } from '../src/data/examples'
 import { audit } from './a11y'
-import { answerElsewhere, askEveryone, events, finishPlayback, noSideScroll, partnerRow, pasteReply, planOf, setLang } from './helpers'
+import { olderLink } from './older-link'
+import { answerElsewhere, askEveryone, events, finishPlayback, noSideScroll, partnerRow, pasteReply, planOf, savedState, setLang } from './helpers'
 
 const [replaceable, irreplaceable] = dropExamples.school
 
@@ -162,4 +163,68 @@ for (const [lang, kept] of [['en', true], ['zh', false]] as const) test(`somebod
   await partner.getByRole('button', { name: lang === 'en' ? 'We can do this' : '我們可以' }).click()
   await expect(row).toHaveAttribute('data-status', 'accepted')
   await expect(page.locator('.partner-moved')).toHaveCount(0)
+})
+
+for (const lang of ['en', 'zh'] as const) test(`an unanswered link from before class hours were shown is replaced as soon as it is answered (${lang})`, async ({ page, context }) => {
+  await askEveryone(page)
+  const org = (await planOf(page, 'school')).pieces.find(piece => piece.offerId === 'mzuzu-companion')!.org
+  const position = await page.locator('.partner-row').evaluateAll((rows, name) => rows.findIndex(row => row.textContent?.includes(name)), org)
+  const secret = (await page.evaluate(() => localStorage.getItem('humanitylink.coordinator.v1')))!
+  const { invites } = await savedState(page)
+  const old = olderLink(invites.school[org], secret)
+  await page.evaluate(([name, link]) => {
+    const key = Object.keys(localStorage).find(item => item.startsWith('humanitylink.state.'))!
+    const state = JSON.parse(localStorage.getItem(key)!)
+    state.invites.school[name] = link
+    localStorage.setItem(key, JSON.stringify(state))
+  }, [org, old])
+  await setLang(page, lang)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  const row = page.locator('.partner-row').nth(position)
+  const open = row.locator('a.btn')
+  await expect(open).toHaveAttribute('href', new RegExp(`${old.slice(-40)}$`))
+  const [yes, askAll] = lang === 'en' ? ['We can do this', 'Ask everyone'] : ['我們可以', '一次問大家']
+
+  const partner = await context.newPage()
+  await partner.goto(`/partner${old}`)
+  await partner.getByRole('button', { name: yes }).click()
+  await expect(partner.locator('.reply-done')).toContainText(lang === 'en' ? 'The class time still needs your answer' : '上課時間還要你確認')
+  await expect(partner.getByRole('heading', { level: 1 })).toHaveText(lang === 'en' ? 'You are the missing piece.' : /./)
+  await noSideScroll(partner)
+  expect(await audit(partner, `old link answered ${lang}`)).toEqual([])
+  await partner.reload()
+  await expect(partner.getByRole('heading', { level: 1 })).toHaveText(lang === 'en' ? 'One more question for you' : '還有一件事要問你')
+
+  // The plan waits for nobody it cannot ask: the row says so, and the button is there.
+  await expect(row).toHaveAttribute('data-status', 'proposed')
+  await expect(row).toContainText(lang === 'en' ? 'Ask again' : '要再問一次')
+  await expect(open).toHaveCount(0)
+  await noSideScroll(page)
+  await page.getByRole('button', { name: askAll }).click()
+  await expect(open).toHaveCount(1)
+  expect(await open.getAttribute('href')).not.toContain(old.slice(-40))
+  await partner.goto((await open.getAttribute('href'))!)
+  await expect(partner.locator('.assignment-list')).toContainText(lang === 'en' ? 'Class time' : '上課時間')
+  await partner.getByRole('button', { name: yes }).click()
+  await expect(row).toHaveAttribute('data-status', 'accepted')
+  await expect(page.locator('.partner-moved')).toHaveCount(0)
+  await partner.close()
+})
+
+test('a pasted yes from such a link does not say that the piece is in', async ({ page, browser }) => {
+  await askEveryone(page)
+  const org = (await planOf(page, 'school')).pieces.find(piece => piece.offerId === 'mzuzu-companion')!.org
+  const secret = (await page.evaluate(() => localStorage.getItem('humanitylink.coordinator.v1')))!
+  const old = olderLink((await savedState(page)).invites.school[org], secret)
+  const other = await browser.newContext()
+  const partner = await other.newPage()
+  await partner.goto(`/partner${old}`)
+  await partner.getByRole('button', { name: 'We can do this' }).click()
+  await pasteReply(page, await partner.getByRole('textbox', { name: 'Reply link' }).inputValue())
+  await other.close()
+  await expect(page.locator('.plan-notice')).toHaveText(`${org} said yes, but their link did not show the class time. Ask them once more with a new link.`)
+  await expect(partnerRow(page, org)).toContainText('Ask again')
+  await page.getByRole('button', { name: 'Ask everyone' }).click()
+  await expect(partnerRow(page, org).getByRole('link', { name: 'Answer as them' })).toBeVisible()
 })

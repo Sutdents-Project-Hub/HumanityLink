@@ -23,6 +23,8 @@ export function isCurrent(run: Run, needId: string, org: string, fragment: strin
   const body = bodyOf(fragment)
   const plan = planFor(run, needId)
   if (!body || !plan || !body.id || body.expires <= at) return false
+  // A link is answered once. When that answer leaves something open, such as the class hours, the partner needs a new one.
+  if (run.events.some(event => event.data.invitation === body.id && event.type !== 'invited')) return false
   const offers = offerById(run)
   const waiting = plan.pieces.filter(unanswered(plan, offers)).filter(piece => offers.get(piece.offerId)?.org === org)
   const left = [...body.assignments]

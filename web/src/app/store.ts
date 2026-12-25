@@ -50,7 +50,8 @@ export interface State {
 }
 /** The last thing that happened, for the page it happened on. */
 export type News =
-  | { kind: 'reply'; org: string; decision: 'accepted' | 'declined' }
+  /** `again` means the yes came by a link that did not show the class hours, so the partner has to be asked once more. */
+  | { kind: 'reply'; org: string; decision: 'accepted' | 'declined'; again?: boolean }
   | { kind: 'dates'; count: number }
   /** The plan was worked out again. `asking` means the person had just pressed "ask", so nobody has been asked yet. */
   | { kind: 'replanned'; needId: string; complete: boolean; asking?: boolean }
@@ -367,7 +368,11 @@ async function take(text: string) {
   const next = await engine.apply(saved.run, fragment, now(saved.run), coordinatorSecret())
   const event = next.events.slice(saved.run.events.length).find(item => item.type === 'accepted' || item.type === 'declined')
   commit(saved, next, {}, event?.taskId)
-  if (event) emit({ notice: { kind: 'reply', org: event.data.partner ?? '', decision: event.type === 'accepted' ? 'accepted' : 'declined' } })
+  if (event) {
+    const plan = planFor(next, event.taskId)
+    const again = event.type === 'accepted' && !!plan && partnersOf(next, plan).some(partner => partner.org === event.data.partner && !!partner.moved)
+    emit({ notice: { kind: 'reply', org: event.data.partner ?? '', decision: event.type === 'accepted' ? 'accepted' : 'declined', again } })
+  }
   return event?.taskId
 }
 

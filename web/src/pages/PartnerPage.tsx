@@ -6,7 +6,7 @@ import { engine } from '../app/engine-client'
 import { Link, useLocation } from '../app/router'
 import { applyReply, start, storageKey, type Saved } from '../app/store'
 import { isCurrent } from '../app/links'
-import { isFeatured, offerById, pieceKey, planFor } from '../app/view'
+import { isFeatured, offerById, partnersOf, pieceKey, planFor } from '../app/view'
 import { useI18n, type TKey } from '../i18n'
 import { PuzzlePicture, type PuzzleSlot } from '../ui/art/PuzzlePicture'
 import { Clock, SceneTile } from '../ui/art/extras'
@@ -21,7 +21,13 @@ import type { Audience } from '../ui/art/scenes'
 function plannerHere(): Saved | undefined {
   try { return JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Saved ?? undefined } catch { return undefined }
 }
-type Closed = 'answered' | 'replaced' | 'filled'
+type Closed = 'answered' | 'again' | 'replaced' | 'filled'
+/** They said yes, and the plan now has class hours they have not agreed to: the link was from before hours were shown, or the class moved. */
+function hoursOpen(body: InviteBody) {
+  const run = plannerHere()?.run
+  const plan = run && planFor(run, body.needId)
+  return !!plan && partnersOf(run, plan).some(partner => partner.org === body.partner && !!partner.moved)
+}
 const sentHere = (id: string) => !!plannerHere()?.run?.events.some(event => event.type === 'invited' && event.data.invitation === id)
 
 /** Checks a local invitation against the current plan and any recorded answer. */
@@ -30,7 +36,7 @@ function past(body: InviteBody, fragment: string): Closed | undefined {
   const sent = run?.events.find(event => event.type === 'invited' && event.data.invitation === body.id)
   if (!run || !sent) return undefined
   const response = run.events.find(event => event !== sent && event.data.invitation === body.id)
-  if (response?.type === 'accepted') return 'answered'
+  if (response?.type === 'accepted') return hoursOpen(body) ? 'again' : 'answered'
   if (!response && isCurrent(run, body.needId, body.partner, fragment, Date.now())) return undefined
   const plan = planFor(run, body.needId)
   const offers = offerById(run)
@@ -49,7 +55,7 @@ export default function PartnerPage() {
   const location = useLocation()
   useDocumentTitle(t('partner.title'))
   const [state, setState] = useState<{ kind: 'loading' | 'empty' | 'error' | 'expired' } | { kind: Closed | 'unconfirmed'; needId: string } | { kind: 'ready'; body: Loaded; local: boolean }>({ kind: 'loading' })
-  const [reply, setReply] = useState<{ decision: 'accept' | 'decline'; fragment: string; sameBrowser: boolean } | undefined>()
+  const [reply, setReply] = useState<{ decision: 'accept' | 'decline'; fragment: string; sameBrowser: boolean; again?: boolean } | undefined>()
   const [copied, setCopied] = useState(false)
   const [working, setWorking] = useState(false)
 
@@ -89,18 +95,19 @@ export default function PartnerPage() {
           return
         }
       }
-      setReply({ decision, fragment, sameBrowser })
+      setReply({ decision, fragment, sameBrowser, again: sameBrowser && decision === 'accept' && hoursOpen(body) })
     } catch { setState({ kind: 'error' }) } finally { setWorking(false) }
   }
 
   const body = state.kind === 'ready' ? state.body : undefined
+  const settled = !!reply?.sameBrowser && reply.decision === 'accept' && !reply.again
   // A link carries this partner's own pieces and nothing about the others, so the picture shows only those.
   const slots = useMemo<PuzzleSlot[]>(() => (body?.assignments ?? []).map(item => ({
     id: pieceKey(item), capability: item.capability as Capability,
-    state: reply?.sameBrowser && reply.decision === 'accept' ? 'filled' : 'empty',
+    state: settled ? 'filled' : 'empty',
     volts: voltageOf(item),
     places: body!.origins[item.offerId] ? [body!.origins[item.offerId]] : [],
-  })), [body, reply])
+  })), [body, settled])
 
   if (state.kind === 'loading') return <div className="page"><LoadingBlock label={t('partner.loading')} /></div>
   if (state.kind === 'empty') return <div className="page"><EmptyBlock kind="link" title={t('partner.empty.title')} body={t('partner.empty.body')} action={t('partner.empty.cta')} to="/" /></div>
@@ -122,12 +129,12 @@ export default function PartnerPage() {
       <header className="partner-head">
         <div>
           <p className="eyebrow">{fmt.org(body.partner)}</p>
-          <PageTitle className="display">{t(reply?.sameBrowser && reply.decision === 'accept' ? 'partner.done.title' : 'partner.title')}</PageTitle>
+          <PageTitle className="display">{t(settled ? 'partner.done.title' : 'partner.title')}</PageTitle>
           <p className="lead">{t('partner.lead', { who: isFeatured(body.needId) ? t(`partner.who.${body.needId}`) : t('partner.who.other', { city: place }) })}</p>
         </div>
       </header>
       <div className="partner-grid-page">
-        <div className="stage-card partner-stage" data-moment={reply?.sameBrowser && reply.decision === 'accept' ? 'repaired' : undefined}>
+        <div className="stage-card partner-stage" data-moment={settled ? 'repaired' : undefined}>
           <PuzzlePicture slots={slots} audience={audiences[body.needId] ?? 'general'} className="puzzle-svg"
             label={body.assignments.map(item => capTitle(item.capability)).join(', ')} />
         </div>
@@ -181,6 +188,7 @@ export default function PartnerPage() {
           {reply && (
             <div className="reply-done" role="status">
               <p><strong>{t(`partner.thanks.${reply.decision === 'accept' ? 'yes' : 'no'}${reply.sameBrowser ? '.sent' : ''}` as TKey)}</strong></p>
+              {reply.again && <p>{t('partner.again.body')}</p>}
               <p className="muted">{t(reply.sameBrowser ? 'partner.send.other' : 'partner.send.body')}</p>
               <label htmlFor="reply-url" className="sr-only">{t('partner.reply.label')}</label>
               <input id="reply-url" readOnly value={replyUrl} onFocus={event => event.currentTarget.select()} />
