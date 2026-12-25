@@ -53,13 +53,14 @@ export function classesFor(plan: Pick<Plan, 'pieces' | 'slots'>, slotId: string,
 
 /**
  * A yes to other class hours than the plan has now. The partner still holds the piece, and has to be asked again. `was` is missing
- * when the hours were not kept with the answer, so nobody can tell what they agreed to. Help that was reported done before the class
- * says nothing about a class at another hour. The report itself stays in the events.
+ * when the hours were not kept with the answer, so nobody can tell what they agreed to. Help that was reported done for one class
+ * says nothing about a class at another hour, also when the teacher has reported that one done. The report itself stays in the events.
  */
 export function movedClasses(plan: Pick<Plan, 'pieces' | 'slots'>, piece: Piece, offers: ReadonlyMap<string, Offer>): { was?: number[]; now: number[] } | undefined {
   const now = piece.status === 'proposed' ? undefined : classesFor(plan, piece.slotId, offers)
   if (!now?.length) return undefined
-  const agreed = piece.status === 'delivered' ? (classesFor(plan, piece.slotId, offers, true) ?? []).every(at => piece.classes?.includes(at)) : now.join() === piece.classes?.join()
+  const agreed = piece.status !== 'delivered' ? now.join() === piece.classes?.join()
+    : (piece.classes ? now : classesFor(plan, piece.slotId, offers, true) ?? []).every(at => piece.classes?.includes(at))
   return agreed ? undefined : { was: piece.classes, now }
 }
 /** When help for a class is done: after the last one. Undefined for goods and for places that only have to be there by a date. */

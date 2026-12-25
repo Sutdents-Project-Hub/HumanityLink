@@ -158,6 +158,17 @@ describe('help for a class that is reported done', () => {
     for (const left of [answer(later, orgOf(later, 'mzuzu-companion'), 'decline'), reportPartner(later, 'school', orgOf(later, 'mzuzu-companion'), 'withdrawn', at)]) expect(statusOf(left, 'mzuzu-companion')).toBeUndefined()
   })
 
+  test('the teacher reporting the later class done does not answer for the others', () => {
+    const later = reportPartner(early(agreed), 'school', teacher, 'withdrawn', at)
+    const { offerId } = plan(later).pieces.find(piece => piece.session !== undefined)!
+    const over = lesson(later) + HOUR
+    const taught = report(answer(later, orgOf(later, offerId)), offerId, over)
+    expect(statusOf(taught, offerId)).toBe('delivered')
+    for (const id of inTheRoom) {
+      expect(partner(taught, orgOf(taught, id)), id).toMatchObject({ status: 'proposed', moved: { was: [lesson(agreed)], now: [lesson(later)] } })
+    }
+  })
+
   test('the report that was made stays on record', () => {
     const over = lesson(agreed) + HOUR
     const reported = report(agreed, 'mzuzu-companion', over)
