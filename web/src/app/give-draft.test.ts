@@ -81,9 +81,10 @@ describe('where help can be sent', () => {
       'We can ship to Colombia only if the school pays.', 'If a sponsor pays, we can ship to Colombia.', 'We only ship to Colombia, provided someone covers the postage.', 'We can ship to Colombia. Only if the school pays, though.',
       'We can ship to Colombia, but only when the school has paid.', 'We can ship to Colombia and Kenya once our board approves.', 'Unless the school pays, we cannot ship to Colombia.',
       '如果有人願意付錢，我們只寄哥倫比亞。', '有人付運費的話，可以寄到哥倫比亞。', '只寄哥倫比亞，前提是學校付運費。', '對方付錢我們才寄哥倫比亞。', '可以寄哥倫比亞和肯亞，但要有人出錢。', '可以寄國外，如果學校付運費。', '我們可以寄國外。前提是郵資由學校負擔。',
+      'We can ship to Colombia, but the school will need to pay for shipping.', 'We can ship to Colombia, but you will have to cover the postage.', '可以寄哥倫比亞，但學校要付運費。',
     ])('ticks no country: %s', words => { expect(reach(words)).toBe(''); expect(saysAbroad(words)).toBeUndefined() })
     test.each([
-      ['We can ship to Colombia.', 'COL'], ['We can ship to Colombia if needed.', 'COL'], ['If you need them there, we can ship to Colombia.', 'COL'], ['We can ship to Colombia, and we pay the postage.', 'COL'], ['We can ship to Kenya. We can ship to Colombia only if the school pays.', 'KEN'],
+      ['We can ship to Colombia.', 'COL'], ['We can ship to Colombia if needed.', 'COL'], ['If you need them there, we can ship to Colombia.', 'COL'], ['We can ship to Colombia, and we pay the postage.', 'COL'], ['We can ship to Colombia. We will need to pay customs ourselves.', 'COL'], ['We can ship to Kenya. We can ship to Colombia only if the school pays.', 'KEN'],
       ['We ship to the Philippines and Kenya. Colombia, only if someone there receives the parcel.', 'KEN,PHL'], ['我們只要寄哥倫比亞就好。', 'COL'], ['有需要的話可以寄到哥倫比亞。', 'COL'], ['我們願意免費寄到哥倫比亞。', 'COL'],
     ])('still ticks where a plain yes goes: %s', (words, countries) => expect(reach(words)).toBe(countries))
   })

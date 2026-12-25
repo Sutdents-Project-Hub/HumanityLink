@@ -34,7 +34,7 @@ const elsewise = /\b(?:was|were|book(?:ing)?|register|sign up|enrol+|apply|pay|o
 /** Days say when, not whether. */
 const someDays = /\b(?:on |every )*(?:week(?:end|day)s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:morn|even)ings?|afternoons?|nights?)\b|平日|週末|假日|(?:[週周]|星期|禮拜)[一二三四五六日天]|每[天日週]|早上|上午|下午|晚上/giu
 /** Sending is on condition that somebody else pays. */
-const atCost = /(?:對方|你們?|學校|收件|受贈|需求方|單位)[^,，。;；]{0,6}(?:付|出(?!發)|負擔|支付)|到付|自付|自行負擔|對方|收件|\b(?:you|they|recipients?|receivers?|(?:the )?schools?|partners?|somebody|someone) (?:must |would |will |should |needs? to |ha(?:ve|s) to |can )?(?:pays?|covers?)\b|\bpaid by\b|\bat your\b/iu
+const atCost = /(?:對方|你們?|學校|收件|受贈|需求方|單位)[^,，。;；]{0,6}(?:付|出(?!發)|負擔|支付)|到付|自付|自行負擔|對方|收件|\b(?:you|they|recipients?|receivers?|(?:the )?schools?|partners?|somebody|someone) (?:must |would |will |should |may |might |also |needs? to |ha(?:ve|s) to |can )*(?:pays?|covers?)\b|\bpaid by\b|\bat your\b/iu
 const spelled = (input: string) => toTraditional(input.normalize('NFKC'))
 
 export function saysOnline(input: string): boolean | undefined {
