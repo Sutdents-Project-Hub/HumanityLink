@@ -368,3 +368,24 @@ test('two counts are offered one by one, and their sum says it is one', async ({
   await panel(page).getByRole('button', { name: '5 + 3 = 8' }).click()
   await expect(page.locator('.ask-card')).toContainText('×8')
 })
+
+for (const lang of ['en', 'zh'] as const) test(`a last day that is taken back is asked again, with both days to pick from (${lang})`, async ({ page }) => {
+  await setLang(page, lang)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/ask')
+  // Days as people write them, whatever day it is now.
+  const [first, last] = await page.evaluate(() => [40, 25].map(days => { const at = new Date(); at.setDate(at.getDate() + days); return { month: at.getMonth() + 1, day: at.getDate(), name: at.toLocaleDateString('en', { month: 'long' }) } }))
+  await page.locator('.composer textarea').fill(lang === 'en'
+    ? `We are 12 children in Kisumu, Kenya. We need 11 laptops by ${first.name} ${first.day}. Sorry, ${last.name} ${last.day}. We have power and internet.`
+    : `我們在肯亞基蘇木，有12個孩子，需要11台筆電，最晚${first.month}月${first.day}日。抱歉，${last.month}月${last.day}日。有電有網路。`)
+  await page.locator('.composer .btn-ink').click()
+  await expect(panel(page).getByRole('heading')).toContainText(lang === 'en' ? 'The dates do not agree' : '日期前後不一致')
+  const choices = panel(page).locator('.choices button')
+  await expect(choices).toHaveCount(4)
+  await expect(choices.nth(0)).toContainText(lang === 'en' ? '25 days' : '25 天')
+  await expect(choices.nth(1)).toContainText(lang === 'en' ? '40 days' : '40 天')
+  await noSideScroll(page)
+  expect(await audit(page, `two last days ${lang}`)).toEqual([])
+  await choices.nth(0).click()
+  await expect(panel(page).getByRole('heading')).toHaveText(lang === 'en' ? 'That is everything we need' : '這樣就齊了')
+})

@@ -229,6 +229,11 @@ const dateSource = [
   '(?<![\\d/])(?<s1>\\d{1,2})/(?<s2>\\d{1,2})(?:/(?<sy>\\d{4}))?(?![\\d/])',
   `(?<![a-z])(?<mm>${month})(?![a-z])(?: (?<my>\\d{4}))?`,
 ].join('|')
+/** The same dates without the names of their parts, to put into a longer pattern. */
+const anyDate = `(?:${dateSource.replace(/\(\?<\w+>/gu, '(?:')})`
+/** "The 30th", 30日. 30日內 is a number of days. */
+const loneDay = `(?:the )?\\d{1,2}(?:st|nd|rd|th)(?![a-z])|(?:${zhNumber})\\s*[日號](?!\\s*[之以]?[內后後])`
+const someWeekday = '(?:(?:next |this |the )*(?:mon|tues|wednes|thurs|fri|satur|sun)day|next (?:week|month))(?![a-z])|(?:[這本下]個?)?(?:[週周]|星期|禮拜)[一二三四五六日天末]|下個?(?:月|星期|禮拜)|下[週周]'
 const inclusiveBefore = /(?:\b(?:by|(?:wait|open|applications?|apply)(?: open)? (?:until|till)|no later than|not later than|on or before|deadline(?: is|:)?|due(?: on| by)?|latest|(?:to|we|must|should|will|classes|lessons|training) (?:start|begin)(?: on)?|starting(?: on)?|needed on)(?: the)?|最晚|最遲|截止日?[是為:]?|期限[是為:]?|(?:等|最晚|最遲|期限|截止)到)\s*$/iu
 /** "Until 5 February" may be when something ends or when it first can happen. */
 const untilBefore = /(?:(?<![a-z])(?:until|till)(?: the)?|到)\s*$/iu
@@ -598,10 +603,14 @@ type Counted = 'days' | 'hours' | 'goods' | 'people'
 interface Correction { start: number; end: number; text: string; value: number; counts: Counted | undefined; days: boolean }
 function corrections(text: string): Correction[] {
   if (!/sorry|actually|mind|forget|算了|是說|correction|mean|scratch|wait|(?<![a-z])no[ ,]|typo|oops|counted|rather|instead|chang|make|should|not \d|不|更正|錯|數|抱歉|對不起|應該|等等|改|才/iu.test(text)) return []
-  return [...text.matchAll(correction)].map(hit => {
+  // "Sorry, 30 December" counts nothing.
+  const dates = [...text.matchAll(rx(`${anyDate}|${loneDay}`))]
+  const dated = (at: number) => dates.some(date => at >= date.index && at < date.index + date[0].length)
+  return [...text.matchAll(correction)].flatMap(hit => {
     const { a, b, c, d, e, old1, old2, old3 } = hit.groups!
     const raw = (a ?? b ?? c ?? d ?? e)!
     const start = hit.index + (c ? 0 : hit[0].lastIndexOf(raw))
+    if (dated(start)) return []
     const kind = (at: number) => { const rest = text.slice(at); return countsDays.test(rest) ? 'days' : countsHours.test(rest) ? 'hours' : countsGoods.test(rest) ? 'goods' : countsPeople.test(rest) ? 'people' : undefined }
     // "We need 6 laptops. Sorry, 9." takes back the laptops: a bare number means what the last sentence counted, or what the old number did.
     const earlier = [...text.slice(0, hit.index).matchAll(rx(number, 'giu'))]
@@ -610,7 +619,7 @@ function corrections(text: string): Correction[] {
     const could = unique(earlier.filter(item => old ? toNumber(item[0]) === toNumber(old) : item.index >= from).map(item => kind(item.index + item[0].length)))
     const meant = could.filter(item => item !== 'days')
     const said = kind(start + raw.length)
-    return { start: hit.index, end: start + raw.length, text: text.slice(hit.index, start + raw.length), value: toNumber(raw), counts: said ?? (meant.length === 1 ? meant[0] : undefined), days: said ? said === 'days' : could.includes('days') }
+    return [{ start: hit.index, end: start + raw.length, text: text.slice(hit.index, start + raw.length), value: toNumber(raw), counts: said ?? (meant.length === 1 ? meant[0] : undefined), days: said ? said === 'days' : could.includes('days') }]
   })
 }
 
@@ -1026,16 +1035,61 @@ function readPlace(text: string): { country: Values<NonNullable<NeedForm['countr
 
 // ----------------------------------------------------------------
 
+/** "By January 24. Sorry, December 30" and 改到12月30日. The second date comes without the word that made the first one a last day. */
+const dayAgain = rx(`(?:${takenBack}(?:${bridge}${takenBack})*|(?<![a-z])(?:moved|postponed|pushed(?: back)?|brought forward|extended)(?= to)|(?:延後?|順延|提[早前])(?=[到至為]))${bridge}[到至]?\\s*(?:(?:by|before|until|till|on|for)(?: the)? )?(?<day>${anyDate}|${loneDay}|${someWeekday})`)
+/** "By January 24, not December 30" and 不是1月24日前，是12月30日前. */
+const dayNot = [rx(`(?<day>${anyDate})[之以]?前?,?\\s*(?:(?:and |but )?(?:not|instead of|rather than) (?:by |before )?|而?不是|而非)(?<old>${anyDate})`), rx(`(?:(?<![a-z])not (?:by |before )?|不是|不要)(?<old>${anyDate})[之以]?前?,?\\s*(?:but |而?是)\\s*(?:by |before )?(?<day>${anyDate})`)]
+/** "The workshop should be on January 26" is about something else. */
+const sameSubject = rx(`^\\s*(?:and |but |oh |so )*(?:(?:it|that|this|the (?:date|day|deadline)|日期|時間|期限)(?:'s| is| was| has(?: been)?)?)?\\s*$`, 'iu')
+
+/** The dates of a deadline that is given twice, the last one first. */
+function redated(text: string, today: string): string[] | undefined {
+  const read = (words: string) => readDeadline(words, today)
+  const put = (at: { start: number; end: number }, day: string) => text.slice(0, at.start) + day + text.slice(at.end)
+  const dates = [...text.matchAll(rx(dateSource))].map(hit => ({ start: hit.index, end: hit.index + hit[0].length, text: hit[0], day: hit.groups!.cd ?? hit.groups!.ad ?? hit.groups!.bd ?? hit.groups!.id ?? hit.groups!.s2 }))
+  for (const pattern of dayNot) for (const hit of text.matchAll(pattern)) {
+    const { day, old } = hit.groups!
+    const alone = (words: string) => read(`${text.slice(0, hit.index)} ${pattern === dayNot[0] ? '' : /\p{Script=Han}/u.test(text) ? '最晚' : 'by '}${words}${/^[之以]?前/u.exec(text.slice(hit.index + hit[0].length))?.[0] ?? ''}`).values
+    const kept = alone(day).at(-1)
+    if (kept) return unique([kept, ...alone(old).slice(-1), ...read(text.slice(0, hit.index)).values])
+  }
+  let found: string[] | undefined
+  for (const hit of text.matchAll(dayAgain)) {
+    const { day } = hit.groups!
+    const before = text.slice(0, hit.index)
+    const lead = /[^,.。;!?\n]*$/u.exec(before)![0]
+    const first = read(before)
+    if (!first.values.length || first.issue || !sameSubject.test(lead) && !rx(anyDate, 'iu').test(lead)) continue
+    const number = rx(`^(?:the )?(${zhNumber})(?:st|nd|rd|th|\\s*[日號])`, 'iu').exec(day)?.[1]
+    const known = rx(anyDate, 'iu').test(day)
+    let again: string[] | undefined
+    if (known || number) for (const date of dates.filter(item => item.end <= hit.index).reverse()) {
+      const at = date.day ? date.start + (/^\d{1,2}(?:st|nd|rd|th)?(?: of)? [a-z]/iu.test(date.text) ? date.text.indexOf(date.day) : date.text.lastIndexOf(date.day)) : -1
+      const changed = known ? put(date, day) : at >= 0 ? put({ start: at, end: at + date.day!.length }, number!) : undefined
+      const next = changed && read(changed.slice(0, changed.length - text.length + hit.index)).values
+      if (next && next.join() !== first.values.join()) { again = next; break }
+    }
+    // "Within 30 days. Sorry, December 30."
+    if (!again?.length && known) again = read(/\p{Script=Han}/u.test(day) ? `最晚${day}` : `by ${day}`).values
+    found = unique([...again?.length ? again.filter(value => !first.values.includes(value) || again.length === 1) : [day.trim()], ...found ?? first.values])
+  }
+  return found
+}
+
 /** "Within 30 days. Sorry, 20 days." drops the word that makes it a date, so the second one is read as if it were there. */
 function retimed(text: string, today: string): Values<string> {
+  const twice = redated(text, today)
+  if (twice && twice.length > 1) return { values: [], issue: { field: 'by', code: 'several', found: twice } }
   const read = readDeadline(text, today)
   if (!read.values.length || read.issue) return read
   for (const { end, value, text: found, days } of corrections(text)) if (days) {
     const unit = /^\s*(days?|weeks?|months?|天|日|個?(?:星期|禮拜|月)|[週周])/iu.exec(text.slice(end))?.[1]
     if (!unit) return { ...read, issue: { field: 'by', code: 'several', found: [found] } }
-    read.values.push(...readDeadline(/\p{Script=Han}/u.test(unit) ? `${value}${unit}內` : `within ${value} ${unit}`, today).values)
+    read.values.unshift(...readDeadline(/\p{Script=Han}/u.test(unit) ? `${value}${unit}內` : `within ${value} ${unit}`, today).values)
   }
-  return read
+  // "By December 30. Sorry, within 30 days": the last one is offered first.
+  const back = unique(read.values).length > 1 ? [...text.matchAll(rx(takenBack))].map(hit => readDeadline(text.slice(hit.index + hit[0].length), today).values).findLast(values => values.length) : undefined
+  return back ? { ...read, values: unique([...back, ...read.values]) } : read
 }
 
 /** "9:00 to 12:00. Actually 10 to 12" and "in English. Sorry, Swahili" take a first answer back. */

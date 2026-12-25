@@ -109,7 +109,7 @@ function People({ form, question, onDone }: EditorProps) {
   return <Numbers label={t('ask.people')} value={form.people} max={1000} suggestions={found ?? [5, 12, 30, 100]} onSave={value => { answerAsk('people', value, { estimate: rounded(question) }); onDone() }} />
 }
 
-function By({ form, onDone }: EditorProps) {
+function By({ form, question, onDone }: EditorProps) {
   const { t, fmt } = useI18n()
   const id = useId()
   const start = Date.parse(`${today()}T00:00:00Z`)
@@ -117,11 +117,17 @@ function By({ form, onDone }: EditorProps) {
   const [date, setDate] = useState(form.by ?? '')
   const valid = date >= day(1) && date <= day(179)
   const save = (value: string) => { answerAsk('by', value); onDone() }
+  // Two dates in one request: both are here to pick from, the last one written first.
+  const written = (question?.found ?? []).filter(value => /^\d{4}-\d\d-\d\d$/.test(value) && value >= day(1) && value <= day(179))
+  const usual = [14, 30, 60, 90].map(day).filter(value => !written.includes(value)).slice(0, Math.max(0, 4 - written.length))
   return (
     <form className="city-editor" onSubmit={event => { event.preventDefault(); if (valid) save(date) }}>
-      <div className="choices">{[14, 30, 60, 90].map(days => (
-        <Choice key={days} pressed={form.by === day(days)} onClick={() => save(day(days))}><span className="two-line"><strong>{t('unit.days', { n: days })}</strong><small>{fmt.date(start + days * DAY)}</small></span></Choice>
-      ))}</div>
+      <div className="choices">{[...written, ...usual].map(value => {
+        const at = Date.parse(`${value}T00:00:00Z`)
+        const lines = [t('unit.days', { n: (at - start) / DAY }), fmt.date(at)]
+        const [first, second] = written.includes(value) ? lines.reverse() : lines
+        return <Choice key={value} pressed={form.by === value} onClick={() => save(value)}><span className="two-line"><strong>{first}</strong><small>{second}</small></span></Choice>
+      })}</div>
       <div className="stepper">
         <label htmlFor={id} className="sr-only">{t('ask.by')}</label>
         <input id={id} type="date" value={date} min={day(1)} max={day(179)} onChange={event => setDate(event.target.value)} />

@@ -152,3 +152,19 @@ describe('learning something and company are never lost', () => {
     'We teach sewing in Kumasi and need 5 laptops for our 20 apprentices.', 'We already have a teacher, the 12 kids learn coding, we need 6 laptops. Leeds.',
   ])('shows no line: %s', text => { expect(read(text).also).toEqual([]) })
 })
+
+describe('a last day that is taken back', () => {
+  const [first, last] = ['We are 12 children in Kisumu, Kenya. We need 11 laptops by January 24.', '我們在肯亞基蘇木，有12個孩子，1月24日前需要11台筆電。']
+  test.each([
+    [`${first} Sorry, December 30.`, ['2026-12-30', '2027-01-24']], [`${first} Sorry, by December 30.`, ['2026-12-30', '2027-01-24']], [`${first} Sorry, 30 December.`, ['2026-12-30', '2027-01-24']], [`${first} Oh sorry, I meant the 14th.`, ['2027-01-14', '2027-01-24']],
+    [`${first} The deadline has moved to January 14.`, ['2027-01-14', '2027-01-24']], [`${first} Sorry, December 30. No, January 10.`, ['2027-01-10', '2026-12-30', '2027-01-24']], [first.replace('24', '24, not December 30'), ['2027-01-24', '2026-12-30']],
+    [first.replace('by January 24', 'within 30 days') + ' Sorry, December 30.', ['2026-12-30', '2027-01-24']], [first.replace('January 24', 'December 30') + ' Sorry, within 30 days.', ['2027-01-24', '2026-12-30']],
+    [`${last}抱歉，12月30日。`, ['2026-12-29', '2027-01-23']], [`${last}不對，12月30號才對。`, ['2026-12-29', '2027-01-23']], [`${last}更正，是30日。`, ['2027-01-29', '2027-01-23']], [`${last}說錯了，是十二月三十日。`, ['2026-12-29', '2027-01-23']],
+    ['我們在肯亞基蘇木，有12個孩子，需要11台筆電，不是1月24日前，是12月30日前。', ['2026-12-29', '2027-01-23']],
+  ])('is asked again with both days, the last one first: %s', (text, found) => { expect(read(text)).toMatchObject({ by: null, people: 12, items: { laptop: 11 }, asks: { by: { code: 'several', found } } }) })
+  test.each([[`${first} Sorry, next Friday.`, 'next Friday', '2027-01-24'], [`${last}抱歉，下週五。`, '下週五', '2027-01-23']])('asks when the new day has no date: %s', (text, words, day) => { expect(read(text)).toMatchObject({ by: null, items: { laptop: 11 }, asks: { by: { code: 'several', found: [words, day] } } }) })
+  test.each([
+    [`${first} Sorry for the rush. We met on December 30.`, '2027-01-24', 11], [`${first} The workshop should be on January 26.`, '2027-01-24', 11], [`${first} Sorry, January 24.`, '2027-01-24', 11], [`${first} Sorry, 12 laptops.`, '2027-01-24', null],
+    [`${last}抱歉打擾了，12月30日學校放假。`, '2027-01-23', 11], [`${last}抱歉，12台。`, '2027-01-23', null],
+  ])('stands when something else is corrected or dated: %s', (text, by, laptop) => { expect(read(text)).toMatchObject({ by, items: { laptop } }) })
+})
