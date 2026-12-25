@@ -168,3 +168,21 @@ describe('a last day that is taken back', () => {
     [`${last}抱歉打擾了，12月30日學校放假。`, '2027-01-23', 11], [`${last}抱歉，12台。`, '2027-01-23', null],
   ])('stands when something else is corrected or dated: %s', (text, by, laptop) => { expect(read(text)).toMatchObject({ by, items: { laptop } }) })
 })
+
+describe('something there is a way to get is not missing', () => {
+  const [zh, en] = ['我們在肯亞基蘇木，有15個大人，30天內需要8台筆電。', 'We are 15 adults in Kisumu, Kenya, within 30 days. We need 8 laptops.']
+  test.each([
+    [`${zh}有電，但是沒有網路，投影機借得到。`, ['screen']], [`${zh}投影機可以跟隔壁借。`, ['screen']], [`${zh}投影機有得借。`, ['screen']], [`${zh}我們可以借到投影機。`, ['screen']], [`${zh}教室借得來。`, ['room']], [`${zh}投影機租得到，但是很貴。`, ['screen']],
+    [`${en} We have power but no internet, and the projector can be borrowed.`, ['screen']], [`${en} No internet, we can borrow a projector.`, ['screen']], [`${en} A projector? We can borrow one.`, ['screen']], [`${en} We can rent a room nearby.`, ['room']],
+    [`${zh.replace('筆電', '筆電和投影機')}投影機可以跟教會借。`, ['screen']], [`${en.replace('laptops', 'laptops and a projector')} The projector we can borrow from the church.`, ['screen']],
+    [`${zh}投影機已經借到了。`, []],
+  ])('it is mentioned, and not on the card: %s', (text, also) => { expect(read(text)).toMatchObject({ items: { laptop: 8 }, also }); expect(read(text).asks).not.toHaveProperty('items:screen') })
+  test.each([
+    [`${zh}希望可以借到投影機。`, { laptop: 8, screen: null }], [`${zh}可以借我們投影機嗎？`, { laptop: 8, screen: null }], [`${zh}想借一台投影機。`, { laptop: 8, screen: 1 }], [`${en} Can we borrow a projector?`, { laptop: 8, screen: 1 }], [`${en} We would like to borrow a projector.`, { laptop: 8, screen: 1 }],
+  ])('a wish to borrow is a request: %s', (text, items) => { expect(read(text).items).toEqual(items) })
+  test.each([`${zh}可以跟圖書館借 5 台筆電。`, `${en} We can borrow 5 laptops from the library.`])('some of them leave the count open: %s', text => expect(read(text)).toMatchObject({ items: { laptop: null }, asks: { 'items:laptop': { found: ['8', '5'] } } }))
+  test.each([
+    [`${zh}沒有網路，投影機有。`, { laptop: 8 }, []], [`${zh}沒有網路，投影機壞了。`, { laptop: 8 }, ['screen']], [`${en} We have no internet, a projector is available next door.`, { laptop: 8 }, ['screen']], [`${en} No internet, projector is fine.`, { laptop: 8 }, []],
+    [`${zh}沒有網路、投影機。`, { laptop: 8, screen: null }, []], [`${zh}沒有網路，也沒有投影機。`, { laptop: 8, screen: null }, []], [`${en} We have no internet, projector or room.`, { laptop: 8, screen: null }, ['room']],
+  ])('a "no" stops where the next thing has its own verb: %s', (text, items, also) => { expect(read(text)).toMatchObject({ internet: false, items, also }); expect(read(text).items).toEqual(items) })
+})

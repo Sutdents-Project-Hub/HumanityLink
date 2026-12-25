@@ -18,7 +18,7 @@ export interface Named {
   extras: Span[]
 }
 
-const thereAfter = /^[也都已經就全]*(?:有了?|[^,.。;!?]{0,4}好了)\s*(?=[,。、.;!]|$)|^,? (?:(?:already|arrived|came|turned up)(?![a-z])|(?:(?:has|have|is|are) )(?:already |all )?(?:arrived|here|there|ready|sorted|in place)(?![a-z]))/iu
+const thereAfter = /^[也都已經就全]*(?:有了?|[^,.。;!?]{0,4}好了)\s*(?=[,。、.;!]|$)|^,? (?:(?:already|arrived|came|turned up)(?![a-z])|(?:(?:has|have|is|are) )(?:already |all )?(?:arrived|here|there|ready|sorted|in place|fine|ok(?:ay)?|working)(?![a-z]))/iu
 const topicBefore = /(?:學|教|會|懂)(?:怎麼|如何)?(?:使?用|操作)?$|(?:使用|操作)$|(?<![a-z])(?:learn|teach|about|operate|(?<!(?:could|can) )(?:use|using))(?: (?:us|them|people|how))?(?: to use)?(?: (?:an?|the|their))? $/iu
 const notNeeded = /^ (?:is |are )?(?:needed|required|necessary)(?![a-z])/iu
 const ownClasses = /(?<![a-z])(?:we|i|they|who|school|cent(?:er|re))(?: also| currently| already)? (?:run|hold|teach|give|offer|organi[sz]e|host)(?: [a-z-]+){0,3} $/iu

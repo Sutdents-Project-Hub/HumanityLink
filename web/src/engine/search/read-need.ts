@@ -667,6 +667,14 @@ const asksIn = /(?<![a-z])(?:please|pls|plz|send|needs?|wants?|like|looking|miss
 const describes = (between: string, cue: string, after: string) => /(?<![a-z])(?:that|which) $/iu.test(between) && /^ha(?:ve|s)$/iu.test(cue) ? /^[^,.;!?\n]*/u.exec(after)![0].length
   : cue === '有' && !/[,，、我你他她們學校]/u.test(between) ? /^[^,.。;!?\n我]{1,14}?的(?=\p{Script=Han}|\s*\d)/u.exec(after)?.[0].length ?? 0 : 0
 
+/** 沒有網路，投影機借得到: what comes after the comma says something of its own, so the "no" before it does not reach that far. A list has no verb. */
+const ownPredicate = /^\s*(?!(?:也|都|還)?(?:沒有?|跟|和|或|與|及|還有|以及|各|共|[\d一二兩三四五六七八九十]+\s*[台臺部間个個]))\p{Script=Han}|^ (?:is|are|was|were|can|could|will|would|has|have|had|comes?|works?|belongs?)(?![a-z])/iu
+/** 投影機借得到, 可以跟教會借, "we can borrow a projector": there is a way to get one, so nobody has to bring it. */
+const withinReachAfter = /^\s*(?:我們?|學校|大家)?(?:也|都|還|應該|自己|就|已經)*(?:[借租][得的][到來]|有(?:得|地方|人可以?)[借租]|(?:可以?|能)(?:跟|向|找|去|從|到)[^,.。;!?\n]{1,10}[借租]|(?:可以?|能)[借租](?!我|給|用|他)[到得來]?)|^,? (?:(?:that |which )?(?:we|i|they|the school) (?:can|could)|(?:can|could) (?:also |easily |always |just )?be) (?:also |easily |always |just )?(?:borrow|rent|hire|get)(?:ed)?(?![a-z])/iu
+const withinReachBefore = rx(`(?:(?<!不)(?:可以?|能)(?:[借租][得的]?[到來]|(?:跟|向|找|去|從|到)[^,.。;!?\\n]{1,10}[借租]到?)|(?<!不)[借租]得[到來])\\s*(?:(?:${number})\\s*[台臺部間]?)?$|(?<![a-z])(?:we|i|they|the school) (?:can|could) (?:also |easily |always |just )?(?:borrow|rent|hire|get) (?:an?|the|some|one|\\d+|their|a second)?(?: [a-z]+)? ?$`, 'iu')
+/** "We can borrow one if…", 能不能借到 and 希望可以借到 are questions and wishes. */
+const wishing = /[?？]|[嗎吧呢]|希望|盼|能不能|可不可以|是否|想|求|如果|就(?:太)?好|(?<![a-z])(?:if|hope|hoping|wish|whether|please|need|needs)(?![a-z])/iu
+
 /** `over` holds the clauses that take something back, such as "forget the projector". */
 function readItems(text: string, people: ReturnType<typeof readPeople>, hasContext: boolean, over: { start: number; words: string }[] = []) {
   const events = scan(text)
@@ -787,8 +795,20 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     const before = text.slice(0, event.start)
     // 不對，是 1 台投影機跟 4 台筆電 says the whole list again, starting with something asked for before.
     if (stance === 'none' && asked.has(thing) && restated.some(({ start }) => start <= event.start && !/[.!?。;\n]/u.test(text.slice(start, event.start)))) stance = 'need'
+    const clause = clausesOf[pieceAt(clausesOf, event.start)]
+    if (stance === 'lack' && clause && said <= clause.start && clause.opening === 'pause' && ownPredicate.test(after)) stance = 'none'
     const mention: Mention = { capability: thing, start: event.start, end: event.end, over: false }
     mentions.push(mention)
+    if (['laptop', 'screen', 'room'].includes(thing) && clause && !wishing.test(text.slice(clause.start, clause.end + 1)) && (withinReachAfter.test(after) || withinReachBefore.test(before))) {
+      open.add(thing)
+      const earlier = asked.get(thing)
+      const amount = amountOf(text, event.start, event.end, thing)
+      // "We need 8 laptops. We can borrow 5" leaves some open, and only the person knows how many.
+      const several = [...earlier ?? [], { amount }].map(item => item.amount).filter(value => typeof value === 'number' && value > 1)
+      if (!earlier || !several.length) asked.delete(thing)
+      else { ask(thing, 'vague', event.start); counts.set(thing, unique([...counts.get(thing) ?? [], ...several.map(String)])) }
+      continue
+    }
     // "We have internet. We need 10" does not ask for ten connections.
     if (!['teaching', 'home-help', 'internet'].includes(thing) && (thing !== 'power' || /generator|發電機/iu.test(event.text))) goods.push({ thing, text: event.text, end: event.end, sentence })
     if (event.learn) {
@@ -799,7 +819,7 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     }
     // 筆電夠多了 has enough of them.
     if (/^\s*(?:已經|都|也)?(?:很|太|相當)?(?:夠多|夠了|足夠了?|太多|很多)了?|^: ?(?:we have |we've got |got )?(?:enough|plenty|covered|sorted)(?![a-z])/iu.test(after)) { held.add(thing); mention.over = true; refused.push(event.text); continue }
-    const owned = thing !== 'home-help' && !/^ (?:that |which )?(?:we|they|i|you)(?:'re| are)? (?:still |also )?(?:need|want|after|looking for|asked for)(?![a-z])/iu.test(after) && /(?<![a-z])(?:the|our|my|his|her|their|this|these|those|your|its)\s+(?:(?:[a-z]+|\d+)\s+)?$|(?:我們|我|他們|這|那|自己|學校)的?$/iu.test(before) && !/^(?:power|internet)$/.test(thing)
+    const owned = thing !== 'home-help' && !/^ (?:that |which )?(?:we|they|i|you)(?:'re| are)? (?:still |also )?(?:need|want|after|looking for|asked for)(?![a-z])/iu.test(after) && /(?<![a-z])(?:the|our|my|his|her|their|this|these|those|your|its)\s+(?:(?:[a-z]+|\d+)\s+)?$|(?<![借給送捐])(?:我們|我|他們|這|那|自己|學校)的?$/iu.test(before) && !/^(?:power|internet)$/.test(thing)
     const over = owned || broughtAlong.test(after) || ['have', 'refuse', 'offer'].includes(stance)
     // "The room is booked, we're just waiting for 12 computers": a new clause with words of its own is no longer about what is there.
     const tail = /^.*(?:[,，、]|(?<![a-z])(?:and|but|so|because)(?![a-z]))(.*)$/isu.exec(text.slice(said, event.start))?.[1] ?? ''
