@@ -4,7 +4,7 @@
 
 | Service | When it is used | What is sent | If it is missing |
 | --- | --- | --- | --- |
-| OpenAI Responses API (`gpt-6-luna` by default) through `web/api/read-offer.ts` and `web/api/read-need.ts` | `OPENAI_API_KEY` is set on the server and the person presses the button under the notice that says so | The text of that one offer or request, with `store: false`. OpenAI may keep abuse-monitoring logs for up to 30 days. A request with a phone number or an email address is refused before it is sent. Do not enter personal data. | Rule-based readers, and the page says which one read the text |
+| OpenAI Responses API (`gpt-6-luna` by default) through `web/api/read-offer.ts` and `web/api/read-need.ts` | `OPENAI_API_KEY` is set on the server and the person presses the button under the notice that says so | The text of that one offer or request, with `store: false`. OpenAI may keep abuse-monitoring logs for up to 30 days. Text with a phone number, an email address or a name on a messaging service is refused before it is sent. Do not enter personal data. | Rule-based readers, and the page says which one read the text |
 | Multilingual sentence model on the device (Transformers.js) | Planned, not built | Nothing leaves the device. The model file would come from Hugging Face. | Word list matching |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT) | A developer runs `pnpm hermes:sync` | A saved run, to a local installation only | The in-app board works alone |
 

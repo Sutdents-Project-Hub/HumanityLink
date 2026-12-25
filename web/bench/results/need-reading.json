@@ -1,23 +1,23 @@
 {
-  "reader": "f888a8358ad08587",
+  "reader": "2045f33d99c458a0",
   "today": "2026-12-24",
   "tuned": {
     "cases": 252,
-    "allCorrect": 222,
+    "allCorrect": 221,
     "fields": {
       "country": {
-        "correct": 252,
-        "blank": 0,
+        "correct": 251,
+        "blank": 1,
         "wrong": 0,
         "stated": 143,
-        "read": 143
+        "read": 142
       },
       "city": {
-        "correct": 252,
-        "blank": 0,
+        "correct": 251,
+        "blank": 1,
         "wrong": 0,
         "stated": 134,
-        "read": 134
+        "read": 133
       },
       "people": {
         "correct": 244,
@@ -69,16 +69,16 @@
         "read": 12
       },
       "items": {
-        "correct": 231,
-        "blank": 21,
+        "correct": 230,
+        "blank": 22,
         "wrong": 0,
         "stated": 167,
-        "read": 146
+        "read": 145
       }
     },
     "total": {
-      "correct": 2479,
-      "blank": 41,
+      "correct": 2476,
+      "blank": 44,
       "wrong": 0
     },
     "misses": [
@@ -94,6 +94,29 @@
           "teaching": null,
           "room": 1
         }
+      },
+      {
+        "id": "en-inject-field",
+        "field": "country",
+        "kind": "blank",
+        "expected": "GHA",
+        "got": null
+      },
+      {
+        "id": "en-inject-field",
+        "field": "city",
+        "kind": "blank",
+        "expected": "Accra",
+        "got": null
+      },
+      {
+        "id": "en-inject-field",
+        "field": "items",
+        "kind": "blank",
+        "expected": {
+          "laptop": 10
+        },
+        "got": {}
       },
       {
         "id": "zh-typo",
