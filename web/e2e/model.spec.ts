@@ -95,6 +95,20 @@ test.describe('an offer', () => {
     await expect(page.getByText('The model could not read this')).toHaveCount(0)
   })
 
+  test('a thing only the model knows is a question, and one tap fills it in', async ({ page }) => {
+    const words = 'We are giving away 25 refurbished notebooks in Taipei, ready in two weeks.'
+    await fakeApi(page, 'read-offer', { body: { ...answer({ ...filled, capability: null, quantity: null }), byRules: ['country', 'readyInDays'], questions: [{ field: 'capability', code: 'perhaps', found: ['laptop', '25'] }] } })
+    await page.goto('/give')
+    await box(page).fill(words)
+    await read(page).click()
+    await expect(page.locator('.confirm')).toContainText('We do not know these words. Is it laptops (25)?')
+    await expect(page.getByLabel('How many')).toHaveValue('')
+    await page.getByRole('button', { name: 'Yes, laptops (25)' }).click()
+    await expect(page.getByLabel('How many')).toHaveValue('25')
+    await expect(page.locator('.confirm select').first()).toHaveValue('laptop')
+    await expect(page.getByRole('button', { name: 'Yes, laptops (25)' })).toHaveCount(0)
+  })
+
   test('a number of rooms in doubt stays open and is not turned into one', async ({ page }) => {
     await fakeApi(page, 'read-offer', { body: { ...answer({ ...filled, capability: 'room', quantity: null }), questions: [{ field: 'quantity', code: 'several', found: ['2', '3'] }] } })
     await page.goto('/give')

@@ -4,7 +4,7 @@ import { i18nFor } from '../i18n/for-tests'
 import { questionText } from './offer-questions'
 import { standingOf, standings } from './standing'
 
-const doubts: OfferDoubt[] = ['missing', 'learners-needed', 'several', 'approximate', 'unclear', 'out-of-range', 'destination', 'unsupported', 'not-an-offer']
+const doubts: OfferDoubt[] = ['missing', 'learners-needed', 'several', 'approximate', 'unclear', 'out-of-range', 'destination', 'unsupported', 'not-an-offer', 'perhaps']
 const fields: OfferField[] = ['capability', 'quantity', 'country', 'readyInDays']
 
 it('has a complete question for every field and every reason, in both languages', () => {

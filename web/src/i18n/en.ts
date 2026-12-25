@@ -565,6 +565,8 @@ export const en = {
   'give.ask.country': 'Where is it now?',
   'give.ask.readyInDays': 'In how many days is it ready?',
   'give.ask.several': 'You wrote {found}. Which one is it?',
+  'give.ask.perhaps': 'We do not know these words. Is it {found}?',
+  'give.ask.perhaps.yes': 'Yes, {found}',
   'give.ask.approximate': 'You wrote “{found}”. How many can you promise?',
   'give.ask.approximate.days': 'You wrote “{found}”. In how many days at the latest?',
   'give.ask.unclear': 'We are not sure what “{found}” means here. Please choose.',

@@ -52,13 +52,19 @@ const learnerCount = /^\s*(?:(?!(?:for|with|who|and|or|of)(?![a-z]))[a-z-]+ ){0,
 const teachers = /^\s*(?:people|persons?|adults?|women|men|staff|parents?|seniors?|人|位|大人|長輩)[^,.;!?。]{0,20}?(?:teach|tutor|train|can|could|will|教|授課)/iu
 const capacity = /(?<![a-z])(?:seats?|seating|fits?|holds?|room for|capacity)(?![a-z])|坐|容納|座位/iu
 
+/** Up to four words that only describe the thing. A preposition or a verb would tie the number to something else. */
+const besides = /^\s*(?:(?!(?:for|with|in|at|on|to|from|per|by|of|and|or|that|which|who|is|are|can|will)(?![a-z]))[a-z-]+\s*){1,4}$|^\s*[^\d\s,.。;!?人位名]{1,8}$/iu
+
+/** Words the rules have no kind for. A notebook alone can be paper or a computer, so it counts as one of them. */
+const unknownThing = (words: string) => { const kinds = kindsIn(words).join(); return !kinds || (kinds === 'other' && /(?<![a-z])notebooks?(?![a-z])/iu.test(words)) }
+
 export interface JoinedOffer {
   form: OfferForm
   /** Set when the model says that the words are no offer that stands. Then every field is empty and the person is asked first. */
   standing?: { code: Standing; found?: string[] }
   /** Fields the rules read and the model did not, or without words that state them. */
   byRules: OfferField[]
-  /** Fields where the words the model quotes state something else than the rules read. They are empty and asked. */
+  /** Empty fields to ask about: the words the model quotes state something else than the rules read, or name a thing the rules do not know. */
   questions: OfferQuestion[]
 }
 
@@ -87,6 +93,19 @@ export function acceptOfferReading(value: unknown, input: string): JoinedOffer |
     const at = { start: start + thing.start, end: start + thing.end }
     return askedFor(text, at) && !giving.test(text.slice(sentenceAt(text, at).start, at.start))
   })
+  /** The sentence gives something away and does not ask for this. */
+  const given = (place: Span) => {
+    const { start, end } = sentenceAt(text, place)
+    return giving.test(text.slice(start, end)) && !askedFor(text, place)
+  }
+  /** The model's number, when it stands right before the thing: "25 refurbished notebooks". */
+  const countBefore = (thing: Span) => {
+    const { start } = sentenceAt(text, thing)
+    const amounts = findAmounts(text).filter(amount => amount.start >= start && amount.end < thing.end)
+    if (amounts.length !== 1 || amounts[0].value !== raw.quantity?.value) return []
+    const between = text.slice(amounts[0].end, thing.end)
+    return besides.test(between) && !learners.test(between) ? [String(amounts[0].value)] : []
+  }
   const states: Record<OfferField, (words: string, place: Span) => boolean> = {
     capability: (words, place) => kindsIn(words).join() === raw.capability!.value && !requested(words, place),
     quantity: (words, place) => {
@@ -129,6 +148,11 @@ export function acceptOfferReading(value: unknown, input: string): JoinedOffer |
       const doubt = rules.questions.find(question => question.field === field)?.code
       // A count belongs to a kind, which comes first in the form.
       if (sure && (doubt === 'missing' || doubt === 'learners-needed') && (field !== 'quantity' || form.capability)) Object.assign(form, { [field]: said.value })
+      // "Refurbished notebooks" are words the rules do not know. The model may say what they are, but only as a question.
+      else if (field === 'capability' && doubt === 'missing') {
+        const thing = places.find(place => given(place) && unknownThing(text.slice(place.start, place.end)))
+        if (thing) questions.push({ field, code: 'perhaps', found: [raw.capability!.value, ...countBefore(thing)] })
+      }
     } else if (sure) {
       Object.assign(form, { [field]: null })
       questions.push({ field, code: 'several', found: [String(known), String(said.value)] })

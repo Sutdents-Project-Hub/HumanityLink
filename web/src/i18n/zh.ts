@@ -537,6 +537,8 @@ export const zh: Record<string, string> = {
   'give.ask.country': '東西現在在哪裡？',
   'give.ask.readyInDays': '幾天後可以？',
   'give.ask.several': '你寫了{found}，是哪一個？',
+  'give.ask.perhaps': '我們沒看懂這個詞，是{found}嗎？',
+  'give.ask.perhaps.yes': '對，是{found}',
   'give.ask.approximate': '你寫「{found}」，確定能給多少？',
   'give.ask.approximate.days': '你寫「{found}」，最晚幾天後可以？',
   'give.ask.unclear': '我們不確定「{found}」指的是什麼，請選一個。',

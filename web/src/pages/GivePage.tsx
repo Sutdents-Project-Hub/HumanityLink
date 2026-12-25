@@ -7,7 +7,7 @@ import { writeAsk } from '../app/ask'
 import type { OfferDetails, SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
 import { chargerIn, clearHandedOver, handedOver, mayReach, saysOnline, ships, speaks, startingQuantity } from '../app/give-draft'
-import { notAnOffer, questionText, type OpenBox } from '../app/offer-questions'
+import { guessText, notAnOffer, questionText, type OpenBox } from '../app/offer-questions'
 import { modelLabel, readByText, readOfferText, type ReadBy } from '../app/reader'
 import { renderLine } from '../app/render'
 import { standingOf } from '../app/standing'
@@ -217,6 +217,9 @@ export default function GivePage() {
   const sites = [context?.need, near?.id === context?.need.id ? undefined : near].filter(need => need !== undefined)
   const asks = questions.some(question => question.code === notAnOffer)
   const doubt = questions.find(question => standingOf(question.code))
+  const guess = questions.find(({ code }) => code === 'perhaps')?.found
+  const guessed = allCapabilities.find(item => item === guess?.[0])
+  const chooseKind = (next: Capability | null, count: number | null = null) => { setVetted(false); setFields(current => current && { ...current, capability: next, quantity: startingQuantity(next, current.quantity ?? count, questions) }) }
   const reword = () => { setFields(undefined); setPersonal(false); box.current?.focus() }
   /** A blank box says why it is blank. The answer goes right there. */
   const note = (field: OpenBox['field']): ReactNode => fields?.[field] === null
@@ -307,13 +310,16 @@ export default function GivePage() {
               </div>
             )}
             <div className="form-grid">
+              <div>
               <label>{t('give.field.cap')}
-                <select value={capability ?? ''} onChange={event => { const next = (event.target.value || null) as Capability | null; setVetted(false); setFields({ ...fields, capability: next, quantity: startingQuantity(next, fields.quantity, questions) }) }} {...state('capability')}>
+                <select value={capability ?? ''} onChange={event => chooseKind((event.target.value || null) as Capability | null)} {...state('capability')}>
                   <option value="">{t('give.unsure')}</option>
                   {allCapabilities.map(item => <option key={item} value={item}>{capTitle(item)}</option>)}
                 </select>
                 {note('capability')}
               </label>
+              {guessed && capability === null && <button type="button" className="btn btn-secondary btn-small" onClick={() => chooseKind(guessed, numberOrNull(guess?.[1] ?? ''))}>{t('give.ask.perhaps.yes', { found: guessText(i18n, guess!) })}</button>}
+              </div>
               <label>{t(capability === 'teaching' ? 'give.field.places' : 'give.field.qty')}
                 <input type="number" min={1} max={1000} inputMode="numeric" value={fields.quantity ?? ''} onChange={event => { setVetted(false); set('quantity', numberOrNull(event.target.value)) }} {...state('quantity')} />
                 {note('quantity')}

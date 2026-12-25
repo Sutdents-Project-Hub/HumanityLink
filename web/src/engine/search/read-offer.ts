@@ -24,7 +24,7 @@ export const formFields = ['capability', 'quantity', 'country', 'readyInDays'] a
 
 export type OfferField = (typeof formFields)[number]
 /** Why a field was left empty. `learners-needed` asks how many learners a teaching offer can take: the quantity of teaching is learner places. */
-export type OfferDoubt = 'missing' | 'learners-needed' | 'several' | 'approximate' | 'unclear' | 'out-of-range' | 'destination' | 'unsupported' | 'not-an-offer' | Standing
+export type OfferDoubt = 'missing' | 'learners-needed' | 'several' | 'approximate' | 'unclear' | 'out-of-range' | 'destination' | 'unsupported' | 'not-an-offer' | 'perhaps' | Standing
 /** `found` lists what stood behind the doubt, so a person can be asked about it: words from the text, or the codes and days read from them. */
 export interface OfferQuestion { field: OfferField; code: OfferDoubt; found?: string[] }
 export interface OfferReading {
@@ -36,7 +36,7 @@ export interface OfferReading {
 }
 
 /** Checks questions that arrive from outside, such as a server's answer. */
-export const offerQuestionsSchema = z.array(z.object({ field: z.enum(formFields), code: z.enum(['several', ...standings]), found: z.array(z.string().max(80)).max(4).optional() })).max(formFields.length)
+export const offerQuestionsSchema = z.array(z.object({ field: z.enum(formFields), code: z.enum(['several', 'perhaps', ...standings]), found: z.array(z.string().max(80)).max(4).optional() })).max(formFields.length)
 
 export const electricalFields = ['plug', 'minVoltage', 'maxVoltage'] as const
 export type ElectricalField = (typeof electricalFields)[number]

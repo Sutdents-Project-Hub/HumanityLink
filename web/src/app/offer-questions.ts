@@ -16,8 +16,12 @@ const reasons: Partial<Record<OfferDoubt, Partial<Record<OfferField | 'any', TKe
 /** The whole sentence is a request, so the page offers to move it instead of asking about single boxes. */
 export const notAnOffer: OfferDoubt = 'not-an-offer'
 
+/** What a model takes unknown words for: a kind of help, and the number written in front of them. */
+export const guessText = ({ cap }: I18n, [kind, count]: string[]) => cap(kind) + (count ? ` (${count})` : '')
+
 export function questionText(i18n: I18n, { field, code, found = [] }: OpenBox, capability: Capability | null): string {
   const { t, fmt, capTitle } = i18n
+  if (code === 'perhaps' && field === 'capability' && found.length) return t('give.ask.perhaps', { found: guessText(i18n, found) })
   const plain = t(field === 'quantity' && capability === 'teaching' ? 'give.ask.quantity.teaching' : `give.ask.${field}` as TKey)
   const key = code ? reasons[code]?.[field] ?? reasons[code]?.any : undefined
   if (!key) return plain
