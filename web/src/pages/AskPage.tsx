@@ -6,7 +6,7 @@ import type { SiteFacts } from '../app/engine-api'
 import { isAskable, stillUnused } from '../engine/search/need-units'
 import { engine } from '../app/engine-client'
 import { fromOffer } from '../app/give-draft'
-import { modelLabel, readNeedText, today } from '../app/reader'
+import { modelLabel, readByText, readNeedText, today } from '../app/reader'
 import { standingOf } from '../app/standing'
 import { navigate } from '../app/router'
 import { needTitle } from '../app/copy'
@@ -114,7 +114,7 @@ function Card() {
   const preview = useMemo(() => arrangeSlots(form.items.map(item => ({ id: item.capability, capability: item.capability, state: 'empty' as const }))), [form.items])
   const confirm = async () => {
     setTried(true)
-    const id = await addOwnNeed(form, { text: draft.text, readBy: by.kind === 'model' ? by.model : undefined }, draft.weekends, old?.id)
+    const id = await addOwnNeed(form, { text: draft.text, ...by.kind === 'model' && { readBy: by.model, ...by.withRules && { withRules: by.withRules } } }, draft.weekends, old?.id)
     if (!id) return
     build(id)
     navigate(`/need/${id}`)
@@ -131,7 +131,7 @@ function Card() {
       <header className="page-head ask-head">
         <PageTitle>{t(stop ? 'ask.title' : nothingRead ? 'ask.card.nothing' : 'ask.card.title')}</PageTitle>
         {!stop && <p className="read-by">
-          <Chip tone={by.kind === 'model' ? 'sea' : 'plain'}>{by.kind === 'model' ? t('give.readBy.model', { model: modelLabel(by.model) }) : t('give.readBy.rules')}</Chip>
+          <Chip tone={by.kind === 'model' ? 'sea' : 'plain'}>{readByText(t, by)}</Chip>
           {by.kind === 'rules' && by.fellBack && <span className="muted">{t('give.readBy.fallback')}</span>}
         </p>}
       </header>

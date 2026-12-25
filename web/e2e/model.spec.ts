@@ -50,6 +50,15 @@ test.describe('an offer', () => {
     await expect(page.getByLabel('How many')).toHaveAttribute('aria-invalid', 'true')
   })
 
+  test('boxes the model left out and two readings that differ are explained', async ({ page }) => {
+    await fakeApi(page, 'read-offer', { body: { ...answer({ ...filled, quantity: null }), byRules: ['country'], questions: [{ field: 'quantity', code: 'several', found: ['40', '4'] }] } })
+    await page.goto('/give')
+    await box(page).fill(text)
+    await read(page).click()
+    await expect(page.getByText('Read by GPT-6 Luna and built-in rules')).toBeVisible()
+    await expect(page.locator('.confirm')).toContainText(/40.*4/)
+  })
+
   for (const [what, reply] of [['breaks the schema', { body: answer({ ...filled, capability: 'unicorn' }) }], ['is an error', { status: 504, body: { error: 'timeout' } }]] as const) {
     test(`an answer that ${what} is replaced by the rules, and the page says so`, async ({ page }) => {
       await fakeApi(page, 'read-offer', reply)
@@ -122,6 +131,22 @@ test.describe('a request', () => {
     await page.getByRole('button', { name: 'Fill the puzzle' }).click()
     await expect(page.locator('.own-words')).toContainText('Read by GPT-6 Luna')
     await expect.poll(async () => Object.values((await savedState(page)).asks ?? {}).map(ask => ask.readBy)).toEqual([model])
+  })
+
+  test('the card says when the built-in rules read part of it, and offers what only the model saw', async ({ page }) => {
+    const joined = { ...reading, byRules: ['people', 'item:laptop'], unused: { items: [{ capability: 'screen' }, { capability: 'laptop' }, { capability: 'unicorn' }], counts: [] } }
+    await fakeApi(page, 'read-need', { body: { mode: 'model', model, reading: joined } })
+    await page.goto('/')
+    await box(page).fill(words)
+    await page.getByRole('button', { name: 'Find the gaps' }).click()
+    await expect(page.getByText('Read by GPT-6 Luna and built-in rules')).toBeVisible()
+    await page.locator('.ask-panel').getByRole('button', { name: /30 days/ }).click()
+    // A suggestion is one tap away and changes nothing until then.
+    await expect(page.getByRole('button', { name: 'Add: projector' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Add: laptop' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Fill the puzzle' }).click()
+    await expect(page.locator('.own-words')).toContainText('Read by GPT-6 Luna and built-in rules')
+    await expect.poll(async () => Object.values((await savedState(page)).asks ?? {}).map(ask => ask.withRules)).toEqual([true])
   })
 
   test('contact details and offers never leave the browser', async ({ page }) => {

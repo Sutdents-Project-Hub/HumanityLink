@@ -7,13 +7,13 @@ export type { HiddenGap, WaitingPiece } from './review/gaps'
 export { keystone } from './review/keystone'
 export type { Keystone } from './review/keystone'
 export { issueInvitation, readInvitation, createReply, applyReply, reportPartner } from './follow/links'
-export { readOffer, confirmedOffer, formFields, formSchema } from './search/read-offer'
+export { readOffer, confirmedOffer, formFields, formSchema, offerQuestionsSchema } from './search/read-offer'
 export { checkMentions, readNeed, personalDetails } from './search/read-need'
 export type { NeedReading } from './search/read-need'
 export { needQuotes } from './search/need-evidence'
 export type { Quotes } from './search/need-evidence'
 export {
-  askable, calendarDay, confirmedNeed, emptyNeedForm, needFormSchema, needIssuesSchema, needItem, needQuestions, needTextLimit, needUnits, NeedFormError, siteFacts, supportedCountries,
+  askable, calendarDay, confirmedNeed, emptyNeedForm, needFormSchema, needIssuesSchema, needItem, suggestionsSchema, needQuestions, needTextLimit, needUnits, NeedFormError, siteFacts, supportedCountries,
 } from './search/need-form'
 export type { Unused } from './search/need-units'
 export type { NeedField, NeedForm, NeedIssue, NeedItem, NeedQuestion } from './search/need-form'

@@ -1,0 +1,227 @@
+{
+  "offers": {
+    "at": "2026-12-25T06:49:02.016Z",
+    "model": "gpt-6-luna",
+    "effort": "low",
+    "instructions": "73a6f83e67c5f72b",
+    "current": {
+      "tuned": {
+        "rules": {
+          "sentences": 386,
+          "allCorrect": 386,
+          "correct": 1544,
+          "blank": 0,
+          "wrong": 0
+        },
+        "joined": {
+          "sentences": 386,
+          "allCorrect": 386,
+          "correct": 1544,
+          "blank": 0,
+          "wrong": 0
+        },
+        "calls": 303,
+        "noAnswer": 0,
+        "usd": 0.03842
+      },
+      "held out": {
+        "rules": {
+          "sentences": 120,
+          "allCorrect": 106,
+          "correct": 461,
+          "blank": 19,
+          "wrong": 0
+        },
+        "joined": {
+          "sentences": 120,
+          "allCorrect": 107,
+          "correct": 463,
+          "blank": 17,
+          "wrong": 0
+        },
+        "calls": 101,
+        "noAnswer": 0,
+        "usd": 0.01328
+      }
+    },
+    "firstRun": {
+      "held out": {
+        "at": "2026-12-25T06:49:02.016Z",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructions": "73a6f83e67c5f72b",
+        "rules": {
+          "sentences": 120,
+          "allCorrect": 106,
+          "correct": 461,
+          "blank": 19,
+          "wrong": 0
+        },
+        "joined": {
+          "sentences": 120,
+          "allCorrect": 107,
+          "correct": 463,
+          "blank": 17,
+          "wrong": 0
+        },
+        "calls": 101,
+        "noAnswer": 0,
+        "usd": 0.01328
+      }
+    }
+  },
+  "needs": {
+    "at": "2026-12-25T06:56:07.811Z",
+    "model": "gpt-6-luna",
+    "effort": "low",
+    "instructions": "2064f221381486d2",
+    "current": {
+      "tuned": {
+        "rules": {
+          "sentences": 252,
+          "allCorrect": 222,
+          "correct": 2479,
+          "blank": 41,
+          "wrong": 0
+        },
+        "joined": {
+          "sentences": 252,
+          "allCorrect": 226,
+          "correct": 2489,
+          "blank": 29,
+          "wrong": 2
+        },
+        "calls": 200,
+        "noAnswer": 0,
+        "usd": 0.04671
+      },
+      "held out": {
+        "rules": {
+          "sentences": 70,
+          "allCorrect": 64,
+          "correct": 692,
+          "blank": 7,
+          "wrong": 1
+        },
+        "joined": {
+          "sentences": 70,
+          "allCorrect": 64,
+          "correct": 693,
+          "blank": 6,
+          "wrong": 1
+        },
+        "calls": 60,
+        "noAnswer": 0,
+        "usd": 0.01438
+      },
+      "fresh": {
+        "rules": {
+          "sentences": 40,
+          "allCorrect": 18,
+          "correct": 367,
+          "blank": 32,
+          "wrong": 1
+        },
+        "joined": {
+          "sentences": 40,
+          "allCorrect": 21,
+          "correct": 374,
+          "blank": 25,
+          "wrong": 1
+        },
+        "calls": 38,
+        "noAnswer": 0,
+        "usd": 0.00931
+      }
+    },
+    "firstRun": {
+      "held out": {
+        "at": "2026-12-25T06:49:02.016Z",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructions": "b5d15b995cbadef7",
+        "rules": {
+          "sentences": 70,
+          "allCorrect": 64,
+          "correct": 692,
+          "blank": 7,
+          "wrong": 1
+        },
+        "joined": {
+          "sentences": 70,
+          "allCorrect": 61,
+          "correct": 689,
+          "blank": 7,
+          "wrong": 4
+        },
+        "calls": 60,
+        "noAnswer": 0,
+        "usd": 0.01468
+      },
+      "fresh": {
+        "at": "2026-12-25T06:56:07.811Z",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructions": "2064f221381486d2",
+        "rules": {
+          "sentences": 40,
+          "allCorrect": 18,
+          "correct": 367,
+          "blank": 32,
+          "wrong": 1
+        },
+        "joined": {
+          "sentences": 40,
+          "allCorrect": 21,
+          "correct": 374,
+          "blank": 25,
+          "wrong": 1
+        },
+        "calls": 38,
+        "noAnswer": 0,
+        "usd": 0.00931
+      }
+    },
+    "replayed": {
+      "note": "No new calls. After the runs in `current`, three checks became stricter. These are stored answers of the same day read again by the final code. The tuned runs used earlier wordings of the instructions, the other two the wording above.",
+      "at": "2026-12-25",
+      "tuned": [
+        {
+          "sentences": 252,
+          "allCorrect": 225,
+          "correct": 2487,
+          "blank": 33,
+          "wrong": 0
+        },
+        {
+          "sentences": 252,
+          "allCorrect": 227,
+          "correct": 2490,
+          "blank": 30,
+          "wrong": 0
+        },
+        {
+          "sentences": 252,
+          "allCorrect": 226,
+          "correct": 2489,
+          "blank": 31,
+          "wrong": 0
+        }
+      ],
+      "held out": {
+        "sentences": 70,
+        "allCorrect": 64,
+        "correct": 692,
+        "blank": 7,
+        "wrong": 1
+      },
+      "fresh": {
+        "sentences": 40,
+        "allCorrect": 21,
+        "correct": 374,
+        "blank": 25,
+        "wrong": 1
+      }
+    }
+  }
+}

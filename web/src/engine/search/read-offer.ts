@@ -34,6 +34,9 @@ export interface OfferReading {
   specifications: ElectricalField[]
 }
 
+/** Checks questions that arrive from outside, such as a server's answer. */
+export const offerQuestionsSchema = z.array(z.object({ field: z.enum(formFields), code: z.literal('several'), found: z.array(z.string().max(80)).max(4) })).max(formFields.length)
+
 export const electricalFields = ['plug', 'minVoltage', 'maxVoltage'] as const
 export type ElectricalField = (typeof electricalFields)[number]
 /** What a person still has to fill in before equipment that plugs in can be checked against a site. */

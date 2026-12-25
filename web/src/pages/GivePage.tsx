@@ -8,7 +8,7 @@ import type { OfferDetails, SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
 import { chargerIn, clearHandedOver, handedOver, mayReach, saysOnline, ships, single, speaks } from '../app/give-draft'
 import { notAnOffer, questionText, type OpenBox } from '../app/offer-questions'
-import { modelLabel, readOfferText, type ReadBy } from '../app/reader'
+import { modelLabel, readByText, readOfferText, type ReadBy } from '../app/reader'
 import { renderLine } from '../app/render'
 import { standingOf } from '../app/standing'
 import { whyNot } from '../app/why-not'
@@ -294,7 +294,7 @@ export default function GivePage() {
                 <h2 id={`${ids}-confirm`}>{t('give.confirm.title')}</h2>
                 {readBy && (
                   <p className="read-by">
-                    <Chip tone={readBy.kind === 'model' ? 'sea' : 'plain'}>{readBy.kind === 'model' ? t('give.readBy.model', { model: modelLabel(readBy.model) }) : t('give.readBy.rules')}</Chip>
+                    <Chip tone={readBy.kind === 'model' ? 'sea' : 'plain'}>{readByText(t, readBy)}</Chip>
                     {readBy.kind === 'rules' && readBy.fellBack && <span className="muted"> {t('give.readBy.fallback')}</span>}
                   </p>
                 )}

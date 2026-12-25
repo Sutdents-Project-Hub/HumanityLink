@@ -60,6 +60,8 @@ export const needIssuesSchema: z.ZodType<NeedIssue[]> = z.array(z.object({
   code: z.enum(needIssueCodes),
   capability: z.enum(askable).optional(), found: z.array(z.string().max(200)).max(20).optional(),
 })).max(40)
+/** What a server may suggest beside the card: only kinds of help the page can add. */
+export const suggestionsSchema = z.object({ unused: z.object({ items: z.array(z.object({ capability: z.enum(askable).nullable().catch(null) })).max(20) }) })
 export interface NeedQuestion extends NeedIssue { required: boolean; text: { en: string; zh: string } }
 
 /** Calendar date at an instant, in the person's own zone when known. */

@@ -28,7 +28,7 @@ export type NeedFallback = ModelFailure | 'no-key' | 'busy' | 'offer' | 'not-liv
 
 /**
  * GET says whether a model is on, so the page can ask for consent only when needed.
- * POST reads one request. Without a key, or when the model fails, the built-in rules answer in the same shape.
+ * POST reads one request with the model and the built-in rules together: `reading.byRules` names what only the rules read. Without a key, or when the model fails, the built-in rules answer in the same shape.
  */
 export function createReadNeedHandler(settings: NeedModelSettings) {
   const { apiKey, model = defaultModel, timeoutMs = 15_000, callsPerMinute = 20, fetcher, now = Date.now } = settings

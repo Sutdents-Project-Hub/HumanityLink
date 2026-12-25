@@ -4,7 +4,7 @@ import type { Keystone, Run } from '../engine'
 import { changeAsk } from '../app/ask'
 import { needLine, needStory, needTitle } from '../app/copy'
 import { engine } from '../app/engine-client'
-import { modelLabel } from '../app/reader'
+import { readByText } from '../app/reader'
 import { renderLine } from '../app/render'
 import { Link, navigate } from '../app/router'
 import { stepsOf } from '../app/steps'
@@ -216,7 +216,7 @@ function NeedView({ id }: { id: string }) {
           <h2 id="own-title">{t('own.words')}</h2>
           <blockquote>{ask.text}</blockquote>
           <div className="actions">
-            <span className="muted">{ask.readBy ? t('give.readBy.model', { model: modelLabel(ask.readBy) }) : t('give.readBy.rules')}</span>
+            <span className="muted">{readByText(t, ask.readBy ? { kind: 'model', model: ask.readBy, withRules: ask.withRules } : { kind: 'rules', fellBack: false })}</span>
             <button type="button" className="btn btn-quiet" onClick={change}><PencilLine aria-hidden="true" /> {t('own.change')}</button>
             <button type="button" className="btn btn-quiet btn-danger" onClick={() => setRemoving(true)}><Trash2 aria-hidden="true" /> {t('own.delete')}</button>
           </div>

@@ -13,6 +13,7 @@ import { askModel, defaultModel, environment, limitedText, perMinute, refuse, re
  * - The key comes only from the environment. Nothing here logs the key, the giver's text or the upstream reply.
  * - The answer is untrusted data. A strict schema checks its shape, each value must fit the words it is quoted from,
  *   the engine's own schema checks it again in the browser, and a person checks the card. The model never sees or sets "vetted".
+ * - The built-in rules read the same text. What they read stays, and `byRules` names the values the model did not give.
  * - Text with a phone number or email address is refused before any call.
  * - `GET` says whether a model is on, so the page only mentions OpenAI when it is true.
  * - Without a key, or when the model fails, the answer is `{ mode: 'rules', reason }` and the browser's own rules read the text.
@@ -70,8 +71,9 @@ export function createReadOfferHandler(settings: ReadOfferSettings) {
     if (!allowed()) return fallback('busy')
     const result = await askModel({ apiKey, model, effort, timeoutMs, fetcher, signal: request.signal, name: 'offer_form', text: input.text, instructions: offerInstructions, schema: modelOfferJsonSchema() })
     if (!result.ok) return fallback(result.failure)
-    const fields = offerFieldsSchema.safeParse(acceptOfferReading(result.value, input.text))
-    return fields.success ? reply({ mode: 'model', model, fields: fields.data, usage: result.usage ?? { input: 0, output: 0 } }) : fallback('invalid')
+    const joined = acceptOfferReading(result.value, input.text)
+    const fields = offerFieldsSchema.safeParse(joined?.form)
+    return joined && fields.success ? reply({ mode: 'model', model, fields: fields.data, byRules: joined.byRules, questions: joined.questions, usage: result.usage ?? { input: 0, output: 0 } }) : fallback('invalid')
   }
 }
 

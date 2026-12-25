@@ -22,7 +22,7 @@ export async function press(page: Page, target: Locator, mode: Mode = 'mouse') {
 }
 
 /** What the app has saved in this browser. Tests compare the page with the run itself, never with numbers typed here. */
-export interface SavedState { run: Run; built: Record<string, boolean>; asks?: Record<string, { text: string; readBy?: string }>; invites: Record<string, Record<string, string>> }
+export interface SavedState { run: Run; built: Record<string, boolean>; asks?: Record<string, { text: string; readBy?: string; withRules?: boolean }>; invites: Record<string, Record<string, string>> }
 export async function savedState(page: Page): Promise<SavedState> {
   const read = () => page.evaluate(() => {
     const key = Object.keys(localStorage).find(name => name.startsWith('humanitylink.state.'))

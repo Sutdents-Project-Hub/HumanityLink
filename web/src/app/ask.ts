@@ -184,8 +184,8 @@ export const writeAsk = (text: string) => set({ ...blank, text, replaces: same()
 export const submitAsk = (text: string) => set({ ...blank, text: text.trim(), wanted: true, replaces: same() })
 export const readAsk = (reading: NonNullable<AskDraft['reading']>) => set({ ...draft, wanted: false, reading, weekends: saysWeekends(draft.text) })
 /** Opens a request from the board again, as the card it was confirmed with. Older ones only kept their words. */
-export function changeAsk(needId: string, { text, form, weekends, readBy }: Ask) {
-  const by: ReadBy = readBy ? { kind: 'model', model: readBy } : { kind: 'rules', fellBack: false }
+export function changeAsk(needId: string, { text, form, weekends, readBy, withRules }: Ask) {
+  const by: ReadBy = readBy ? { kind: 'model', model: readBy, ...withRules && { withRules } } : { kind: 'rules', fellBack: false }
   set(form ? { ...blank, text, weekends, replaces: needId, reading: { form, issues: [], quotes: {}, by } } : { ...blank, text, wanted: true, replaces: needId })
 }
 export const setWeekends = (weekends: NonNullable<Ask['weekends']>) => set({ ...draft, weekends })

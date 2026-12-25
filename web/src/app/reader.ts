@@ -1,10 +1,11 @@
 import type { NeedDraft, OfferDraft } from './engine-api'
 import { engine } from './engine-client'
+import type { I18n } from '../i18n'
 import { notAnOffer } from './offer-questions'
 import { standingOf } from './standing'
 
-/** Who turned the words into fields. `fellBack` means the model was on but could not answer. */
-export type ReadBy = { kind: 'model'; model: string } | { kind: 'rules'; fellBack: boolean }
+/** Who turned the words into fields. `withRules` means the built-in rules read some values that the model left out. `fellBack` means the model was on but gave nothing. */
+export type ReadBy = { kind: 'model'; model: string; withRules?: true } | { kind: 'rules'; fellBack: boolean }
 type Endpoint = '/api/read-need' | '/api/read-offer'
 
 const status = new Map<Endpoint, Promise<string | null>>()
@@ -33,6 +34,16 @@ export function modelLabel(id: string): string {
   return match ? `GPT-${match[1]} ${match[2][0].toUpperCase()}${match[2].slice(1)}` : id
 }
 
+export const readByText = (t: I18n['t'], by: ReadBy) =>
+  by.kind === 'model' ? t(by.withRules ? 'give.readBy.both' : 'give.readBy.model', { model: modelLabel(by.model) }) : t('give.readBy.rules')
+
+/** Names the readers of a joined card. The model is only named for something it really read. */
+export function joinedBy(model: string, { form, byRules = [] }: { form: object; byRules?: string[] }): ReadBy {
+  const filled = Object.values(form).flatMap((value: unknown) => value === null || (Array.isArray(value) && !value.length) ? [] : Array.isArray(value) && typeof value[0] === 'object' ? value : [value]).length
+  if (!byRules.length) return { kind: 'model', model }
+  return byRules.length < filled ? { kind: 'model', model, withRules: true } : { kind: 'rules', fellBack: true }
+}
+
 const post = (endpoint: Endpoint, body: unknown, signal: AbortSignal) =>
   fetch(endpoint, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const rethrowIfCancelled = (signal: AbortSignal) => { if (signal.aborted) throw new DOMException('Cancelled', 'AbortError') }
@@ -48,7 +59,7 @@ export function today(at = Date.now()): string {
 
 /**
  * Reads a request for help. The built-in rules look first, in this browser: text with contact details, or with no live request in it, never leaves.
- * With a model the server reads it again, and its answer is checked before use. Cancelling rejects with an AbortError.
+ * With a model the server reads it again, checks the answer and joins it with the rules' reading. Cancelling rejects with an AbortError.
  */
 export async function readNeedText(text: string, model: string | null, signal: AbortSignal): Promise<{ draft: NeedDraft; by: ReadBy }> {
   const day = today()
@@ -60,7 +71,10 @@ export async function readNeedText(text: string, model: string | null, signal: A
     if (response.ok && isJson(response)) {
       const body = (await response.json()) as { mode?: string; model?: string; reason?: string; reading?: unknown }
       reason = body.reason
-      if (body.mode === 'model' && typeof body.model === 'string') return { draft: await engine.acceptNeed(body.reading, text, day), by: { kind: 'model', model: body.model } }
+      if (body.mode === 'model' && typeof body.model === 'string') {
+        const joined = await engine.acceptNeed(body.reading, text, day)
+        return { draft: joined, by: joinedBy(body.model, joined) }
+      }
     }
   } catch { /* the rules already have an answer */ }
   rethrowIfCancelled(signal)
@@ -75,9 +89,12 @@ export async function readOfferText(text: string, model: string | null, signal: 
   try {
     const response = await post('/api/read-offer', { text, consent: true }, signal)
     if (isJson(response)) {
-      const body = (await response.json()) as { mode?: string; model?: string; reason?: string; error?: string; fields?: unknown }
+      const body = (await response.json()) as { mode?: string; model?: string; reason?: string; error?: string }
       if (body.error === 'personal-details') return { draft: { ...draft, personal: true }, by: { kind: 'rules', fellBack: false } }
-      if (response.ok && body.mode === 'model' && typeof body.model === 'string') return { draft: { form: await engine.checkForm(body.fields), questions: [] }, by: { kind: 'model', model: body.model } }
+      if (response.ok && body.mode === 'model' && typeof body.model === 'string') {
+        const joined = await engine.acceptOffer(body, text)
+        return { draft: joined, by: joinedBy(body.model, joined) }
+      }
       reason = body.reason
     }
   } catch { /* the rules already have an answer */ }

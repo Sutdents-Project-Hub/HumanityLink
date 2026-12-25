@@ -30,6 +30,8 @@ export interface Saved {
 export interface Ask {
   text: string
   readBy?: string
+  /** The built-in rules read some of the values too. */
+  withRules?: true
   /** The card as it was confirmed, so a request can be changed without starting over. */
   form?: NeedForm
   weekends?: boolean | 'only'

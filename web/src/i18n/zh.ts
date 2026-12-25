@@ -478,6 +478,7 @@ export const zh: Record<string, string> = {
   'give.reading.model': '{model} 讀取中…',
   'give.model.notice': '送出後，文字會交給 OpenAI（{model}）讀取。請不要寫姓名、電話或電子郵件。',
   'give.readBy.model': '由 {model} 讀取',
+  'give.readBy.both': '由 {model} 和內建規則讀取',
   'give.readBy.rules': '由內建規則讀取',
   'give.readBy.fallback': '模型這次讀不出來，所以改用內建規則。',
   'give.examples': '或從範例開始',

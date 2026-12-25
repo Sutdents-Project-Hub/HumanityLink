@@ -19,7 +19,7 @@
     "experiment": "node --import tsx scripts/experiment.ts",
     "recovery:check": "node --import tsx scripts/recovery-check.ts",
     "need:check": "node --import tsx scripts/need-check.ts",
-    "model:check": "node --import tsx scripts/model-check.ts && node --import tsx scripts/model-check-need.ts",
+    "model:check": "node --import tsx scripts/model-check.ts",
     "offer:check": "node --import tsx scripts/offer-check.ts",
     "hermes:sync": "node --import tsx scripts/hermes-sync.ts"
   },

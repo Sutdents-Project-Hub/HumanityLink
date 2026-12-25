@@ -29,6 +29,8 @@ export interface NeedReading {
   next: NeedQuestion | null
   /** The words each value was read from, when the reader kept them. */
   quotes?: Record<string, string>
+  /** After a model read the text: the values only the rules gave, by the same keys as `quotes`. */
+  byRules?: string[]
   /** What the text mentions and neither the form nor a question uses. */
   unused?: Unused
 }

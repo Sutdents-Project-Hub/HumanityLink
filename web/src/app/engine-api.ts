@@ -15,9 +15,12 @@ export interface OfferDetails {
   online?: [number, number]
 }
 /** `personal` means the words hold a phone number or an email address, so they are neither read nor sent anywhere. */
-export interface OfferDraft { form: OfferForm; questions: OfferQuestion[]; personal?: boolean }
-/** What a reader found in someone's own words, and the words each value came from. `unused` is what they mention and the card does not hold. */
-export interface NeedDraft { form: NeedForm; issues: NeedIssue[]; quotes: Quotes; unused?: Unused }
+export interface OfferDraft { form: OfferForm; questions: OfferQuestion[]; personal?: boolean; byRules?: string[] }
+/**
+ * What a reader found in someone's own words, and the words each value came from. `unused` is what they mention and the card does not hold.
+ * After a model read them, `byRules` names the values that came from the built-in rules alone.
+ */
+export interface NeedDraft { form: NeedForm; issues: NeedIssue[]; quotes: Quotes; unused?: Unused; byRules?: string[] }
 export interface SiteFacts { zone: string; voltage: number; plugs: string[]; referenceCity: string; severalZones: boolean }
 
 /** Everything the interface asks of the planner. All of it runs in a Web Worker. */
@@ -38,7 +41,8 @@ export interface Api {
   report: (run: Run, needId: string, partner: string, action: Report, at: number) => Run
   /** Reads an offer with the built-in rules and says why a box stayed empty. */
   readOffer: (text: string) => OfferDraft
-  checkForm: (form: unknown) => OfferForm
+  /** Checks an offer reading that came back from the server before anything uses it. */
+  acceptOffer: (answer: unknown, text: string) => OfferDraft
   addOffer: (run: Run, form: OfferForm, details: OfferDetails, at: number) => Run
   /** Reads a request with the built-in rules. `today` is the writer's calendar date. */
   readNeed: (text: string, today: string) => NeedDraft

@@ -506,6 +506,7 @@ export const en = {
   'give.reading.model': 'Reading with {model}…',
   'give.model.notice': 'Your words go to OpenAI ({model}) to be read. Leave out names, phone numbers and emails.',
   'give.readBy.model': 'Read by {model}',
+  'give.readBy.both': 'Read by {model} and built-in rules',
   'give.readBy.rules': 'Read by built-in rules',
   'give.readBy.fallback': 'The model could not read this, so the built-in rules did.',
   'give.examples': 'Or start from an example',

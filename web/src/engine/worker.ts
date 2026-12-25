@@ -1,8 +1,8 @@
 import { demoWorld } from '../data/fictional'
 import type { Api, Reply, Request } from '../app/engine-api'
 import {
-  addNeed, addOffer, applyReply, checkMentions, confirmedNeed, confirmedOffer, createReply, DAY, formSchema, issueInvitation, keystone, needFormSchema, needIssuesSchema, needQuestions,
-  needQuotes, personalDetails, readInvitation, readmitPartner, readNeed, readOfferDetails, recheckRun, refreshPlan, removeNeed, repairPlan, reportPartner, siteFacts, startRun, type World,
+  addNeed, addOffer, applyReply, checkMentions, confirmedNeed, confirmedOffer, createReply, DAY, formFields, formSchema, issueInvitation, keystone, needFormSchema, needIssuesSchema, needQuestions, suggestionsSchema,
+  needQuotes, offerQuestionsSchema, personalDetails, readInvitation, readmitPartner, readNeed, readOfferDetails, recheckRun, refreshPlan, removeNeed, repairPlan, reportPartner, siteFacts, startRun, type World,
 } from './index'
 import { findWords } from './search/marks'
 
@@ -15,6 +15,9 @@ function rebase(at: number): World {
     })),
   }
 }
+
+/** The keys of filled boxes that a server says only the rules read. */
+const namedKeys = (keys: unknown, filled: readonly string[]) => Array.isArray(keys) ? filled.filter(key => keys.includes(key)) : []
 
 const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K]> } = {
   start: at => {
@@ -40,7 +43,15 @@ const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K
   report: (run, needId, partner, action, at) => reportPartner(run, needId, partner, action, at),
   readOffer: text => { const { form, questions } = readOfferDetails(text); return { form, questions, personal: personalDetails(text).length > 0 } },
   // A model's answer is data. The engine's own schema decides whether it is usable.
-  checkForm: form => formSchema.parse(form),
+  acceptOffer: (answer, text) => {
+    const found = answer as { fields?: unknown; byRules?: unknown; questions?: unknown } | null
+    const form = formSchema.parse(found?.fields)
+    const [opened, own] = [offerQuestionsSchema.safeParse(found?.questions ?? []), readOfferDetails(text).questions]
+    // The rules know why a box is empty. Where the model quotes words that say something else, the server does.
+    const questions = formFields.filter(field => form[field] === null).map(field =>
+      opened.data?.find(question => question.field === field) ?? own.find(question => question.field === field) ?? { field, code: 'missing' as const })
+    return { form, questions, byRules: namedKeys(found?.byRules, formFields.filter(field => form[field] !== null)) }
+  },
   addOffer: (run, form, details, at) => {
     const { online, ...stated } = details
     // The engine refuses equipment without a plug and a voltage range. A guess here would hide the very gap this product looks for.
@@ -58,7 +69,11 @@ const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K
     const { issues, unused } = checkMentions(text, form, needIssuesSchema.parse(found?.issues), today)
     // A quote is only shown when the person really wrote it. A value that comes without one gets the words the rules read it from.
     const quotes = Object.entries(found?.quotes ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !!findWords(text, entry[1]))
-    return { form, issues, unused, quotes: { ...needQuotes(text, { form }, today), ...Object.fromEntries(quotes) } }
+    const { items, ...fields } = form
+    // The server may add kinds of help that only the model saw. They are offered, never filled in.
+    const offered = suggestionsSchema.safeParse(found).data?.unused.items.flatMap(({ capability }) => capability && ![...items, ...unused.items].some(item => item.capability === capability) ? [capability] : []) ?? []
+    const filled = [...Object.entries(fields).filter(([, value]) => value !== null && !(Array.isArray(value) && !value.length)).map(([field]) => field), ...items.map(item => `item:${item.capability}`)]
+    return { form, issues, unused: { ...unused, items: [...unused.items, ...[...new Set(offered)].map(capability => ({ capability }))] }, quotes: { ...needQuotes(text, { form }, today), ...Object.fromEntries(quotes) }, byRules: namedKeys((reading as { byRules?: unknown } | null)?.byRules, filled) }
   },
   checkNeed: (form, issues, today) => ({ questions: needQuestions(form, issues, today), site: form.country ? siteFacts(form.country) : undefined }),
   siteFacts: country => siteFacts(country as Parameters<typeof siteFacts>[0]),
