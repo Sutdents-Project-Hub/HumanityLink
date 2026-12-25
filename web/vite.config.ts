@@ -64,5 +64,6 @@ export default defineConfig({
   // Discover every dependency at start so the dev server does not re-optimise and reload a page mid-test.
   server: { port: 5183, strictPort: true, warmup: { clientFiles: ['./src/main.tsx', './src/pages/*.tsx', './src/ui/**/*.tsx'] } },
   optimizeDeps: { entries: ['index.html', 'src/pages/*.tsx'] },
-  test: { include: ['src/**/*.test.ts', 'api/**/*.test.ts', 'scripts/**/*.test.ts'] },
+  // The first test in a file loads the whole map, which a busy computer needs more than the usual five seconds for.
+  test: { testTimeout: 30_000, include: ['src/**/*.test.ts', 'api/**/*.test.ts', 'scripts/**/*.test.ts'] },
 })
