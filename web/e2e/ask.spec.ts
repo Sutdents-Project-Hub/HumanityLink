@@ -357,6 +357,31 @@ for (const lang of ['en', 'zh'] as const) test(`what the words mention and the c
   await expect(panel(page).locator('[data-primary]')).toBeEnabled()
 })
 
+for (const [lang, words, typed, add, ready] of [
+  ['en', 'We are 14 adults in Kisumu, Kenya. We have electricity. We need 8 lapotps, 3 kettles and a projector within three weeks.', '3 kettles', '“8 lapotps”: add laptops?', 'That is everything we need'],
+  ['zh', '我們在肯亞基蘇木，有14個大人，三週內需要8台筆店、3個水壺和一台投影機。有電。', '3個水壺', '「8台筆店」：要加筆電嗎？', '這樣就齊了'],
+] as const) test(`a misspelled thing and an unknown one are shown as typed, and only a press adds one (${lang})`, async ({ page }) => {
+  await setLang(page, lang)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/ask')
+  await page.locator('.composer textarea').fill(words)
+  await page.locator('.composer .btn-ink').click()
+  const also = page.locator('.ask-also')
+  await expect(also).toContainText(typed)
+  const button = also.getByRole('button', { name: add })
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await noSideScroll(page)
+  expect(await audit(page, `unread words ${lang}`)).toEqual([])
+  await expect(page.locator('.ask-card')).not.toContainText('×8')
+  await button.click()
+  await expect(button).toHaveCount(0)
+  await expect(also).toContainText(typed)
+  // The count is a choice, and nobody takes it for granted.
+  await panel(page).locator('.choices button').filter({ hasText: /^8$/ }).click()
+  await expect(page.locator('.ask-card')).toContainText('×8')
+  await expect(panel(page).getByRole('heading')).toHaveText(ready)
+})
+
 test('two counts are offered one by one, and their sum says it is one', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/ask')

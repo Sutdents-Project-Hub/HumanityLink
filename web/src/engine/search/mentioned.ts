@@ -1,9 +1,10 @@
 import type { Capability } from '../model.js'
 import { needQuestions, type NeedForm, type NeedIssue, type NeedItem } from './need-form.js'
 import { number, peopleHan, peopleNouns, toNumber } from './need-numbers.js'
-import { askable, followsPlan, type Unused } from './need-units.js'
+import { askable, followsPlan, isAskable, type Unused } from './need-units.js'
 import { rx, type Span } from './offer-text.js'
 import { kindSpans } from './offer-things.js'
+import { unreadIn } from './unread.js'
 
 /** One place where the text names a kind of help. `over` means the words themselves say it is there already, refused or not a thing to bring. */
 export interface Mention extends Span { capability: Capability; over: boolean }
@@ -16,6 +17,8 @@ export interface Named {
   mentions: Mention[]
   /** Bags, chargers and repairs. A number in front of them counts nothing we plan. */
   extras: Span[]
+  /** Where people are counted. */
+  groups: Span[]
 }
 
 const thereAfter = /^[也都已經就全]*(?:有了?|[^,.。;!?]{0,4}好了)\s*(?=[,。、.;!]|$)|^,? (?:(?:already|arrived|came|turned up)(?![a-z])|(?:(?:has|have|is|are) )(?:already |all )?(?:arrived|here|there|ready|sorted|in place|fine|ok(?:ay)?|working)(?![a-z]))/iu
@@ -75,7 +78,7 @@ const inside = (spans: Span[], at: number) => spans.some(span => at >= span.star
  * a kind of help or a count that is neither on the card, nor in a question, nor plainly had or refused, is handed back to be shown.
  * A count whose own question is open becomes one of its choices instead.
  */
-export function unusedIn({ text, words, mentions, extras }: Named, form: NeedForm, issues: NeedIssue[], today: string): { issues: NeedIssue[]; unused: Unused } {
+export function unusedIn({ text, words, mentions, extras, groups }: Named, form: NeedForm, issues: NeedIssue[], today: string): { issues: NeedIssue[]; unused: Unused } {
   const seen = kindSpans(text)
   // They have a teacher, or teach themselves: then what the lessons are about asks for nobody.
   const taught = mentions.some(item => item.capability === 'teaching' && item.over)
@@ -99,7 +102,18 @@ export function unusedIn({ text, words, mentions, extras }: Named, form: NeedFor
   const counts: Unused['counts'] = []
   const choices = new Map<NeedItem['capability'] | 'people', string[]>()
   const offer = (key: NeedItem['capability'] | 'people', found: string) => choices.set(key, [...choices.get(key) ?? [], found])
+  // Words we do not know come first, with the number in front of them.
+  const unread = unreadIn(text, words, [...all, ...extras, ...groups])
+  for (const { value, words: typed, like } of unread) {
+    const kind = like && like !== 'people' && isAskable(like) ? like : undefined
+    const open = form.items.find(item => item.capability === kind && item.quantity === null)
+    if (value !== undefined && like === 'people' && form.people === null) offer('people', typed)
+    else if (open && value !== undefined) offer(open.capability, String(value))
+    // "Our labtop is old" beside a request for laptops adds nothing.
+    else if (value !== undefined || !kind || !quantity.has(kind) && !(kinds as Capability[]).includes(kind)) counts.push({ ...value !== undefined && { value }, words: typed, ...kind && { like: kind }, unread: true })
+  }
   for (const hit of text.matchAll(counted)) {
+    if (inside(unread, hit.index)) continue
     const { n, unit, han, helper, thing, people: group } = hit.groups!
     const value = toNumber(n)
     const [start, end] = [hit.index, hit.index + hit[0].length]

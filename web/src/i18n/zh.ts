@@ -126,6 +126,7 @@ export const zh: Record<string, string> = {
   'ask.leftOut.join': '、',
   'ask.also': '你也提到：',
   'ask.also.add': '加入：{thing}',
+  'ask.also.like': '「{words}」：要加{thing}嗎？',
   'ask.also.hint': '需要的話請補上。',
   'ask.also.plan': '{things}（需要時計畫會自己加上）。',
   'ask.oneDay': '目前還不能指定星期幾。計畫會照你寫的時段排，日期請再和夥伴確認。',

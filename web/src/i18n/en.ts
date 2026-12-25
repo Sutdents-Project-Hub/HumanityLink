@@ -130,6 +130,7 @@ export const en = {
   'ask.leftOut.join': ', ',
   'ask.also': 'You also mentioned:',
   'ask.also.add': 'Add: {thing}',
+  'ask.also.like': '“{words}”: add {thing}?',
   'ask.also.hint': 'Add it if you need it.',
   'ask.also.plan': '{things} (the plan adds this by itself when it is needed).',
   'ask.oneDay': 'We cannot plan for one day of the week yet. The plan keeps to your hours, so check the day with your partners.',

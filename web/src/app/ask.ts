@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { NeedField, NeedForm, NeedIssue, NeedItem } from '../engine'
 import type { NeedDraft } from './engine-api'
+import { number, toNumber } from '../engine/search/need-numbers'
 import { needUnits, startingCount } from '../engine/search/need-units'
 import { hasTimeOff, holdsBack, mainWords, plainly } from '../engine/search/reserve'
 import type { ReadBy } from './reader'
@@ -182,7 +183,11 @@ export function insistAsk(doubt: string) {
 }
 
 /** Counts the words put beside something the reader did not use. */
-const countsOf = (capability: NeedItem['capability']) => draft.reading?.unused?.items.find(item => item.capability === capability)?.found ?? []
+const countsOf = (capability: NeedItem['capability']) => [
+  ...draft.reading?.unused?.items.find(item => item.capability === capability)?.found ?? [],
+  // "8 lapotps" holds the count that was meant for the laptops.
+  ...draft.reading?.unused?.counts.filter(count => count.like === capability).flatMap(({ words }) => [...words.normalize('NFKC').matchAll(new RegExp(number, 'giu'))].map(hit => String(toNumber(hit[0])))) ?? [],
+]
 /** One more kind of help on the card. A count in the words that is not one is asked about instead of the usual start. */
 export const startingItem = (capability: NeedItem['capability'], form: NeedForm): NeedItem =>
   ({ capability, quantity: countsOf(capability).some(count => count !== '1') ? null : startingCount(capability, form.people), unit: needUnits[capability] })

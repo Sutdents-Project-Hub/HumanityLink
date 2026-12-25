@@ -487,7 +487,7 @@ const things: [Capability, string][] = [
   ['teaching', "(?:teachers?|tutors?|instructors?|trainers?|lessons?|classes|courses?|training(?! (?:space|room))|workshops?|teaching)(?![a-z])|(?:老師|老师)(?!們?(?:也|都)?(?:說|表示|覺得|認為|希望|家|自己|的(?:筆電|電腦|家)))|教師|講師|家教|師資|課程|教學|培訓|訓練|(?:中文|華語|英文|英語|日文|電腦|手機|程式|數學)課|[會能]教(?![室會堂])(?=[^,.。;!?]{1,12}的(?:人|志工))"],
   ['room', "(?:classrooms?|(?<!living |dining |bath|bed)rooms?|venues?|(?<!(?:city|town|village|church|dining|sports|residence|music|concert) )halls?(?! of)|(?:training|meeting|teaching) spaces?|(?:place|somewhere) (?:to|for) (?:teach|meet|gather|hold|run|classes|lessons|a class))(?![a-z])|教室|會議室|禮堂|場地|场地|(?:上課|開課|辦課|教學|集合|辦活動)的?(?:地方|場所)|(?:地方|場所)(?:可以?|能)?(?:上課|開課|辦課|教學|集合|辦活動)"],
   ['screen', "(?:projectors?|screens?|displays?)(?![a-z])|投影機|投影仪|投影幕|螢幕|屏幕|顯示器"],
-  ['power', "(?:electricity|power supply|power(?! (?:point|bank|user|cut))|generators?)(?![a-z])|電力|供電|發電機|发电机|電源|(?<![停充發供家郵])[電电](?!腦|脑|話|话|視|视|影|子|燈|灯|池|風|梯|郵|信|動|機|台|器|車|鍋|費)"],
+  ['power', "(?:electricity|power supply|power(?! (?:point|bank|user|cut))|generators?)(?![a-z])|電力|供電|發電機|发电机|電源|(?<![停充發供家郵比畢必])[電电](?!腦|脑|話|话|視|视|影|子|燈|灯|池|風|梯|郵|信|動|機|台|器|車|鍋|費)"],
   ['internet', "(?:internet(?: access| connection)?|wi-?fi|connectivity|hotspots?|broadband|connection)(?![a-z])|網路|网路|網絡|网络|wifi|上網"],
   ['home-help', "(?:help|support|assistance) (?:at|around|in) (?:the |her |his |my |our |their )?(?:home|house|kitchen)|home help|household help|(?:help|support) with (?:the |her |his |their |my )?(?:housework|chores|cleaning|household)|housework|house ?cleaning|clean(?:ing)? (?:her|his|my|the|our) (?:home|house|kitchen|flat|apartment)|打掃|家事|家務|整理(?:家裡|廚房|房間|家務)|居家(?:協助|照顧|服務)"],
 ]
@@ -984,8 +984,9 @@ const takenOff = (spelled: string, voided: Voided[]) => voided.filter(part => pa
 export function namedIn(request: string): Named & { notAsked: Capability[] } {
   const words = unpack(request)
   const { text, voided } = live(words, 'need')
-  const { mentions, extras, notAsked } = readItems(text, readPeople(text), true, takenOff(words, voided))
-  return { text, words, mentions, extras, notAsked }
+  const people = readPeople(text)
+  const { mentions, extras, notAsked } = readItems(text, people, true, takenOff(words, voided))
+  return { text, words, mentions, extras, groups: people.places, notAsked }
 }
 
 // ---------------------------------------------------------------- places
@@ -1159,7 +1160,7 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
   // What was cancelled or met is over, but it still tells where the people are.
   // "We have internet if the neighbours agree" and "if they agree, we also need a projector" are taken out. They still say that nobody
   // can count on the internet yet, and what may be wanted. Both are for the person to settle.
-  const named: Named = { text, words: spelled, mentions, extras }
+  const named: Named = { text, words: spelled, mentions, extras, groups: people.places }
   for (const { start, end } of voided.filter(part => part.code === 'not-current')) {
     const words = toTraditional(spelled.slice(start, end))
     const clauses = pieces(words)

@@ -83,6 +83,7 @@ function Card() {
   const { items: named, counts } = unused ? stillUnused(unused, form) : { items: [], counts: [] }
   const toAdd = named.map(item => item.capability).filter(isAskable)
   const planned = named.map(item => item.capability).filter(capability => !isAskable(capability))
+  const [alike, plain] = [counts.filter(count => count.like), counts.filter(count => !count.like)]
   // Asked about when nothing else was read. Beside other needs, a line says it is not in the plan.
   const leftOut = issues.find(issue => issue.field === 'items' && issue.code === 'unsupported')?.found
   const [checked, setChecked] = useState<{ questions: NeedQuestion[]; site?: SiteFacts } | undefined>()
@@ -199,7 +200,11 @@ function Card() {
               {toAdd.map(capability => (
                 <button key={capability} type="button" className="btn btn-quiet" aria-label={t('ask.also.add', { thing: cap(capability) })} onClick={() => { addMentioned(capability); done() }}><Plus aria-hidden="true" /> {cap(capability)}</button>
               ))}
-              {counts.length > 0 && <strong>{counts.map(count => count.words).join(t('ask.leftOut.join'))}</strong>}
+              {plain.length > 0 && <strong>{plain.map(count => count.words).join(t('ask.leftOut.join'))}</strong>}
+              {/* A misspelled word. We say what it looks like, and the person decides. */}
+              {alike.map(({ words, like }) => (
+                <button key={words} type="button" className="btn btn-quiet" onClick={() => { addMentioned(like!); done() }}><Plus aria-hidden="true" /> <span>{t('ask.also.like', { words, thing: cap(like!) })}</span></button>
+              ))}
               {toAdd.length + counts.length > 0 && <span>{t('ask.also.hint')}</span>}
               {planned.length > 0 && <span>{t('ask.also.plan', { things: planned.map(cap).join(t('ask.leftOut.join')) })}</span>}
             </p>

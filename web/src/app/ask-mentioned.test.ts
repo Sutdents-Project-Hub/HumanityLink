@@ -34,6 +34,20 @@ describe('adding what the words mention', () => {
     expect(left().items).toEqual([])
   })
 
+  it.each([
+    ['We are 14 adults in Kisumu, Kenya. We need 8 lapotps and a projector within three weeks.', 'laptop', { value: 8, words: '8 lapotps' }, ['8']],
+    ['We need 4 to 6 lapotps and a projector in Berlin.', 'laptop', { value: 6, words: '4 to 6 lapotps' }, ['4', '6']],
+    ['我們在肯亞基蘇木，有15個大人，需要一台投影機，還有8台筆店。', 'laptop', { value: 8, words: '8台筆店' }, ['8']],
+  ] as const)('a misspelled thing is added when the person says so, and its count is asked: %s', (text, like, count, found) => {
+    write(text)
+    expect(draft().reading.form.items.map(item => item.capability)).toEqual(['screen'])
+    expect(left()).toEqual({ items: [], counts: [{ ...count, like, unread: true }] })
+    addMentioned(like)
+    expect(draft().reading.form.items.at(-1)).toMatchObject({ capability: like, quantity: null })
+    expect(next()).toMatchObject([{ code: 'quantity', capability: like, found }])
+    expect(left().counts).toEqual([])
+  })
+
   it('a kind that is taken off the card again comes back to the list', () => {
     write('Looking for a hall in Leeds with a projector for 30 people.')
     addMentioned('screen')

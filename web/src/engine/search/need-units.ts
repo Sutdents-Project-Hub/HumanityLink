@@ -10,8 +10,9 @@ export const needUnits = {
 /** Kinds of help people also name, and nobody adds: the plan works them out from the place, the group and the languages. */
 export const followsPlan = ['local-companion', 'interpreter', 'plug-adapter', 'voltage-converter'] as const
 type Askable = (typeof askable)[number]
-/** What the words mention and neither the card nor a question uses. `found` holds the counts written beside a thing, `gear` a generator or a router that is wanted whatever the site has. */
-export interface Unused { items: { capability: Askable | (typeof followsPlan)[number]; found?: string[]; gear?: true }[]; counts: { value: number; words: string }[] }
+/** What the words mention and neither the card nor a question uses. `found` holds the counts written beside a thing, `gear` a generator or a router that is wanted whatever the site has. `counts` are numbers and words nobody understood,
+ * as they were typed. `like` is the kind of help a misspelled word was probably meant to be, and `unread` marks a noun that is not known. */
+export interface Unused { items: { capability: Askable | (typeof followsPlan)[number]; found?: string[]; gear?: true }[]; counts: { value?: number; words: string; like?: Askable; unread?: true }[] }
 
 type Card = { people: number | null; power: boolean | null; internet: boolean | null; items: { capability: Askable; quantity: number | null }[] }
 export const isAskable = (capability: string): capability is Askable => (askable as readonly string[]).includes(capability)
@@ -19,7 +20,7 @@ export const isAskable = (capability: string): capability is Askable => (askable
 export function stillUnused({ items, counts }: Unused, card: Card): Unused {
   const settled = ({ capability, gear }: Unused['items'][number]) => isAskable(capability) &&
     (!card.items.length || card.items.some(item => item.capability === capability) || !gear && (capability === 'power' || capability === 'internet') && card[capability] !== null)
-  return { items: items.filter(item => !settled(item)), counts: counts.filter(({ value }) => ![card.people, ...card.items.map(item => item.quantity)].includes(value)) }
+  return { items: items.filter(item => !settled(item)), counts: counts.filter(({ value, like, unread }) => unread ? !card.items.some(item => item.capability === like) : value === undefined || ![card.people, ...card.items.map(item => item.quantity)].includes(value)) }
 }
 /** A site has one supply, and a room or a screen is usually one. Learners are the people named. Laptops need a number. */
 export const startingCount = (capability: Askable, people: number | null) => capability === 'laptop' ? null : capability === 'teaching' ? people : 1
