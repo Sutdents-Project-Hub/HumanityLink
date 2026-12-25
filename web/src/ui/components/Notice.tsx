@@ -11,6 +11,7 @@ export function refusal(reason: string): Refusal {
   if (waiting) return { key: 'plan.reply.waiting', caps: waiting[1].split(', ').map(name => name.replaceAll(' ', '-')) }
   if (/never sent/.test(reason)) return { key: 'plan.reply.foreign' }
   if (/stale|already been applied/.test(reason)) return { key: 'plan.reply.stale' }
+  if (/class that is not over/.test(reason)) return { key: 'plan.refused.early' }
   if (/can no longer be finished/.test(reason)) return { key: 'plan.refused.late', next: 'again' }
   if (/planned date|Some dates|can no longer be there|does not pass the checks/.test(reason)) return { key: 'plan.refused.changed', next: 'again' }
   if (/deadline/.test(reason)) return { key: 'plan.reply.deadline' }

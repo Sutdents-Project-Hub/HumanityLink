@@ -228,3 +228,43 @@ test('a pasted yes from such a link does not say that the piece is in', async ({
   await page.getByRole('button', { name: 'Ask everyone' }).click()
   await expect(partnerRow(page, org).getByRole('link', { name: 'Answer as them' })).toBeVisible()
 })
+
+for (const lang of ['en', 'zh'] as const) test(`help for a class cannot be done before the class, and an early report is asked about again when the class moves (${lang})`, async ({ page, browser }) => {
+  await askEveryone(page)
+  const { pieces } = await planOf(page, 'school')
+  const orgFor = (id: string) => pieces.find(piece => piece.offerId === id)!.org
+  const [companion, goods] = [orgFor('mzuzu-companion'), orgFor('mzuzu-adapters')]
+  const other = await browser.newContext()
+  for (const org of [companion, goods]) await pasteReply(page, await answerElsewhere(other, page, org, 'We can do this'))
+  await other.close()
+  const order = await page.locator('.partner-row').evaluateAll((rows, names) => names.map(name => rows.findIndex(row => row.textContent?.includes(name))), [companion, goods])
+  await setLang(page, lang)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  const [there, sends] = order.map(index => page.locator('.partner-row').nth(index))
+  const [how, done] = lang === 'en' ? ['How did it go?', 'Delivered'] : ['後來怎麼樣？', '完成了']
+  await there.getByRole('button', { name: how }).click()
+  await expect(there.locator('.partner-actions')).toContainText(lang === 'en' ? 'when the class is over' : '下課後才能記為完成')
+  await expect(there.getByRole('button', { name: done })).toHaveCount(0)
+  await noSideScroll(page)
+  expect(await audit(page, `not done yet ${lang}`)).toEqual([])
+  await sends.getByRole('button', { name: how }).click()
+  await sends.getByRole('button', { name: done }).click()
+  await expect(sends).toHaveAttribute('data-status', 'delivered')
+
+  // A run saved before this rule can hold a companion who was done for a class at another hour.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(name => name.startsWith('humanitylink.state.'))!
+    const state = JSON.parse(localStorage.getItem(key)!)
+    for (const plan of state.run.plans) for (const piece of plan.pieces) if (piece.offerId === 'mzuzu-companion') { piece.status = 'delivered'; piece.classes = piece.classes.map((at: number) => at - 86_400_000) }
+    localStorage.setItem(key, JSON.stringify(state))
+  })
+  await page.reload()
+  await expect(there).toHaveAttribute('data-status', 'proposed')
+  await expect(there).toContainText(lang === 'en' ? 'Ask again' : '要再問一次')
+  await expect(sends).toHaveAttribute('data-status', 'delivered')
+  await page.getByRole('button', { name: lang === 'en' ? 'Ask everyone' : '一次問大家' }).click()
+  const [partner] = await Promise.all([page.waitForEvent('popup'), there.locator('a.btn').click()])
+  await partner.getByRole('button', { name: lang === 'en' ? 'We can do this' : '我們可以' }).click()
+  await expect(there).toHaveAttribute('data-status', 'accepted')
+})

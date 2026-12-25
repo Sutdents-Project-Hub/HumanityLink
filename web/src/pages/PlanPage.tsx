@@ -64,7 +64,9 @@ function PartnerRow({ partner, link, needId, zone, busy }: { partner: PartnerVie
       {partner.moved && <p className="partner-moved">{partner.moved.was?.length ? t('plan.moved', { was: hours(partner.moved.was), now: hours(partner.moved.now) }) : t('plan.moved.unsure', { now: hours(partner.moved.now) })}</p>}
       {partner.status === 'accepted' && asking && (
         <span className="partner-actions">
-          <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => { void report(needId, partner.org, 'delivered') }}><Check aria-hidden="true" /> {t('plan.deliver')}</button>
+          {partner.doneFrom && partner.doneFrom > Date.now()
+            ? <span className="muted small">{t('plan.deliver.later', { at: fmt.dateTime(partner.doneFrom, zone) })}</span>
+            : <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => { void report(needId, partner.org, 'delivered') }}><Check aria-hidden="true" /> {t('plan.deliver')}</button>}
           <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => { void report(needId, partner.org, 'delivery-failed').then(done => { if (done) navigate(`/need/${needId}`) }) }}><PackageX aria-hidden="true" /> {t('plan.deliverFailed')}</button>
         </span>
       )}

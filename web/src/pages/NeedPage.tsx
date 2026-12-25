@@ -95,7 +95,7 @@ function NeedView({ id }: { id: string }) {
   const arcs = useMemo(() => frame ? frame.arcs : built ? arcsFor(saved.run, plan, need, new Map(rest.map(slot => [slot.id, slot.state]))) : [], [frame, built, saved.run, plan, need, rest])
   const partners = partnersOf(saved.run, plan)
   const asked = new Set(Object.keys(saved.invites[id] ?? {}).filter(org => partners.find(partner => partner.org === org)?.status === 'proposed'))
-  const delivered = new Set(rest.filter(slot => { const mine = plan.pieces.filter(piece => piece.slotId === slot.id); return mine.length > 0 && mine.every(piece => piece.status === 'delivered') }).map(slot => slot.id))
+  const delivered = new Set(rest.filter(slot => { const mine = plan.pieces.filter(piece => piece.slotId === slot.id); return slot.state === 'filled' && mine.length > 0 && mine.every(piece => piece.status === 'delivered') }).map(slot => slot.id))
   const missing = built ? plan.missing.filter(slot => slot.required) : []
   const complete = plan.complete
   const planned = rest.filter(slot => slot.state !== 'unneeded').length

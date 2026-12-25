@@ -96,3 +96,74 @@ test('a yes from before hours were kept is checked again', () => {
   // Goods only have to arrive, so an old yes to them still counts.
   expect(partnersOf(old, plan(old)).filter(item => !item.moved).every(item => item.status === 'accepted')).toBe(true)
 })
+
+describe('help for a class that is reported done', () => {
+  const HOUR = 3_600_000
+  const report = (run: Run, id: string, when = at) => reportPartner(run, 'school', orgOf(run, id), 'delivered', when)
+  const statusOf = (run: Run, id: string) => plan(run).pieces.find(piece => piece.offerId === id)?.status
+
+  test('waits until the class is over, and goods do not', () => {
+    const { offerId } = plan(agreed).pieces.find(piece => piece.session !== undefined)!
+    for (const id of ['mzuzu-interpreter', 'mzuzu-companion', offerId]) {
+      expect(partner(agreed, orgOf(agreed, id)).doneFrom, id).toBe(lesson(agreed) + HOUR)
+      expect(() => report(agreed, id), id).toThrow('not over yet')
+      expect(() => report(agreed, id, lesson(agreed) + HOUR - 1), id).toThrow('not over yet')
+      expect(statusOf(report(agreed, id, lesson(agreed) + HOUR), id), id).toBe('delivered')
+    }
+    expect(partner(agreed, orgOf(agreed, 'mzuzu-adapters')).doneFrom).toBeUndefined()
+    expect(statusOf(report(agreed, 'mzuzu-adapters'), 'mzuzu-adapters')).toBe('delivered')
+    // Whoever brings a room and goods is done with the goods first.
+    const both = report(agreed, 'mzuzu-room')
+    expect(plan(both).pieces.filter(piece => orgOf(both, piece.offerId) === orgOf(both, 'mzuzu-room')).map(piece => [piece.offerId === 'mzuzu-room', piece.status])).toEqual(expect.arrayContaining([[true, 'accepted'], [false, 'delivered']]))
+    expect(partner(both, orgOf(both, 'mzuzu-room'))).toMatchObject({ status: 'accepted', doneFrom: lesson(agreed) + HOUR })
+    expect(() => report(both, 'mzuzu-room')).toThrow('not over yet')
+    // Somebody can still say early that it will not work out.
+    expect(statusOf(reportPartner(agreed, 'school', orgOf(agreed, 'mzuzu-companion'), 'delivery-failed', at), 'mzuzu-companion')).toBeUndefined()
+  })
+
+  test('is not done for other hours than the partner agreed to', () => {
+    expect(() => report(moved, 'mzuzu-companion', lesson(moved) + HOUR)).toThrow('not over yet')
+  })
+
+  /** Runs saved before that rule can hold help that was reported done ahead of the class. */
+  const early = (run: Run, hours = true) => {
+    const saved = structuredClone(run)
+    for (const piece of plan(saved).pieces) if (inTheRoom.includes(piece.offerId)) { piece.status = 'delivered'; if (!hours) delete piece.classes }
+    return saved
+  }
+
+  test('an early report keeps standing while the class keeps its hours', () => {
+    expect(partnersOf(early(agreed), plan(early(agreed))).filter(item => item.moved)).toEqual([])
+    const over = early(agreed)
+    for (const piece of plan(over).pieces) if (piece.session !== undefined) piece.status = 'delivered'
+    expect(partnersOf(over, plan(over)).filter(item => item.moved)).toEqual([])
+  })
+
+  test.each([true, false])('an early report does not count for a class at another hour (hours kept: %s)', hours => {
+    const later = reportPartner(early(agreed, hours), 'school', teacher, 'withdrawn', at)
+    expect(plan(later).complete).toBe(true)
+    expect(lesson(later)).not.toBe(lesson(agreed))
+    for (const id of inTheRoom) {
+      const org = orgOf(later, id)
+      expect(partner(later, org)).toMatchObject({ status: 'proposed', moved: { was: hours ? [lesson(agreed)] : undefined, now: [lesson(later)] } })
+      const { fragment, run } = invite(later, org)
+      expect(isCurrent(run, 'school', org, fragment, at)).toBe(true)
+      const settled = applyReply(run, createReply(fragment, 'accept', at), at, secret)
+      expect(partner(settled, org).moved).toBeUndefined()
+      expect(statusOf(settled, id)).toBe('accepted')
+      expect(plan(settled).pieces.find(piece => piece.offerId === id)!.classes).toEqual([lesson(later)])
+      expect(runSchema.parse(settled)).toEqual(settled)
+    }
+    // A no, or leaving before the answer, opens the place again.
+    for (const left of [answer(later, orgOf(later, 'mzuzu-companion'), 'decline'), reportPartner(later, 'school', orgOf(later, 'mzuzu-companion'), 'withdrawn', at)]) expect(statusOf(left, 'mzuzu-companion')).toBeUndefined()
+  })
+
+  test('the report that was made stays on record', () => {
+    const over = lesson(agreed) + HOUR
+    const reported = report(agreed, 'mzuzu-companion', over)
+    const later = reportPartner(reported, 'school', teacher, 'withdrawn', over)
+    expect(later.events.some(event => event.type === 'delivered' && event.data.partner === orgOf(later, 'mzuzu-companion'))).toBe(true)
+    if (plan(later).complete) expect(partner(later, orgOf(later, 'mzuzu-companion'))).toMatchObject({ status: 'proposed', moved: { was: [lesson(agreed)] } })
+    else expect(statusOf(later, 'mzuzu-companion')).toBe('delivered')
+  })
+})

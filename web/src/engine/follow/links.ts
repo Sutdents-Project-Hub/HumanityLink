@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { z } from 'zod'
 import { countryCodes } from '../knowledge/countries'
-import { classesFor, movedClasses, unanswered } from '../knowledge/policy'
+import { classesFor, doneAfter, movedClasses, unanswered } from '../knowledge/policy'
 import { waitingFor } from '../knowledge/rules'
 import { inTime, pieceIsOver } from '../knowledge/time'
 import { reviewPlan } from '../review/reviewer'
@@ -237,11 +237,12 @@ function changeStatus(run: Run, plan: Plan, partner: string, changed: ReadonlyMa
 
 function removePartner(run: Run, needId: string, partner: string, at: number, reason: 'declined' | 'withdrawn' | 'delivery-failed', invitation?: string) {
   const plan = findPlan(run, needId)
+  const kept = (piece: Piece) => piece.status === 'delivered' && !movedClasses(plan, piece, offersOf(run))
   // What was already delivered stays. Everything else from this partner is open again, and it is not asked again for this need.
   const unavailable = run.world.offers.filter(offer => offer.org === partner).map(offer => offer.id)
   const updated = {
     ...run,
-    plans: run.plans.map(item => item === plan ? { ...plan, pieces: plan.pieces.filter(piece => piece.status === 'delivered' || !unavailable.includes(piece.offerId)) } : item),
+    plans: run.plans.map(item => item === plan ? { ...plan, pieces: plan.pieces.filter(piece => kept(piece) || !unavailable.includes(piece.offerId)) } : item),
     excluded: { ...run.excluded, [needId]: [...new Set([...(run.excluded[needId] ?? []), ...unavailable])] },
   }
   const eventRun = actionEvent(updated, needId, reason, partner, at, 'ready', `${partner} reported ${reason.replace('-', ' ')}. The affected plan is open again.`, { ...(invitation && { invitation }) })
@@ -256,12 +257,16 @@ export function reportPartner(run: Run, needId: string, partner: string, input: 
   if (at < run.world.at) throw new Error('The report predates the run')
   const plan = findPlan(run, needId)
   const pieces = partnerPieces(run, plan, partner)
+  const offers = offersOf(run)
   const eligible = pieces.filter(piece => piece.status === 'accepted')
   if (action === 'withdrawn') {
-    if (!pieces.some(piece => piece.status !== 'delivered')) throw new Error('This partner has no open commitment')
+    if (!pieces.some(piece => piece.status !== 'delivered' || movedClasses(plan, piece, offers))) throw new Error('This partner has no open commitment')
     return removePartner(run, needId, partner, at, action)
   }
   if (!eligible.length) throw new Error('Delivery reports require an accepted commitment')
   if (action === 'delivery-failed') return removePartner(run, needId, partner, at, action)
-  return changeStatus(run, plan, partner, new Map(eligible.map(piece => [piece, { ...piece, status: 'delivered' }])), at, 'delivered')
+  // Goods are done when they are there. Whoever has to be at a class is done after it, and a yes to other hours is no yes to this one.
+  const done = eligible.filter(piece => (doneAfter(plan, piece, offers) ?? 0) <= at && !movedClasses(plan, piece, offers))
+  if (!done.length) throw new Error('This help is for a class that is not over yet')
+  return changeStatus(run, plan, partner, new Map(done.map(piece => [piece, { ...piece, status: 'delivered' }])), at, 'delivered')
 }

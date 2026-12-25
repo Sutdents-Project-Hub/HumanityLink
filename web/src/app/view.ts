@@ -1,6 +1,6 @@
 import { ownNeedPrefix } from '../engine/model'
 import type { Capability, Need, Offer, Piece, Plan, Run, Slot } from '../engine'
-import { movedClasses, unanswered } from '../engine/knowledge/policy'
+import { doneAfter, movedClasses, unanswered } from '../engine/knowledge/policy'
 import { arrangeSlots, type PieceState, type PuzzleSlot } from '../ui/art/PuzzlePicture'
 import { locate } from '../ui/geo/places'
 
@@ -55,6 +55,8 @@ export interface PartnerView {
   status: 'proposed' | 'accepted' | 'delivered'
   /** They said yes to other class hours, so they count as not answered yet. `was` is missing when nobody kept those hours. */
   moved?: { was?: number[]; now: number[] }
+  /** From when on something of this can be reported as done. Missing when it can be at any time. */
+  doneFrom?: number
 }
 /** One partner can hold two pieces of a slot, so the planning time is part of a piece's identity. */
 export const pieceKey = (piece: { slotId: string; offerId: string; plannedAt: number }) => `${piece.slotId}|${piece.offerId}|${piece.plannedAt}`
@@ -77,6 +79,8 @@ export function partnersOf(run: Run, plan: Plan): PartnerView[] {
     byOrg.set(offer.org, entry)
   }
   for (const entry of byOrg.values()) {
+    const ends = entry.pieces.filter(piece => piece.status === 'accepted').map(piece => doneAfter(plan, piece, offers) ?? 0)
+    if (ends.length && Math.min(...ends)) entry.doneFrom = Math.min(...ends)
     entry.status = entry.moved || entry.pieces.some(piece => piece.status === 'proposed') ? 'proposed' : entry.pieces.some(piece => piece.status === 'accepted') ? 'accepted' : 'delivered'
   }
   return [...byOrg.values()].sort((a, b) => a.org.localeCompare(b.org, 'en'))

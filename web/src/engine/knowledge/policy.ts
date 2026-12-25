@@ -3,6 +3,7 @@ import { isGoods, type Capability, type Need, type Offer, type Piece, type Plan,
 export const policy = {
   borderDays: 7,
   daytime: [8, 18],
+  classLength: 3_600_000,
   /** Partners below this simulated reliability are asked only when nobody else can help. */
   reliable: 85,
   /** How often Planner may try before a person is asked. The last try opens every kind of hidden piece at once. */
@@ -37,14 +38,14 @@ export const servedSlot = (id: string) => id.split(':').slice(2, -1).join(':')
 
 /**
  * When help has to be in the room: every class for a companion and for the room itself, and the classes of the teachers an
- * interpreter speaks for. Undefined for help that only has to be there by a date.
+ * interpreter speaks for. Undefined for help that only has to be there by a date. `ahead` leaves out the classes that are reported done.
  */
-export function classesFor(plan: Pick<Plan, 'pieces' | 'slots'>, slotId: string, offers: ReadonlyMap<string, Offer>): number[] | undefined {
+export function classesFor(plan: Pick<Plan, 'pieces' | 'slots'>, slotId: string, offers: ReadonlyMap<string, Offer>, ahead = false): number[] | undefined {
   const capability = plan.slots.find(slot => slot.id === slotId)?.capability
   if (capability !== 'local-companion' && capability !== 'interpreter' && capability !== 'room') return undefined
   const classes = plan.pieces.filter(piece => {
     const teacher = offers.get(piece.offerId)
-    return piece.session !== undefined && teacher && (capability !== 'interpreter' || supportId(capability, piece.slotId, teacher) === slotId)
+    return piece.session !== undefined && !(ahead && piece.status === 'delivered') && teacher && (capability !== 'interpreter' || supportId(capability, piece.slotId, teacher) === slotId)
   }).map(piece => piece.session!)
   // A room that is not for a class has no hours to agree on.
   return capability === 'room' && !classes.length ? undefined : [...new Set(classes)].sort((a, b) => a - b)
@@ -52,11 +53,19 @@ export function classesFor(plan: Pick<Plan, 'pieces' | 'slots'>, slotId: string,
 
 /**
  * A yes to other class hours than the plan has now. The partner still holds the piece, and has to be asked again. `was` is missing
- * when the hours were not kept with the answer, so nobody can tell what they agreed to.
+ * when the hours were not kept with the answer, so nobody can tell what they agreed to. Help that was reported done before the class
+ * says nothing about a class at another hour. The report itself stays in the events.
  */
 export function movedClasses(plan: Pick<Plan, 'pieces' | 'slots'>, piece: Piece, offers: ReadonlyMap<string, Offer>): { was?: number[]; now: number[] } | undefined {
-  const now = piece.status === 'accepted' ? classesFor(plan, piece.slotId, offers) : undefined
-  return !now?.length || now.join() === piece.classes?.join() ? undefined : { was: piece.classes, now }
+  const now = piece.status === 'proposed' ? undefined : classesFor(plan, piece.slotId, offers)
+  if (!now?.length) return undefined
+  const agreed = piece.status === 'delivered' ? (classesFor(plan, piece.slotId, offers, true) ?? []).every(at => piece.classes?.includes(at)) : now.join() === piece.classes?.join()
+  return agreed ? undefined : { was: piece.classes, now }
+}
+/** When help for a class is done: after the last one. Undefined for goods and for places that only have to be there by a date. */
+export function doneAfter(plan: Pick<Plan, 'pieces' | 'slots'>, piece: Piece, offers: ReadonlyMap<string, Offer>): number | undefined {
+  const classes = piece.session === undefined ? classesFor(plan, piece.slotId, offers) : [piece.session]
+  return classes?.length ? Math.max(...classes) + policy.classLength : undefined
 }
 /** Pieces that still need an answer from their partner. */
 export const unanswered = (plan: Pick<Plan, 'pieces' | 'slots'>, offers: ReadonlyMap<string, Offer>) =>
