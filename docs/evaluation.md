@@ -86,7 +86,7 @@ How often does the rule-based reader fill in a request correctly, and how often 
 
 In round 2 no ordinary sentence got a wrong value, and several hard ones did: a need that somebody had already met, a count corrected later in the text, power that works half the day, and a thing the writer has enough of. Some of those were not asked about either. Each miss in `rounds` says so in `asked`.
 
-The same author wrote the rules and all sentences, so real messages will be harder. This is why a person confirms every card. The model reader uses the tuned and round 1 sentences through `pnpm model:check` and has not been run, because no key is available.
+The same author wrote the rules and all sentences, so real messages will be harder. This is why a person confirms every card. How a model does on the same sentences is under [Reading with the real model](#reading-with-the-real-model).
 
 ## Reading offers
 
@@ -104,6 +104,32 @@ The same author wrote the rules and all sentences, so real messages will be hard
 | Round 3, hard | 20 | 10 | 58 | 6 | 16 |
 
 In all first runs no ordinary sentence got a wrong value, and several hard ones did. Those were requests, refusals, a dropped plan, broken equipment, things the form does not cover and, in round 3, laptops that were already gone, hearsay, help waiting for a signature and a text written for a lesson. The same author wrote the rules and the sentences, so real messages will be harder. The person who writes the offer must therefore still confirm the form.
+
+## Reading with the real model
+
+`pnpm model:check --all --save` sends every labelled sentence through the same functions the pages call, scores the card a person would get, and writes [model-reading.json](../web/bench/results/model-reading.json). Measured on 2026-12-25 with `gpt-6-luna`, `reasoning.effort: "low"`. Some sentences are never sent, because the rules find contact details or no live request in them, so there are fewer calls than sentences.
+
+Each cell holds fully correct sentences, then fields correct / left to ask / wrong.
+
+| Sentences | Rules alone | Model, first version | Model joined with the rules |
+| --- | --- | --- | --- |
+| Offers, tuned (386, 303 calls) | 386, 1544 / 0 / 0 | 311, 1447 / 95 / 2 | 386, 1544 / 0 / 0 |
+| Offers, held out (120, 101 calls) | 106, 461 / 19 / 0 | 78, 417 / 63 / 0 | 107, 463 / 17 / 0 |
+| Needs, tuned (252, 200 calls) | 222, 2479 / 41 / 0 | 136, 2292 / 223 / 5 | 226, 2489 / 29 / 2 |
+| Needs, held out (70, 60 calls), first run | 64, 692 / 7 / 1 | 24, 600 / 97 / 3 | 61, 689 / 7 / 4 |
+| Needs, written for this test (40, 38 calls), first run | 18, 367 / 32 / 1 | not run | 21, 374 / 25 / 1 |
+
+**What was wrong with the first version.** The model's answer replaced the rules' reading, so every field it left empty became a blank box. Told never to use general knowledge, it returned no country for a town it had named, and the check then dropped the town as well. It now adds to the rules' reading instead ([architecture](architecture.md#reading-needs-in-plain-language)).
+
+**What the first runs led to.** On held-out needs the joined reader was worse than the rules: three new wrong values, such as one person where the text gave no number. Later runs added three on tuned and new sentences. The checks became stricter each time, and kinds of help that only the model saw are now suggestions, not values. With the final checks, the stored answers give 0 wrong on the tuned needs in each of three runs (225 to 227 fully correct), 64 and 692 / 7 / 1 on the held-out ones, and 21 and 374 / 25 / 1 on the new ones. This is `replayed` in the file: no new calls, and the tuned answers came from earlier wordings of the instructions. Both remaining wrong values are the rules' own.
+
+**Steadiness, cost and time.** Five fixed offers and five fixed needs were read five times by the final code: all correct every time. No call in the runs above went without an answer. A request costs about US$0.00023 and an offer US$0.00013. The median answer took 1 to 2 seconds and the slowest about 6.
+
+**What this shows, and what it does not.**
+
+- On sentences the rules were tuned on, a model adds almost nothing. On new requests it settled 7 of the 32 fields the rules left empty. A person still answers the rest.
+- One author wrote the sentences, the rules and the checks. The held-out and new needs have since led to changes, so only their first runs count as unseen. Real messages will be harder.
+- Each large set was read once or a few times, from one computer. Answers vary a little between runs. No other model or effort was measured.
 
 ## What this cannot show
 

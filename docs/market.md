@@ -40,9 +40,9 @@ In the pages we read, we did not find a tool that checks several independent par
 | First user | A coordinator at a small local nonprofit that already works with several partners. This is our assumption. We have not interviewed one |
 | Who decides | The programme lead, with the school's agreement |
 | Cost to start | Entering each partner's offer, and one person to vet companions |
-| Cost to run | About $0.75 for 1,000 readings with `gpt-6-luna`, plus [hosting](https://vercel.com/pricing) from $0. The rules work without a model |
+| Cost to run | About $0.23 for 1,000 requests and $0.13 for 1,000 offers read with `gpt-6-luna`, plus [hosting](https://vercel.com/pricing) from $0. The rules work without a model |
 
-The estimate assumes 2,500 input and 1,000 output tokens per reading, at [$0.10 and $0.50 per million](https://developers.openai.com/api/docs/pricing). We have not measured it.
+The cost comes from the tokens of 200 requests and 303 offers read on 2026-12-25, at [$0.10 and $0.50 per million](https://developers.openai.com/api/docs/pricing). Those were short sentences. Longer messages cost more.
 
 ## Evidence against us
 

@@ -8,7 +8,7 @@
 | Multilingual sentence model on the device (Transformers.js) | Planned, not built | Nothing leaves the device. The model file would come from Hugging Face. | Word list matching |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT) | A developer runs `pnpm hermes:sync` | A saved run, to a local installation only | The in-app board works alone |
 
-Keys stay on the server. The app never sends anything without saying so on the page. The card names the model that read the text. Record the model name, date and settings whenever a model result is shown to judges. The real model has not been tested yet: `pnpm model:check` does it once a key exists.
+Keys stay on the server. The app never sends anything without saying so on the page. The card names the model that read the text, and says so when the built-in rules read part of it. Record the model name, date and settings whenever a model result is shown to judges. The real model was measured on 2026-12-25 with `gpt-6-luna` and effort `low`: see [the evaluation](evaluation.md#reading-with-the-real-model).
 
 ## Credits to keep
 

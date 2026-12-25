@@ -54,7 +54,7 @@ try {
 - **`hiddenGaps`** also lists pieces the final plan dropped. If nobody can supply a connection, the solver leaves the remote class out, so `plan.slots` alone would not say why.
 - The first `readNeed` call compiles its patterns and place names, about half a second on the development Mac. Call it in the worker. Later calls take a few milliseconds.
 
-`POST /api/read-need` with `{ text, consent: true, today }` returns `{ mode: 'model', model, reading }`, or `{ mode: 'rules', reason, reading }` when there is no key, the model fails or the rules find no live request (`not-live`). `reading` has the same shape as above. `GET /api/read-need` returns `{ model }`, which is `null` without a key. Ask for consent only when it is not null. Errors are `400`, `403`, `405`, `413` and `422 { error: 'personal-details', found }`. If the request itself fails, as on static hosting, call `readNeed` locally.
+`POST /api/read-need` with `{ text, consent: true, today }` returns `{ mode: 'model', model, reading }`, or `{ mode: 'rules', reason, reading }` when there is no key, the model fails or the rules find no live request (`not-live`). `reading` has the same shape as above. With a model it is the rules' reading plus what the model could support, `byRules` names the values only the rules read (`people`, `item:laptop`), and `unused.items` also holds kinds only the model saw. `GET /api/read-need` returns `{ model }`, which is `null` without a key. Ask for consent only when it is not null. Errors are `400`, `403`, `405`, `413` and `422 { error: 'personal-details', found }`. If the request itself fails, as on static hosting, call `readNeed` locally.
 
 ## Events
 
