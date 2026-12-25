@@ -3,7 +3,7 @@ import {
   calendarDay, citySchema, emptyNeedForm, inHorizon, maxPeople, maxQuantity, needFormSchema, needItem, needQuestions, needTextSchema, shiftDay,
   type NeedField, type NeedForm, type NeedIssue, type NeedItem, type NeedQuestion,
 } from './need-form.js'
-import { learnerHan, learnerNouns, number, peopleHan, peopleNouns, toNumber, toWrittenCount, writtenNumber } from './need-numbers.js'
+import { learnerHan, learnerNouns, number, peopleHan, peopleNouns, toNumber, toWrittenCount, undated, writtenNumber } from './need-numbers.js'
 import { unpack } from './packs.js'
 import { personalDetails } from './personal.js'
 import { openEnded, partlyWorking, sentences, within } from './offer-text.js'
@@ -73,6 +73,12 @@ const trainsStaff = rx(`(?<![a-z])(?:teach|train)(?:ing)? (?:our |the |my |their
 /** Others who will share what is asked for, without a number: "6 laptops for 14 students, plus another 6 for staff". */
 const othersToo = /(?<![a-z])(?:but|though|although|however|and|of whom|of them) (?:\d+|[a-z]+) (?:of them )?(?:are|is|were|was|will be|have|has) (?:away|absent|sick|ill|leaving|left|gone|not coming|missing|out)(?![a-z])|(?:another|plus|additional|more|extra)(?: [a-z\d]+){0,3} for (?:the |our |their )?(?:staff|teachers|leaders|volunteers|parents|helpers|others|adults|the rest)(?![a-z])|有\s*(?:\d+|[一二兩三四五六七八九十]+)\s*[個位名]?(?:人|學生|孩子)?(?:請假|沒來|缺席|不來|離開|退出|搬走|轉學)|(?:職員|老師|教師|員工|志工|家長|教職員|其他人)(?:們)?(?:也|另外?|還|則)[^,.。;]{0,6}(?:需要?|要|用)/iu
 
+/** Words for a second place where people are counted: a branch, the next village, "the other school". */
+const otherPlace = /校區|[本分總]校|分[部會]|總[部會]|據點|村|部落|社區|中心|班|教會|那邊|這邊|一[個處間所]有|另[一外]|(?<![a-z])(?:campus|branch|site|schools?|village|town|cent(?:re|er)|building|hall|church|library|cit(?:y|ies)|one in|others?|second|here|there)(?![a-z])/iu
+/** "40 pupils in Hanoi and 60 at the main campus", 台南本校有 60 個: the second count leaves out who is counted. */
+const countElsewhere = rx(`(?:(?<han>[^\\d。;!?\\n]{0,24}?)(?<n1>${number})\\s*[個位名](?=\\s*(?:[,.。;!?]|$|左右|在|也|來))|(?:[,;.]|(?<![a-z])(?:and|but|while|whereas|plus))(?<en>[a-z', ]{0,50}? )(?<n2>(?!one(?![a-z]))${number})(?: more| others)?(?=\\s*(?:[.,;!)]|$)| (?:are |is |come |go )?(?:in|at|from|to(?! \\d)|near) (?<tail>[^,.;!?\\d]{0,40})))`)
+const notPeople = /筆電|電腦|投影機|螢幕|轉接|變壓|發電機|老師|教師|講師|志工|教室|場地|請假|缺席|其中|裡面|每|平均|一[班組梯場批次]|星期|禮拜|月|(?<![a-z])(?:laptops?|computers?|projectors?|screens?|adapt[eo]rs?|teachers?|volunteers?|rooms?|ages?|aged|between|from|until|grades?|years?|costs?|need|needs|want|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?![a-z])/iu
+
 const learnVerb = '(?:want|wants|wanting|would like|hope|hopes|wish|eager|ready|need|needs) to (?:learn|study)|to learn too|(?:想要?|希望|想要能|要)(?:學|学|上(?!網課|線上|遠距).{1,6}課)'
 
 export function readPeople(text: string): Values<number> & { learners: boolean; places: { start: number; end: number }[] } {
@@ -136,6 +142,28 @@ export function readPeople(text: string): Values<number> & { learners: boolean; 
     if (approximateBefore.test(before) || missingBefore.test(before) || rx(`${range}$`, 'iu').test(before)) { flag('approximate', hit[0]); continue }
     values.push(value)
     learners ||= hit[1] !== undefined || rx(`^[^.。!?\\n]{0,40}(?:${learnVerb})`, 'iu').test(text.slice(hit.index + hit[0].length))
+  }
+  // 分校有 40 個學生，本校有 60 個: two places, two groups. Which of them the help is for is not for us to guess.
+  const [first] = places
+  if (first && values.length && !issue) {
+    const rest = text.slice(first.end)
+    let known: ReturnType<typeof findPlaces> | undefined
+    for (const hit of rest.matchAll(countElsewhere)) {
+      const { han, en, n1, n2, tail = '' } = hit.groups!
+      const start = first.end + hit.index
+      const at = start + hit[0].indexOf(n1 ?? n2, (han ?? en).length)
+      const words = `${han ?? en}${tail}${n1 ? /^\s*[個位名]\s*(?:在\p{Script=Han}{1,6})?/u.exec(text.slice(at + n1.length))![0] : ''}`
+      const value = toNumber(n1 ?? n2)
+      if (places.some(place => at < place.end && at >= place.start) || !(value >= 1) || value > maxPeople || values.includes(value) || notPeople.test(`${han ?? en} ${tail.split(' ', 1)[0]}`)) continue
+      known ??= findPlaces(text)
+      // "8 in York" names a place we do not know.
+      const proper = n2 && /^[A-Z]/u.test(tail) && !rx(`^(?:${languageName})`, 'iu').test(tail)
+      if (!proper && !otherPlace.test(words) && !known.some(place => place.start >= start && !/[,.。;!?]/u.test(text.slice(Math.min(at, place.end), Math.max(at, place.start))))) continue
+      const end = at + (n1 ?? n2).length
+      places.push({ start: at, end: n1 ? end + /^\s*[個位名]/u.exec(text.slice(end))![0].length : end })
+      issue = { field: 'people', code: 'several', found: [text.slice(first.start, first.end).trim(), text.slice(at, places.at(-1)!.end).trim()] }
+      break
+    }
   }
   const others = values.length ? othersToo.exec(text) : null
   if (others) flag('approximate', others[0])
@@ -213,6 +241,8 @@ const notBeforeHan = /^\s*(?:日|號)?(?:以前|之前|前)?(?:都|還|先|暫�
 const otherEvent = /(?<![a-z])(?:applied|submitted|asked|wrote|registered|signed up|expires?|expired|exams?|closes?|closed|holidays?|moved|started|opened|born|founded|met|visited|broke|stolen)(?![a-z])[^.;!?]{0,30}$|(?<![a-z])(?:back|returned)(?: by| before| on| until| till)?(?: the)?\s*$|(?:申請過|報名|考試|放假|開學典禮|過期|到期|搬走|壞掉|遺失)[^,.。;]{0,6}$/iu
 /** 一月二十日前要還給圖書館 is the day something goes back. */
 const givenBack = /^\s*(?:日|號)?(?:以前|之前|前)?(?:就|都|必須|得|要|需要?|應該)*(?:歸?還(?:給|回|掉|書|$|[,.。;!?])|歸還)/u
+/** A last day that is said and cannot be worked out: 下週五以前, 開學之前, "before term starts". The question repeats it. */
+const someDay = /(?:\d{1,2}|[一二三四五六七八九十]{1,3})\s*月[中初]\s*(?:之|以)?前|(?:[這本下]個?)?(?:[週周]|星期|禮拜)[一二三四五六日天末]\s*(?:之|以)?前|(?<![\d月/]\s*)\d{1,2}\s*[日號]\s*(?:之|以)?前|(?:開學|放假|[寒暑]假|春節|過年|期[中末初]考?|學期[初末]?)(?:之|以)?前|(?<![a-z])(?:by|before) (?:(?:next |this |the end of )*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?<=next |this |end of )week)|(?:the )?(?:term|school)(?: starts| begins| opens)?)(?![a-z])/iu
 export function readDeadline(text: string, today: string): Values<string> {
   const [thisYear, thisMonth] = today.split('-').map(Number)
   const values: string[] = []
@@ -234,7 +264,8 @@ export function readDeadline(text: string, today: string): Values<string> {
   for (const hit of text.matchAll(rx(dateSource))) {
     const g = hit.groups!
     const before = text.slice(0, hit.index)
-    const after = text.slice(hit.index + hit[0].length)
+    // 1/8（五）前
+    const after = text.slice(hit.index + hit[0].length).replace(/^\s*\((?:[週周]|星期)?[一二三四五六日天]\)/u, '')
     const later = /^\s*(?:之後|以後|後|起|onwards|or later)/iu.test(after) || (lowerBound.test(before) && !inclusiveBefore.test(before.replace(/not until\s*$/iu, '')))
     // "A week before 20 January" is not the day before it.
     if (/(?:days?|weeks?|months?|fortnight) (?:before|ahead of|prior to)(?: the)?\s*$/iu.test(before) || /^\s*(?:之|以)?前\s*(?:\d+|[一二兩三四五六七八九十]+|幾)\s*個?(?:天|日|週|周|星期|禮拜|月)/u.test(after)) { flag('unclear', `${/\S+ \S+ \S+\s*$/.exec(before)?.[0] ?? ''}${hit[0]}`); continue }
@@ -305,6 +336,8 @@ export function readDeadline(text: string, today: string): Values<string> {
     if (inHorizon(value, today)) values.push(value)
     else flag('out-of-range', hit[0])
   }
+  const vague = !values.length && !issue ? someDay.exec(text) : null
+  if (vague && !givenBack.test(text.slice(vague.index + vague[0].length)) && !notBeforeHan.test(text.slice(vague.index + vague[0].length)) && !otherEvent.test(text.slice(0, vague.index))) flag('unclear', vague[0])
   // "Before 10 January but not until 20 February" cannot both hold.
   if (values.some(value => lower.some(from => from > value))) issue = { field: 'by', code: 'several', found: unique(labels) }
   return { values, issue }
@@ -419,10 +452,10 @@ type Event = { start: number; end: number; text: string } & ({ cue: Stance | 'st
 type Unplanned = 'device' | 'machine' | 'furniture'
 const cues: [Stance | 'stop' | 'clause', string][] = [
   ['offer', "(?:(?:want|like|wish|hope|happy|able|ready|willing) to |can |could |will |we |I )(?:donate|give away|offer)(?![a-z])|donating|giving away|(?:we|i) (?:can|could) (?:give|provide|teach|lend)|(?:我|我們)?(?:想要?|要|願意|可以|能)(?:捐|提供|送出|捐贈)|我有.{0,12}可以(?:借|給|送)"],
-  ['refuse', "(?:anything|everything|all|any help) (?:but|except(?: for)?|other than|apart from)|except(?: for)?|(?:used|have) (?:to )?(?:need|want)(?:ed)?|(?:is|are|am)n't|not|以前(?:需要|想要|要|有|缺)|不是(?:想要|需要|要|缺)?|(?:do(?:es)?(?:n't| not)|no longer|not|never) (?:really )?(?:need|want|require|looking for|after|asking for|seeking|short of)|(?:is|are|am)(?:n't| not) (?:currently |really |actively )?(?:looking for|after|asking for|seeking|short of|in need of)|(?<=(?:we|they|i)'(?:re|m) )not (?:looking for|after|asking for|seeking|short of|in need of)|(?:skip|drop|scratch|leave out|cancel|remove)(?= (?:the|that|those|our) )|(?:actually|sorry|wait),? no(?= [a-z])|no need (?:for|of)|no more(?= [a-z]+ ?[,.;!]| [a-z]+ please)|不需要|沒有要(?!求)|不用|不必|(?:不|沒有?)缺|不要|無需|不想要?"],
+  ['refuse', `(?:anything|everything|all|any help) (?:but|except(?: for)?|other than|apart from)|except(?: for)?|(?:used|have) (?:to )?(?:need|want)(?:ed)?|(?:is|are|am)n't|not|${undated}以前(?:需要|想要|要|有|缺)|不是(?:想要|需要|要|缺)?|(?:do(?:es)?(?:n't| not)|no longer|not|never) (?:really )?(?:need|want|require|looking for|after|asking for|seeking|short of)|(?:is|are|am)(?:n't| not) (?:currently |really |actively )?(?:looking for|after|asking for|seeking|short of|in need of)|(?<=(?:we|they|i)'(?:re|m) )not (?:looking for|after|asking for|seeking|short of|in need of)|(?:skip|drop|scratch|leave out|cancel|remove)(?= (?:the|that|those|our) )|(?:actually|sorry|wait),? no(?= [a-z])|no need (?:for|of)|no more(?= [a-z]+ ?[,.;!]| [a-z]+ please)|不需要|沒有要(?!求)|不用|不必|(?:不|沒有?)缺|不要|無需|不想要?`],
   ['lack', "(?:do(?:es)?(?:n't| not)|did(?:n't| not)|never) (?:yet |even )?have(?: any| enough)?|ha(?:ve|s) no|got no|ha(?:ve|s)n't(?: got)?(?: any)?|never had|neither|nor|no longer ha(?:ve|s)|(?:nobody|no one|none)(?: [a-z]+){0,3} ha(?:ve|s)|there (?:is|are)(?: currently| still)?(?:n't| not)(?: any)?|without(?: any)?|lack(?:s|ing)?|missing(?= (?:an? |some |\\d|one |two |three |four |five |six |seven |eight |nine |ten |twelve |twenty ))|not enough|short of|(?:is|are) no|there's no|(?<![a-z])no(?= [a-z])|nobody|no one|沒有|没有|沒人|没人|沒|没|缺乏|缺少|缺|不夠|不足"],
-  ['need', "(?<=不是[^。,]{1,12}[,，]\\s*)(?:而)?是|(?:want|wants|need|needs|would like|hope|hopes|like) to (?:have|get|borrow|rent|hire|use|receive|buy|find|set up)|needs?|needed|wants?|would like|(?:we'd|i'd|they'd) like|looking for|searching for|hop(?:e|es|ing) for|would (?:love|appreciate|welcome)(?! to)|requires?|requesting|could (?:use|do with)|what(?:'s| is) missing is|(?:must|should|has to|have to|needs? to|ought to) have|(?:can|could|may|might) (?:we|i|they|she|he|you)(?: please| possibly| maybe| also)? (?:have|get|borrow|receive|use|lend|give|send)(?: us| me| them)?|(?:possible|any chance|(?:any )?way) (?:for us |of |we (?:can|could) |to )+(?:have|having|get|getting|borrow|borrowing|receive)|please (?:send|give|bring|provide|donate|lend)|asking for|seeking|(?:love|happy|glad) to (?:have|get|borrow)|(?:lend|give|send|bring|get) (?:us|me|them)|借(?:給)?我們?|需要|需|(?:幫忙|想|想要|在|請|急)找|想(?:要)?(?:在|幫|給|替|跟)[^,.。;]{1,8}(?:找|借|租)|(?:少|欠缺)的(?:就)?是|(?:要|必須|應該|最好|得|需)(?:要)?有(?![人沒])|(?:能不能|可不可以|能否|可否|是否(?:可以|能))(?:請|麻煩)?(?:你們?|您|有人)?(?:幫忙|幫我們?)?(?:提供|給|借|送|捐|寄|支援|找|有)(?:給?我們)?|(?:可以|能|請|拜託|麻煩)(?:你們?|您|有人)?(?:給|借|送|捐|寄|提供)(?:給)?我們(?!的)|希望(?:可以|能夠?)(?:有|借到?|得到|拿到|收到|找到|募到)|(?:只|就|還)差(?=\\p{Script=Han}|\\s*[\\d一二兩三四五六七八九十])|想要|想借|想找|想請(?=人|你們|老師|志工)|只要(?=\\s*(?:借|租|[\\d一二兩三四五六七八九十]|筆電|電腦|教室|場地|投影機|老師|網路|發電機))|希望再?有|希望能再?有|想補(?!習|課|考|眠)|(?:能|可以)借到|急需|徵求|誠?徵(?=\\s*(?:[\\d一二兩三四五六七八九十]|老師|教師|講師|志工))|募集|募捐|請捐|請提供|(?:請|麻煩|拜託|能不能|可不可以|可以|能)(?:你們?|您)?(?:幫忙)?派|求助|(?<![主重不只需想])要(?![求是不學教])"],
-  ['have', "(?:gave|gives|lent|brought|brings|sent|donated) (?:us|me|them)|(?:everything|all)(?: else)? (?:is|are) (?:ready|here|there|set|fine)|there (?:was|were)|(?:上次|上回|之前|先前|去年|前年)[^,.。;!?]{0,8}(?:送|給|捐|借|寄|買)(?:來|過來)?(?:給?我們)?的|(?:其他|其餘)的?(?:都|全)(?:有了?|準備好了?|齊了)|(?:there (?:is|are) )?(?:no (?:shortage|lack) of|plenty of)|(?:already |do |we've |i've )?ha(?:ve|s)(?: got)?(?: already)?|we've got|there (?:is|are)|there's|got|received|found(?= (?:an?|the|our|some|\\d+) )|(?:was|were|been) (?:given|lent|donated|promised)|(?<!(?:our|my|their|his|her|its|your) )owns?|rents?|bought|booked|borrowed|rented|hired|returned|sold|hosted|(?:借|用|租|買|辦|捐)過|收到|拿到|買了|買到|借到|募到|領到|湊到|已經有|已有|現有|擁有|(?<![沒没還只希])有(?![人沒])|只有"],
+  ['need', "(?<=不是[^。,]{1,12}[,，]\\s*)(?:而)?是|(?:want|wants|need|needs|would like|hope|hopes|like) to (?:have|get|borrow|rent|hire|use|receive|buy|find|set up)|needs?|needed|wants?|would like|(?:we'd|i'd|they'd) like|looking for|searching for|hop(?:e|es|ing) for|would (?:love|appreciate|welcome)(?! to)|requires?|requesting|could (?:use|do with)|what(?:'s| is) missing is|(?:must|should|has to|have to|needs? to|ought to) have|(?:can|could|may|might) (?:we|i|they|she|he|you)(?: please| possibly| maybe| also)? (?:have|get|borrow|receive|use|lend|give|send)(?: us| me| them)?|(?:possible|any chance|(?:any )?way) (?:for us |of |we (?:can|could) |to )+(?:have|having|get|getting|borrow|borrowing|receive)|please (?:send|give|bring|provide|donate|lend)|asking for|seeking|(?:love|happy|glad) to (?:have|get|borrow)|(?:lend|give|send|bring|get) (?:us|me|them)|借(?:給)?我們?|需要|需|(?:幫忙|想|想要|在|請|急)找|想(?:要)?(?:在|幫|給|替|跟)[^,.。;]{1,8}(?:找|借|租)|(?:少|欠缺)的(?:就)?是|(?:要|必須|應該|最好|得|需)(?:要)?有(?![人沒])|(?:能不能|可不可以|能否|可否|是否(?:可以|能))(?:請|麻煩)?(?:你們?|您|有人)?(?:幫忙|幫我們?)?(?:提供|給|借|送|捐|寄|支援|找|有)(?:給?我們)?|(?:可以|能|請|拜託|麻煩)(?:你們?|您|有人)?(?:給|借|送|捐|寄|提供)(?:給)?我們(?!的)|希望(?:可以|能夠?)?(?:借到?|得到|拿到|收到|找到|募到)|希望(?:可以|能夠?)(?:有|借到?|得到|拿到|收到|找到|募到)|(?:只|就|還)差(?=\\p{Script=Han}|\\s*[\\d一二兩三四五六七八九十])|想要|想借|想找|想請(?=人|你們|老師|志工)|只要(?=\\s*(?:借|租|[\\d一二兩三四五六七八九十]|筆電|電腦|教室|場地|投影機|老師|網路|發電機))|希望再?有|希望能再?有|想補(?!習|課|考|眠)|(?:能|可以)借到|急需|徵求|誠?徵(?=\\s*(?:[\\d一二兩三四五六七八九十]|老師|教師|講師|志工))|募集|募捐|請捐|請提供|(?:請|麻煩|拜託|能不能|可不可以|可以|能)(?:你們?|您)?(?:幫忙)?派|求助|(?<![主重不只需想])要(?![求是不學教])"],
+  ['have', `(?:gave|gives|lent|brought|brings|sent|donated) (?:us|me|them)|(?:everything|all)(?: else)? (?:is|are) (?:ready|here|there|set|fine)|there (?:was|were)|(?:上次|上回|${undated}之前|先前|去年|前年)[^,.。;!?]{0,8}(?:送|給|捐|借|寄|買)(?:來|過來)?(?:給?我們)?的|(?:其他|其餘)的?(?:都|全)(?:有了?|準備好了?|齊了)|(?:there (?:is|are) )?(?:no (?:shortage|lack) of|plenty of)|(?:already |do |we've |i've )?ha(?:ve|s)(?: got)?(?: already)?|we've got|there (?:is|are)|there's|got|received|found(?= (?:an?|the|our|some|\\d+) )|(?:was|were|been) (?:given|lent|donated|promised)|(?<!(?:our|my|their|his|her|its|your) )owns?|rents?|bought|booked|borrowed|rented|hired|returned|sold|hosted|(?:借|用|租|買|辦|捐)過|(?<![要想能得])[收拿]到(?!最好|為佳|就好|就行|即可|的話)|買了|買到|借到|募到|領到|湊到|已經有|已有|現有|擁有|(?<![沒没還只希])有(?![人沒])|只有`],
   ['other', "if|whether|unless|not sure|don't know|dunno|do(?:es)?(?:n't| not) have to|with|for|during|at|in(?![a-z])|from|have to|do you have|can you|如果|是否|有沒有|不知道|不確定|給|为了|為了|用來|放在|拿來"],
   ['stop', '[.!?](?=\\s|$)|[。!?！？;；\\n]'],
   ['clause', "[,，]|(?<![a-z])(?:but|and|plus|also|as well as)(?![a-z])|但是?|可是|不過|還有|以及|跟|和|、"],
@@ -446,7 +479,7 @@ const service = [
 const things: [Capability, string][] = [
   ['laptop', "(?:laptops?|labtops?|lap tops?|notebook computers?|chromebooks?|computers?(?! (?:class|course|lab|room|skill|science|lesson|teacher|training|program|literacy|studies))|pcs?)(?![a-z])|筆電|笔电|筆記型電腦|笔记本电脑|手提電腦|(?:電腦|电脑)(?!課|教室|老師|技能|程式|班|教學|课|科)"],
   ['teaching', "(?:teachers?|tutors?|instructors?|trainers?|lessons?|classes|courses?|training(?! (?:space|room))|workshops?|teaching)(?![a-z])|(?:老師|老师)(?!們?(?:也|都)?(?:說|表示|覺得|認為|希望|家|自己|的(?:筆電|電腦|家)))|教師|講師|家教|師資|課程|教學|培訓|訓練|(?:中文|華語|英文|英語|日文|電腦|手機|程式|數學)課|[會能]教(?![室會堂])(?=[^,.。;!?]{1,12}的(?:人|志工))"],
-  ['room', "(?:classrooms?|(?<!living |dining |bath|bed)rooms?|venues?|(?<!(?:city|town|village|church|dining|sports|residence|music|concert) )halls?(?! of)|(?:training|meeting|teaching) spaces?|place (?:to|for) (?:teach|meet|gather|hold|run|classes|lessons|a class))(?![a-z])|教室|會議室|禮堂|場地|场地|(?:上課|開課|辦課|教學|集合|辦活動)的?(?:地方|場所)|(?:地方|場所)(?:可以?|能)?(?:上課|開課|辦課|教學|集合|辦活動)"],
+  ['room', "(?:classrooms?|(?<!living |dining |bath|bed)rooms?|venues?|(?<!(?:city|town|village|church|dining|sports|residence|music|concert) )halls?(?! of)|(?:training|meeting|teaching) spaces?|(?:place|somewhere) (?:to|for) (?:teach|meet|gather|hold|run|classes|lessons|a class))(?![a-z])|教室|會議室|禮堂|場地|场地|(?:上課|開課|辦課|教學|集合|辦活動)的?(?:地方|場所)|(?:地方|場所)(?:可以?|能)?(?:上課|開課|辦課|教學|集合|辦活動)"],
   ['screen', "(?:projectors?|screens?|displays?)(?![a-z])|投影機|投影仪|投影幕|螢幕|屏幕|顯示器"],
   ['power', "(?:electricity|power supply|power(?! (?:point|bank|user|cut))|generators?)(?![a-z])|電力|供電|發電機|发电机|電源|(?<![停充發供家郵])[電电](?!腦|脑|話|话|視|视|影|子|燈|灯|池|風|梯|郵|信|動|機|台|器|車|鍋|費)"],
   ['internet', "(?:internet(?: access| connection)?|wi-?fi|connectivity|hotspots?|broadband|connection)(?![a-z])|網路|网路|網絡|网络|wifi|上網"],
@@ -591,15 +624,31 @@ const countNext = rx(`^\\s*${number}`, 'iu')
 /** 投影機不用了 and "projector not needed": the noun comes first. */
 const droppedAfter = /^\s*(?:is |are )?(?:not|no longer) (?:needed|required|necessary)(?![a-z])|^[就都先也可以]*(?:不用|不要|不需要?|不必|算了|取消|免了|刪掉|拿掉)了?\s*(?:[,。.;!]|$)/iu
 /** "The teachers need none", "last year's request": about somebody or something else, so it does not simply take the thing off the list. */
-const elsewhere = (words: string) => names(words, 'people') || holdsBack(words, 'part', 'time', 'doubt') || /\d|(?<![a-z])(?:last|old|earlier|previous|other)(?![a-z])|去年|上次|之前|舊|另/iu.test(words)
+const elsewhere = (words: string) => names(words, 'people') || holdsBack(words, 'part', 'time', 'doubt') || /\d|(?<![a-z])(?:last|old|earlier|previous|other)(?![a-z])|去年|上次|舊|另/iu.test(words) || rx(`${undated}之前`, 'u').test(words)
 
 /** "Solar panels give us power" tells what is there. "Could a donor give us laptops" and "Please give us" ask. */
-const supplied = (before: string, cue: string) => {
-  const subject = /[^,.;!?\n]*$/u.exec(before)![0]
+const supplied = (before: string, cue: string, after: string) => {
+  const subject = /[^,.;!?。\n]*$/u.exec(before)![0]
+  // 圖書館說可以給我們用會議室 tells who gives. 可以給我們一間教室嗎 asks.
+  if (/我們$/u.test(cue)) return /\p{Script=Han}{2}/u.test(subject) && !/[請誰哪嗎想求盼]|希望|需要|不知|有沒有|是否|能否|會不會|如果|[你妳您貴]|大家/u.test(subject + cue) && !/^[^,.。;!\n]*(?:嗎|呢|吧|[?？])/u.test(after)
   return /^(?:lend|give|send|bring|get) /iu.test(cue) && /[a-z]/iu.test(subject) && !/(?<![a-z])(?:can|could|would|will|may|might|please|you|who|to|and|hope|needs?|wants?|if|some|any(?:one|body)?|some(?:one|body))(?![a-z])/iu.test(subject)
 }
 
-const broken = /^[^,.。;!?]{0,6}?(?:壞|故障|不能用|無法使用|開不了|不見|被偷|遺失)|^(?: [a-z']+){0,3} (?:broke|broken|died|dead|stolen|lost|damaged|faulty|not working|crash(?:ed|es)?)(?![a-z])/iu
+const broken = /^[^,.。;!?]{0,6}?(?:壞|故障|不能用|無法使用|開不了|不見|被偷|遺失|被收回|淹|燒|倒塌)|^(?: [a-z']+){0,3} (?:broke|broken|died|dead|stolen|lost|destroyed|flooded|collapsed|burn(?:ed|t)|damaged|faulty|not working|crash(?:ed|es)?)(?![a-z])/iu
+const goneBefore = /(?<![a-z])(?:(?:lost|destroyed|damaged|flooded|broke) (?:all )?(?:of )?(?:our|the|my)|(?:can|could|will|would) the) (?:[\w-]+ ){0,2}$/iu
+/** 還有 6 台筆電要充電 and "5 laptops need charging": what something they have needs. */
+const upkeep = /^\s*(?:也|都|全|還|每天|每晚|平常|現在|目前|常常?)*(?:要|需要|得|必須|等著?|待|正在|在|拿去)(?:定期|每天|輪流|先)?(?:充電|插電|用電|供電|上網(?!課)|連網|連線|維修|修理|送修|更新|重灌|保養|換電池|保管|歸還|還給)|^ (?:(?:that |which )?(?:(?:still|all|also|each) )*(?:needs?|requires?|must|have to|has to|had to)|(?:all |also )?(?:can|could|should|to|waiting to)) (?:to )?(?:(?:all|also|be|get) )*(?:charging|recharging|powering|repairs?|repairing|fixing|updating|maintenance|charged|recharged|powered|plugged in|repaired|fixed|updated|upgraded|connected|stored|maintained)(?![a-z])|^ (?:(?:that |which )?(?:need |needs |we have |have |has ))?to (?:charge|recharge|repair|fix|power|plug in)(?=\s*(?:[,.;!?]|$|(?:every|each|at|in|on|over|daily|and|for|but|before|after)(?![a-z])))/iu
+/** 公司捐了 15 台筆電給我們: somebody gave them. Whether they are still short is not said. */
+const givenBefore = /[捐送借寄贈撥留配發](?:來|給|贈|到)?(?:了|過)?(?:我們|學校|\p{Script=Han}{2,6}?)?了[^,.。;!?\n]{0,6}$|(?<!(?:\d|some|any|few|the|of|for|need|want|our|your|more|be|are|is|or|and) )(?<![a-z])(?:gave|given|donated|sent|lent|left|provided|supplied|delivered|loaned|handed|brought|bought) (?:(?:us|me|them|(?:the|our|my|their|this) [a-z]+) )?(?:with )?(?:(?:about|some|over|around) )?(?:(?!and |but |so |we |i |they |needs? |wants? )[\w-]+ ){0,3}$/iu
+const givenAfter = /^ (?:were|was|have been|has been|had been) (?:[a-z]+ )?(?:donated|given|sent|lent|left|provided|supplied|delivered|loaned|brought|bought)(?![a-z])/iu
+/** What the supply is for: 發電機給 4 台筆電和 1 台投影機用, "a generator to run 6 laptops and a projector". */
+const suppliedFor = /^\s*(?:來|用來)?(?:給|供|讓)[^,.。;!?\n]*用|^(?: (?:supply|source|that|which|so|we|it|they|(?:big|strong|large) enough)){0,3} (?:(?:to|can|could) (?:run|power|charge|recharge|feed)|for)(?![a-z])[^,.;!?\n]*/iu
+/** 教室裡放著 10 台電腦 */
+const standsThere = /(?:放|擺|堆|存|裝|停)(?:著|了|有)[^,.。;!?\n]{0,6}$/u
+/** "No computer room" and 沒有教室 describe the place. 缺教室 and "short of rooms" ask. */
+const bareAbsence = /^[沒没]|n't|(?<![a-z])(?:no|not|never|neither|nor|without|nobody|none)(?![a-z])/iu
+/** "…and are looking for one", 想找一個 */
+const oneOfThem = /^[^.。;!?\n]{0,30}?(?:(?<![a-z])(?:looking for|need|want|would like|like to (?:borrow|rent|find|have)|borrow|find|rent) (?:one|a place)(?![a-z])|(?:找|借|租|需要|想要)\s*(?:一[個間處])(?=\s*(?:[,.。;!?]|$|來|給|在|能|可以)))/iu
 /** 投影機我們自己帶 and "a projector we will bring ourselves". */
 const broughtAlong = /^(?:[跟和與、]\p{Script=Han}{1,6}?)?\s*(?:都)?(?:我們?|他們|學校|大家|學員)?(?:都|會|可以|就)*(?:自己|自行)(?:會|來)?(?:帶|準備|出|處理|解決|有)|^(?:[跟和與、]\p{Script=Han}{1,6}?)?\s*(?:我們?|大家)?(?:都|會)*自備|^,? (?:that |which )?(?:we|they|i)(?:'ll| will| can)? bring(?![a-z])/iu
 /** 有電，請派 2 位老師: after a comma, a word that asks ends the list of what is there. */
@@ -623,6 +672,10 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
   let stance: Stance | 'none' = 'none'
   /** Where the word stands that set the stance. */
   let said = 0
+  /** The words that set it. */
+  let saidBy = ''
+  /** Where the list of what a generator is for ends. */
+  let fed = 0
   let aside = false
   /** Where a description of the thing they want ends. */
   let described = 0
@@ -691,10 +744,12 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       } else if (event.cue === 'other') {
         aside = true
         if (/if|whether|unless|sure|know|dunno|do you|can you|如果|是否|有沒有|不知道|不確定/iu.test(event.text)) { unsure = true; stance = 'none' }
-      } else if (!unsure || /(?<![a-z])(?:us|me)$|借/iu.test(event.text)) { stance = event.cue === 'need' && supplied(text.slice(0, event.start), event.text) ? 'have' : event.cue; said = event.end; aside = false; wished = false }
+      } else if (!unsure || /(?<![a-z])(?:us|me)$|借/iu.test(event.text)) { stance = event.cue === 'need' && supplied(text.slice(0, event.start), event.text, after) ? 'have' : event.cue; said = event.end; saidBy = event.text; aside = false; wished = false }
       continue
     }
     if ('more' in event) {
+      // "And another 15 in Kobe" counts people.
+      if (people.places.some(place => event.start < place.end && event.end > place.start)) continue
       // On its own, a number belongs to what was just asked for.
       if (event.alone && !(asked.size && ['need', 'lack', 'none'].includes(stance))) continue
       const amount = toNumber(event.more)
@@ -739,13 +794,20 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
     // "The room is booked, we're just waiting for 12 computers": a new clause with words of its own is no longer about what is there.
     const tail = /^.*(?:[,，、]|(?<![a-z])(?:and|but|so|because)(?![a-z]))(.*)$/isu.exec(text.slice(said, event.start))?.[1] ?? ''
     mention.over = owned || broughtAlong.test(after) || over && (tail.match(/[a-z']+|\p{Script=Han}/giu)?.length ?? 0) <= 3 && !(tail && asksIn.test(tail)) && !wished || droppedAfter.test(after) || askedForNothing(thing, before, after)
-    // "We have two projectors, both broken" is a reason to ask for one.
-    if (broken.test(after)) mention.over = false
+    // "We have two projectors, both broken" and "we lost our classroom" are reasons to ask for one, and so is "can the 10 laptops be sent".
+    if (broken.test(after) || goneBefore.test(before)) mention.over = false
     ;(over ? held : open).add(thing)
     // 教室在里朗威 tells where they are.
     if (thing === 'room' && (isOwnRoom(before, after) || /room$/iu.test(event.text) && /^ (?:no\. ?)?\d{1,3}(?![\d:])/u.test(after) || /^\s*(?:就|都)?(?:在|位於)|^ (?:is|are) (?:in|at|on|near)(?![a-z])/iu.test(after))) { held.add(thing); mention.over = true; continue }
+    // Something they have, or a room that is not there. The list says that it was mentioned.
+    if (!['power', 'internet', 'teaching', 'home-help'].includes(thing) && (event.start < fed && ['laptop', 'screen'].includes(thing) || upkeep.test(after) || givenBefore.test(before) || givenAfter.test(after) || standsThere.test(before)) || thing === 'room' && stance === 'lack' && bareAbsence.test(saidBy) && !/enough|夠|足/iu.test(saidBy)) {
+      // 沒有場地，想找一個 does ask for it.
+      if (stance === 'lack' && oneOfThem.test(after)) ask(thing, 1, event.start)
+      continue
+    }
     const wanted = wantedAfter.test(after)
     wished ||= wanted
+    if (thing === 'power' && stance === 'need') fed = event.end + (suppliedFor.exec(after)?.[0].length ?? 0)
     if (thing === 'power' || thing === 'internet') {
       const nextStop = events.slice(index + 1).find(other => !('thing' in other) && ('cue' in other && ['stop', 'clause'].includes(other.cue)))
       const from = Math.max(...[0, ...events.slice(0, index).filter(other => 'cue' in other && ['stop', 'clause'].includes(other.cue)).map(other => other.end)])
@@ -761,7 +823,9 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       // 網路是跟隔壁借的 is one statement, so 跟 does not end it. The next thing does.
       const rest = /^[^,.。;!?\n]*/u.exec(text.slice(event.end, events.slice(index + 1).find(other => 'thing' in other)?.start ?? text.length))![0]
       const told = wants && !events.some(other => 'cue' in other && other.cue === 'need' && other.start >= from && other.end <= event.start) && (shaky.test(rest) || holdsBack(rest, 'denied', 'past', 'only'))
-      if (lacksGood || only || taken || flickers.test(after) || told || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
+      // "No electricity in two of the villages" says nothing about the whole.
+      const share = !wants && holdsBack(segment, 'part')
+      if (lacksGood || only || share || taken || flickers.test(after) || told || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
         status[thing].push((taken ? text.slice(event.start, later.end) : told ? event.text + rest : segment).trim().slice(0, 60))
         continue
       }
@@ -901,8 +965,9 @@ const goods = '(?:laptops?|computers?|projectors?|screens?|equipment|goods|parce
 /** Where things or people come from, or something that happened elsewhere. The help is not needed there. */
 const sourceBefore = rx(`(?<![a-z])(?:${mover})(?: [a-z']+){0,4}? (?:from|out of|via|through) ${regionBefore}$|(?<![a-z])(?:leaving|departing|via) ${regionBefore}$|(?<![a-z])${holder}(?: (?:who|that|which))?(?:'s| is| are| was| were| lives?| works?| sits?| stays?)?(?: [a-z]+)? ?(?:in|at|near|from|over in|based in|located in) ${regionBefore}$|(?<![a-z])${goods} (?:is|are|was|were|sits?|waits?)(?: [a-z]+)? ?(?:in|at|near|over in) ${regionBefore}$|(?<![a-z])(?:used to (?:live|work|be|study) in|(?:lived|worked|studied|trained|met|grew up|born|graduated|visited|been to|stayed|holidayed) (?:in )?|made in|bought in|stored in|waiting in|stuck in|held in|kept in) ?${regionBefore}$`, 'iu')
 const sourceAfter = /^(?:-based|'s)? (?:donors?|suppliers?|sponsors?|sellers?|vendors?|manufacturers?|funders?|headquarters|embassy|warehouse|depot|company|companies|foundation|friends?|partners?|volunteers?|time)(?![a-z])/iu
-const sourceHanBefore = /(?:捐贈者|捐贈人|捐助者|捐款人|贊助(?:者|商|人|單位)|供應商|廠商|賣家|店家|倉庫|總部|總公司|夥伴|朋友|親戚|筆電|電腦|投影機|貨物?|物資|東西|設備|包裹|志工)們?(?:目前|現在|人|都|還)*(?:在|位於|住在|住|放在|存放在|卡在|來自)$|(?:出生|畢業|認識|受訓|製造|生產)於$|(?:來自|經過|經由|途經|路過|離開|曾經?在|以前在|之前在|去年在|上次在)$/u
+const sourceHanBefore = /(?:捐贈者|捐贈人|捐助者|捐款人|贊助(?:者|商|人|單位)|供應商|廠商|賣家|店家|倉庫|總部|總公司|夥伴|朋友|親戚|筆電|電腦|投影機|貨物?|物資|東西|設備|包裹|志工)們?(?:目前|現在|人|都|還)*(?:在|位於|住在|住|放在|存放在|卡在|來自)$|(?:出生|畢業|認識|受訓|製造|生產)於$|(?:來自|經過|經由|途經|路過|離開|曾經?在|去年在|上次在)$/u
 const sourceHanAfter = /^(?:市|縣)?(?:那邊|這邊|當地)?的?(?:捐贈者|捐贈人|捐款人|贊助(?:者|商|人|單位)|供應商|廠商|賣家|倉庫|總部|總公司|基金會|志工|夥伴|朋友|大使館)(?![^,.。;]{0,20}(?:需要|缺|想要|要))|^(?:市|縣)?(?:寄出|寄來|寄過來|寄送|出貨|出發|發貨|運來|運出|運過來|送來|送過來|起飛|飛來|飛過來|過來|搬來|來的|製造|生產)/u
+const beforeNowHan = rx(`${undated}(?:以前|之前)在$`, 'u')
 const fromHan = /(?:從|由|自|打從)$/u
 const movedOnHan = /^(?:市|縣)?[^,.。;]{0,10}?(?:出發|寄|送|運|來|起飛|搬|調|進口|訂|買|飛|借|帶|出貨|發貨|過去|到)/u
 const ownPlace = /(?:(?<![a-z])(?:we(?:'re| are)?|i(?:'m| am)?|our [a-z]+(?: is)?|hello|hi|hey|greetings|writing|based|calling|regards)(?: (?!(?:fl|trav|ship|com|mov|driv|leav|send|depart|arriv|sail|rid|bring|return|relocat|import|order|collect|buy|borrow|get)[a-z]*(?![a-z]))[a-z]+){0,3} from (?:the )?)$/iu
@@ -914,7 +979,7 @@ export function isSource(text: string, { start, end }: { start: number; end: num
   const [before, after] = [text.slice(Math.max(0, start - 90), start), text.slice(end, end + 40)]
   const clause = /[^,.。;!?\n]*$/u.exec(before)![0]
   if (/\p{Script=Han}/u.test(clause.slice(-2) + after.slice(0, 2))) {
-    if (sourceHanBefore.test(clause.trimEnd()) || sourceHanAfter.test(after)) return !wantsAfter.test(after) || /來自$/u.test(clause.trimEnd())
+    if (sourceHanBefore.test(clause.trimEnd()) || beforeNowHan.test(clause.trimEnd()) || sourceHanAfter.test(after)) return !wantsAfter.test(after) || /來自$/u.test(clause.trimEnd())
     return fromHan.test(clause.trimEnd()) && movedOnHan.test(after)
   }
   if (ownPlace.test(clause)) return false

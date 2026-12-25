@@ -1,4 +1,5 @@
 import { findPlaces, type PlaceMention } from '../knowledge/gazetteer.js'
+import { undated } from './need-numbers.js'
 import { clauses, rx, sentences, type Span, unique, within } from './offer-text.js'
 import type { Things } from './offer-things.js'
 
@@ -124,7 +125,7 @@ function chineseRole(text: string, mention: PlaceMention, clause: Span): Role {
   const located = /(?:在|從|來自|位於|位于|於|住|駐|由)$/u.exec(before)
   if (located) {
     const outer = before.slice(0, located.index)
-    if (/(?:曾經?|以前|之前|去年|不|沒|出生|過去)[^,]{0,4}$/u.test(outer) || /^[^,.。;]{0,6}(?:出生|長大|工作過|工作了|待過|住過|服務過)/u.test(after)) return 'aside'
+    if (rx(`(?:曾經?|${undated}(?:以前|之前)|去年|不|沒|出生|過去)[^,]{0,4}$`).test(outer) || /^[^,.。;]{0,6}(?:出生|長大|工作過|工作了|待過|住過|服務過)/u.test(after)) return 'aside'
     if (/(?:給|幫助?|支援|協助|服務|照顧|為|送|寄|捐)$/u.test(outer)) return 'destination'
     // 我女兒在波士頓念書 says where someone else is.
     if (/我們?的?(?:女兒|兒子|小孩|孩子|先生|太太|老公|老婆|爸爸?|媽媽?|父母|父親|母親|哥哥|弟弟|姊姊|姐姐|妹妹|家人|親戚|朋友|同學|前同事)(?:目前|現在|都|還|也|住)*$/u.test(outer) && !possessed) return 'aside'

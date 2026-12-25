@@ -1,4 +1,5 @@
 import type { Capability } from '../model.js'
+import { undated } from './need-numbers.js'
 import { type Amount, clauses, loose, rx, sentences, type Span, unique, within } from './offer-text.js'
 
 type Stance = 'give' | 'own' | 'need' | 'wish' | 'lack' | 'past' | 'unsure'
@@ -70,7 +71,7 @@ const cueSources: [Stance, string][] = [
   ['lack', latin(`(?:do(?:es)?(?:n't| not)|did(?:n't| not)|never|no longer) (?:currently |yet |even |really )?have(?: any| enough)?|ha(?:ve|s) (?:no|zero)|there (?:is|are) no|there (?:is|are)n't(?: any)?|ha(?:ve|s)n't(?: got)?(?: any)?|without(?: any)?|lack(?:s|ing)?|not enough|(?:ran|run|are|is) out of|except(?: for)?|instead of|rather than|(?:no|not)(?= (?:any |the |spare |more |extra |our )?(?:laptop|computer|projector|screen|room|classroom|generator|hotspot|interpreter|teacher|adapter))|(?:ca(?:n't|nnot|n not)|could(?:n't| not)|won't|will not|unable to|not able to|no longer|do(?:es)?n't|do(?:es)? not|not) (?:currently |yet |actually |able to )?(?:${doing})`)],
   ['lack', `沒有?(?!關係|問題)|無(?!線|論|償|條件|法立|法馬)|不包括|除了|不是|並非|(?:不能|無法|不會|沒辦法|不可以|不便|不方便|不再?|未能|停止|暫停)(?:再|繼續|目前)?(?:${givingHan}|借|陪|教|幫)`],
   ['past', latin("(?:have |has |had |'ve |already |we |i |they |he |she |company |school )(?:already |once |just |recently )?(?:gave|given|donated|sent|lent|sold|shipped|taught|provided|offered)(?: away| out)?|(?:gave|donated|sent|lent|sold|shipped|delivered|provided)(?: (?:us|them|him|her|away))? (?=(?:\\d|an?|some|the|our|two|three|four|five|six|seven|eight|nine|ten)(?![a-z]))|used to (?:have|offer|teach|give|run)|(?:we|i|they) used(?! to)|there (?:was|were)|(?:we|i|they) had|last (?:year|month|week)|previously|(?:thought about|considered)|in the past")],
-  ['past', '(?:本來|原本|原先)(?:是)?(?:想要?|要|打算|計畫|有意)|去年|前年|上個月|上次|以前(?=我|，|,|有|在|曾|教|捐)|曾經?|已經?(?:捐|送|借|賣|寄)(?:出去|出|掉|完)?|(?:捐|送|借|寄|提供|教)(?:出去|出|掉)?[了過]'],
+  ['past', `(?:本來|原本|原先)(?:是)?(?:想要?|要|打算|計畫|有意)|去年|前年|上個月|上次|${undated}以前(?=我|，|,|有|在|曾|教|捐)|曾經?|已經?(?:捐|送|借|賣|寄)(?:出去|出|掉|完)?|(?:捐|送|借|寄|提供|教)(?:出去|出|掉)?[了過]`],
   ['unsure', latin("(?:offered|gave|lent|sent|promised|brought|told) us|(?<!(?:we|i) )promised(?! by)|you (?:mentioned|said|told|lent|gave|sent|offered|promised)|(?:they|he|she|someone|somebody) (?:said|says|say|told|think|thinks)|(?:may|might|will|going to|expect(?:ing)? to|hop(?:e|ing) to) (?:get|receive|find)|counted")],
   ['unsure', '(?:如果|若|假如|要是)(?!你|您|有|需|大家|方便|可以|願意|不)[^,.。;]{0,8}有(?!需|人|興趣)|(?:他們?|她們?|有人|對方)(?:說|表示|告訴)|(?<!我|我們)答應(?!的)|認識|聽說'],
   ['unsure', latin("(?:sell|repair|fix|refurbish|recycle|buy)(?:s|es|ing)?|bought|received|(?:was|were) given|thank(?:s| you) for|grateful for|lost|whether|(?:not|n't) (?:sure|know|decided)|unsure|dunno|if (?:we|i)|considering|thinking (?:of|about)|do(?:es)?(?:n't| not) (?:need|want|use|require)|(?<!(?:you|anyone|everyone|anybody|people|groups) )(?:can|will|would|(?:happy|glad|ready|able|willing) to) " + taking)],

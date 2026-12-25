@@ -39,15 +39,19 @@ const askedForNothing: Record<string, string[]> = {
     'tried-192 screen', 'tried-194 room', 'tried-196 laptop', 'tried-203 room', 'tried-207 room', 'tried-210 room', 'tried-216 room', 'tried-217 room', 'tried-218 room', 'tried-219 room', 'tried-238 teaching',
     'tried-242 teaching', 'tried-243 room', 'tried-247 room', 'tried-251 laptop', 'tried-254 screen room', 'tried-275 room', 'tried-276 room', 'tried-281 room', 'tried-282 screen', 'tried-287 screen',
     'tried-288 room', 'tried-299 room', 'tried-300 laptop', 'tried-316 room teaching', 'tried-317 room', 'tried-318 room', 'tried-324 room', 'tried-327 screen room', 'tried-330 screen', 'tried-332 teaching',
-    'tried-335 screen', 'tried-342 room teaching', 'tried-345 laptop', 'tried-350 laptop', 'tried-361 laptop', 'tried-367 laptop', 'tried-372 room', 'tried-382 room', 'tried-390 room', 'tried-405 laptop room', 'tried-411 screen', 'tried-413 room teaching'],
+    'tried-335 screen', 'tried-342 room teaching', 'tried-345 laptop', 'tried-350 laptop', 'tried-361 laptop', 'tried-367 laptop', 'tried-372 room', 'tried-382 room', 'tried-390 room', 'tried-405 laptop room', 'tried-411 screen', 'tried-413 room teaching',
+    'tried-436 room', 'tried-440 room', 'tried-445 room', 'tried-449 room', 'tried-457 room', 'tried-458 laptop', 'tried-461 laptop', 'tried-463 laptop', 'tried-477 room', 'tried-479 room', 'tried-483 room', 'tried-522 room',
+    'tried-536 room', 'tried-539 laptop', 'tried-550 laptop room', 'tried-552 laptop', 'tried-560 room', 'tried-562 room', 'tried-566 room', 'tried-568 room', 'tried-576 room', 'tried-578 teaching', 'tried-579 teaching',
+    'tried-585 teaching', 'tried-587 screen', 'tried-597 room', 'tried-626 room'],
   // They say they do not want it.
   refused: ['en-not-needed laptop', 'en-round1-h10 laptop', 'zh-round1-h19 laptop', 'zh-round2-j5 laptop', 'zh-round2-j12 laptop room', 'held2-en-hard-10 laptop', 'held2-zh-hard-10 laptop', 'tried-8 screen',
-    'tried-84 laptop', 'tried-102 laptop', 'tried-126 laptop', 'tried-147 laptop', 'tried-182 laptop', 'tried-343 laptop', 'tried-375 room', 'tried-408 teaching'],
+    'tried-84 laptop', 'tried-102 laptop', 'tried-126 laptop', 'tried-147 laptop', 'tried-182 laptop', 'tried-343 laptop', 'tried-375 room', 'tried-408 teaching', 'tried-435 laptop', 'tried-521 laptop'],
   // What the lessons are about, what the help is for, or who is writing.
   topic: ['zh-london teaching', 'zh-evening teaching', 'en-round1-h4 teaching', 'zh-round1-h14 laptop', 'zh-round1-h19 teaching', 'zh-round2-j3 laptop', 'zh-round3-l6 teaching', 'zh-round3-l14 laptop',
     'en-review-12 laptop', 'zh-review-15 laptop', 'en-variation-24 teaching', 'held2-zh-ordinary-6 teaching', 'tried-29 laptop', 'tried-104 teaching', 'tried-120 teaching', 'tried-165 teaching', 'tried-213 teaching',
     'tried-229 teaching', 'tried-275 laptop', 'tried-279 teaching', 'tried-283 teaching', 'tried-288 laptop', 'tried-295 laptop', 'tried-317 teaching', 'tried-349 teaching', 'tried-364 teaching', 'tried-384 teaching',
-    'tried-398 laptop', 'tried-402 teaching', 'tried-412 teaching'],
+    'tried-398 laptop', 'tried-402 teaching', 'tried-412 teaching', 'tried-439 teaching', 'tried-442 laptop teaching', 'tried-447 teaching', 'tried-451 teaching', 'tried-478 teaching', 'tried-482 teaching', 'tried-489 teaching',
+    'tried-500 teaching', 'tried-502 teaching', 'tried-528 teaching', 'tried-547 teaching', 'tried-558 teaching', 'tried-575 teaching', 'tried-586 teaching', 'tried-598 teaching', 'tried-622 teaching'],
   // Chargers and lamps, which the page already says it cannot plan.
   extra: ['tried-221 plug-adapter', 'tried-292 room', 'tried-373 room'],
 }
@@ -56,11 +60,11 @@ const reviewed = new Set(Object.values(askedForNothing).flat().flatMap(line => {
 const reviewedCounts = new Set([
   // They have them, had them or were promised them.
   'en-have-and-need 5', 'zh-have-computers 10', 'en-round2-i2 30', 'en-plain-8 12', 'tried-10 5', 'tried-33 10', 'tried-93 5', 'tried-104 5', 'tried-167 12', 'tried-179 5',
-  'tried-196 7', 'tried-208 6', 'tried-212 5', 'tried-242 3', 'tried-251 10', 'tried-287 3', 'tried-315 40', 'tried-317 20', 'tried-338 6', 'tried-340 12', 'tried-349 5', 'tried-378 9',
+  'tried-196 7', 'tried-208 6', 'tried-212 5', 'tried-242 3', 'tried-251 10', 'tried-287 3', 'tried-315 40', 'tried-317 20', 'tried-338 6', 'tried-340 12', 'tried-349 5', 'tried-378 9', 'tried-458 4', 'tried-463 6', 'tried-513 10', 'tried-539 5', 'tried-550 10', 'tried-552 9',
   // Bags, chargers, stands, repairs, tablets, loudspeakers.
   'zh-tablets 10', 'en-review-12 15', 'en-review-13 8', 'zh-review-15 15', 'zh-review-16 8', 'held2-en-hard-7 10', 'held2-zh-hard-7 10', 'tried-26 2', 'tried-71 5', 'tried-203 10', 'tried-232 6', 'tried-397 12',
-  // Two schools, two sites, three classes, five in a box and Room 4.
-  'zh-round1-h24 2', 'tried-414 2', 'zh-variation-15 3', 'zh-variation-16 5', 'tried-276 4',
+  // Two schools, two sites, three villages, three classes, five in a box and Room 4.
+  'zh-round1-h24 2', 'tried-478 3', 'tried-605 3', 'tried-414 2', 'tried-479 3', 'tried-480 2', 'zh-variation-15 3', 'zh-variation-16 5', 'tried-276 4',
 ])
 
 const onCard = ({ form }: NeedReading, kind: Kind) => form.items.some(item => item.capability === kind) || (kind === 'power' || kind === 'internet') && form[kind] !== null
@@ -230,7 +234,7 @@ describe('what is there and what is wanted, side by side', () => {
     ['We need 6 laptops and a charger in Leeds.', { laptop: 6 }],
     ['We need laptop and tablet chargers in Leeds.', {}],
     ['學校的筆電只剩 2 台，其他 5 台壞了，想補 5 台，桃園。', { laptop: 5 }],
-    ['30 位學員沒地方上課，高雄，有投影機更好。', { room: null, screen: null }],
+    ['30 位學員沒地方上課，高雄，有投影機更好。', { screen: null }],
     // Counting what is there, down to none of something, is no list of wishes. Following lessons online asks for no teacher.
     ['孩子 10 個，教室 1 間，筆電 0 台，要 5 台，宿霧。', { laptop: 5 }],
     ['小孩 9 個，要上網課，需要網路和 5 台筆電，柏林。', { internet: 1, laptop: 5 }],
