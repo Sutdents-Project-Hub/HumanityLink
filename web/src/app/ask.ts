@@ -15,6 +15,8 @@ export interface AskDraft {
   text: string
   /** The person pressed the button and the words have not been read yet. */
   wanted?: boolean
+  /** The model named in the notice that was on the page when the person pressed the button. Without one the words stay in the browser. */
+  told?: string | null
   reading?: NeedDraft & { by: ReadBy }
   /** Values the person rounded or could not be sure of. Shown as estimates on the card. */
   estimates: string[]
@@ -181,7 +183,7 @@ export const useAsk = () => useSyncExternalStore(listener => { listeners.add(lis
 const same = () => window.location.pathname === '/ask' ? draft.replaces : undefined
 export const writeAsk = (text: string) => set({ ...blank, text, replaces: same() })
 /** Marks the words as ready to read. The ask page does the reading. */
-export const submitAsk = (text: string) => set({ ...blank, text: text.trim(), wanted: true, replaces: same() })
+export const submitAsk = (text: string, told: string | null) => set({ ...blank, text: text.trim(), wanted: true, told, replaces: same() })
 export const readAsk = (reading: NonNullable<AskDraft['reading']>) => set({ ...draft, wanted: false, reading, weekends: saysWeekends(draft.text) })
 /** Opens a request from the board again, as the card it was confirmed with. Older ones only kept their words. */
 export function changeAsk(needId: string, { text, form, weekends, readBy, withRules }: Ask) {
@@ -197,7 +199,11 @@ export const keepBoth = () => set({ ...draft, replaces: undefined })
 /** The words really are a live request, whatever the reader doubted, so that one question goes away. */
 export function insistAsk(doubt: string) {
   if (!draft.reading) return
-  set({ ...draft, reading: { ...draft.reading, issues: draft.reading.issues.filter(issue => issue.code !== doubt) } })
+  const { held, ...reading } = draft.reading
+  const issues = (held ?? reading).issues.filter(issue => issue.code !== doubt)
+  // What the person filled in meanwhile wins over what was held back.
+  const own = Object.fromEntries(Object.entries(reading.form).filter(([, value]) => value !== null && !(Array.isArray(value) && !value.length)))
+  set({ ...draft, reading: { ...reading, ...held, ...held && { form: { ...held.form, ...own } }, issues } })
 }
 
 /** Counts the words put beside something the reader did not use. */

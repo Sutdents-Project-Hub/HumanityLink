@@ -1,7 +1,7 @@
 // Real-service check of both readers. It needs OPENAI_API_KEY (environment or web/.env.local) and costs money.
 // pnpm model:check              five fixed offers and five fixed needs, well under a cent. `--needs` or `--offers` runs one part
 // pnpm model:check --repeat=5   the same sentences five times
-// pnpm model:check --all        every labelled sentence, about 12 cents. `--save` keeps the scores in bench/results/model-reading.json
+// pnpm model:check --all        every labelled sentence, about 15 cents. `--set="new 2"` reads one set. `--save` adds the scores to bench/results/model-reading.json
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { needInstructions } from '../src/engine/search/need-model'
@@ -9,20 +9,21 @@ import { offerInstructions } from '../src/engine/search/offer-model'
 import { caseToday } from './need-cases'
 import { checkNeeds } from './model-check-need'
 import { checkOffers } from './model-check-offer'
+import { keep, type ModelRecord } from './model-record'
 import { apiKey, everything, model, only } from './model-run'
 
 type Sets = Awaited<ReturnType<typeof checkNeeds>>
 const output = new URL('../bench/results/model-reading.json', import.meta.url)
-/** Sentences that were not used to tune anything keep their first score, whatever changes later. */
+const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16)
+/** The files that decide what a card says, so every score names the reader that gave it. */
+const readers = ['need-model', 'offer-model', 'quoted', 'instructions', 'standing', 'read-need', 'read-offer', 'offer-text', 'offer-things', 'offer-time', 'offer-place', 'need-numbers', 'packs', 'personal']
+/** Sets whose sentences were new to the rules and the model when they were first read. */
+const unseen = ['new 1', 'new 2']
 async function save(parts: Record<string, Sets>) {
-  const saved = await readFile(output, 'utf8').then(text => JSON.parse(text), () => ({}))
+  const saved = await readFile(output, 'utf8').then(text => JSON.parse(text) as Record<string, ModelRecord>, () => ({} as Record<string, ModelRecord>))
+  const version = digest((await Promise.all(readers.map(name => readFile(new URL(`../src/engine/search/${name}.ts`, import.meta.url), 'utf8')))).join('\n'))
   const instructions = { needs: needInstructions(caseToday), offers: offerInstructions } as Record<string, string>
-  for (const [name, { tuned, ...unseen }] of Object.entries(parts)) {
-    const at = new Date().toISOString()
-    const run = { at, model, effort: 'low', instructions: createHash('sha256').update(instructions[name]).digest('hex').slice(0, 16) }
-    const firstRun = Object.fromEntries(Object.entries(unseen).map(([set, result]) => [set, { ...run, ...result }]))
-    saved[name] = { ...run, current: { tuned, ...unseen }, firstRun: { ...firstRun, ...saved[name]?.firstRun } }
-  }
+  for (const [name, sets] of Object.entries(parts)) saved[name] = keep(saved[name], { at: new Date().toISOString(), model, effort: 'low', version, instructions: digest(instructions[name]) }, sets, unseen)
   await writeFile(output, JSON.stringify(saved, null, 2) + '\n')
 }
 

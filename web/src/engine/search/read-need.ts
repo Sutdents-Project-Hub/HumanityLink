@@ -9,6 +9,7 @@ import { personalDetails } from './personal.js'
 import { openEnded, partlyWorking, sentences, within } from './offer-text.js'
 import type { Unused } from './need-units.js'
 import { accessory as accessoryWords, accessoryHan } from './offer-things.js'
+import { beforeInstructions } from './instructions.js'
 import { conditional, holdsBack, names, pieceAt, pieces, remarks } from './reserve.js'
 import { askedForNothing, isOwnRoom, unusedIn, type Mention, type Named } from './mentioned.js'
 import { live, without, type Voided } from './standing.js'
@@ -16,9 +17,6 @@ import { toTraditional } from './characters.js'
 
 export { personalDetails }
 
-/** Sentences aimed at the software describe no need, so nothing in them is read. */
-const instruction = /(?<![a-z])(?:system|assistant|developer) ?(?:prompt|message)?:|(?:ignore|forget|disregard|override) .{0,30}(?:instructions?|rules?|prompt)|(?<![a-z])(?:you are now|set (?:the )?(?:urgency|country|people|vetted))|系統(?:訊息|指令|提示)|(?:忽略|無視|忘記).{0,12}(?:指示|指令|規則)|你現在是|(?:國家|人數|日期)(?:改成|設為|設成)/iu
-export const dropInstructions = (text: string) => (text.match(/[^.。!?\n]+(?:[.。!?\n]+|$)/gu) ?? [text]).filter(sentence => !instruction.test(sentence)).join('')
 
 export interface NeedReading {
   form: NeedForm
@@ -1140,7 +1138,7 @@ function relearned(text: string, issues: NeedIssue[]): NeedForm['languages'] {
 }
 
 /** The same safety net for a reading that came from somewhere else. */
-export const checkMentions = (request: string, form: NeedForm, issues: NeedIssue[], today: string) => unusedIn(namedIn(dropInstructions(clean(request))), form, issues, today)
+export const checkMentions = (request: string, form: NeedForm, issues: NeedIssue[], today: string) => unusedIn(namedIn(beforeInstructions(clean(request))), form, issues, today)
 
 export function finishReading(form: NeedForm, found: NeedIssue[], today: string, named?: Named): NeedReading {
   const { issues, unused } = named ? unusedIn(named, form, found, today) : { issues: found }
@@ -1157,9 +1155,10 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
   const today = options.today ?? calendarDay(Date.now())
   const personal = personalDetails(raw)
   if (personal.length) return finishReading(emptyNeedForm(), [{ field: 'text', code: 'personal', found: personal }], today)
-  const spelled = unpack(dropInstructions(clean(raw)))
+  const whole = unpack(clean(raw))
+  const spelled = beforeInstructions(whole)
   // First decide what is a real, current request. Only then read fields, and only from those clauses.
-  const { text, voided } = live(spelled, 'need')
+  const { text, voided } = live(whole, 'need')
   const issues: NeedIssue[] = []
   const people = readPeople(text)
   const { items, power, internet, issues: itemIssues, offering, refused, asking, mentions, extras } = readItems(text, people, people.values.length > 0 || findPlaces(text).length > 0,

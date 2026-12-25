@@ -73,7 +73,8 @@ export function createReadOfferHandler(settings: ReadOfferSettings) {
     if (!result.ok) return fallback(result.failure)
     const joined = acceptOfferReading(result.value, input.text)
     const fields = offerFieldsSchema.safeParse(joined?.form)
-    return joined && fields.success ? reply({ mode: 'model', model, fields: fields.data, byRules: joined.byRules, questions: joined.questions, usage: result.usage ?? { input: 0, output: 0 } }) : fallback('invalid')
+    const questions = joined?.standing ? [{ field: 'capability' as const, ...joined.standing }] : joined?.questions
+    return joined && fields.success ? reply({ mode: 'model', model, fields: fields.data, byRules: joined.byRules, questions, usage: result.usage ?? { input: 0, output: 0 } }) : fallback('invalid')
   }
 }
 

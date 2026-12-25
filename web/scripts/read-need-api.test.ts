@@ -14,7 +14,8 @@ import { readNeed } from '../src/engine/search/read-need'
 
 const text = 'We have 30 students in Kisumu, Kenya who want to learn coding. They need 12 laptops before March. The internet is slow.'
 const now = Date.UTC(2026, 11, 24, 12)
-const nothing = { country: null, city: null, people: null, audience: null, by: null, hours: null, languages: null, power: null, internet: null, items: [] }
+const live = { value: 'live', quote: '' }
+const nothing = { status: live, country: null, city: null, people: null, audience: null, by: null, hours: null, languages: null, power: null, internet: null, items: [] }
 const good = {
   ...nothing, country: { value: 'KEN', quote: 'Kenya' }, city: { value: 'Kisumu', quote: 'Kisumu' }, people: { value: 30, quote: '30 students' }, by: { value: '2027-02-28', quote: 'before March' },
   items: [{ capability: 'teaching', quantity: 30, quote: 'want to learn coding' }, { capability: 'laptop', quantity: 12, quote: '12 laptops' }],
@@ -161,7 +162,7 @@ describe('checking what the model said', () => {
   test('each field needs a quote that states that field', () => {
     // Every quote is in the text. None of them says what the value claims.
     const wrong = {
-      country: { value: 'CAN', quote: 'laptops' }, audience: { value: 'general', quote: 'laptops' }, by: { value: '2027-02-20', quote: 'laptops' }, hours: { value: { start: 8, end: 9 }, quote: 'laptops' },
+      status: live, country: { value: 'CAN', quote: 'laptops' }, audience: { value: 'general', quote: 'laptops' }, by: { value: '2027-02-20', quote: 'laptops' }, hours: { value: { start: 8, end: 9 }, quote: 'laptops' },
       languages: { value: ['en'], quote: 'laptops' }, power: { value: true, quote: 'laptops' }, internet: { value: true, quote: 'laptops' }, people: { value: 12, quote: '12 laptops' }, city: { value: 'Need', quote: '12 laptops' },
       items: [{ capability: 'room', quantity: 12, quote: '12 laptops' }],
     }
@@ -195,7 +196,7 @@ describe('checking what the model said', () => {
   test('keeps what the quotes do state', () => {
     const input = 'Our 14 pupils in Osaka need a teacher and 6 laptops by 15 January, 2 pm to 4 pm. They speak Japanese. We have electricity but no internet.'
     const { form } = acceptModelReading({
-      country: { value: 'JPN', quote: 'in Osaka' }, city: { value: 'Osaka', quote: 'in Osaka' }, people: { value: 14, quote: '14 pupils' }, audience: { value: 'children', quote: 'pupils' }, by: { value: '2027-01-15', quote: '15 January' },
+      status: live, country: { value: 'JPN', quote: 'in Osaka' }, city: { value: 'Osaka', quote: 'in Osaka' }, people: { value: 14, quote: '14 pupils' }, audience: { value: 'children', quote: 'pupils' }, by: { value: '2027-01-15', quote: '15 January' },
       hours: { value: { start: 14, end: 16 }, quote: '2 pm to 4 pm' }, languages: { value: ['ja'], quote: 'They speak Japanese' }, power: { value: true, quote: 'We have electricity' }, internet: { value: false, quote: 'no internet' },
       items: [{ capability: 'teaching', quantity: 14, quote: 'need a teacher' }, { capability: 'laptop', quantity: 6, quote: '6 laptops' }],
     }, input, '2026-12-24')!
@@ -250,11 +251,10 @@ describe('checking what the model said', () => {
       expect(empty.quotes).toEqual({})
       expect(empty.byRules).toEqual(expect.arrayContaining(['country', 'people', 'by', ...rules.form.items.map(item => `item:${item.capability}`)]))
     }
-    // What both read is not the rules' alone, even when the model's quote is too short to show.
+    // The model gets the credit only for what its own words state. "30" does not say thirty of what.
     const both = acceptModelReading({ ...nothing, country: good.country, people: { value: 30, quote: '30' } }, text, '2026-12-24')!
     expect(both.byRules).not.toContain('country')
-    expect(both.byRules).not.toContain('people')
-    expect(both.byRules).toContain('city')
+    expect(both.byRules).toEqual(expect.arrayContaining(['people', 'city']))
     expect(both.quotes).toEqual({ country: 'Kenya' })
   })
 
@@ -293,9 +293,8 @@ describe('checking what the model said', () => {
     const input = 'We need 2 crates of 10 laptops in Accra.'
     const count = (quantity: number, quote: string) => acceptModelReading({ ...nothing, items: [{ capability: 'laptop', quantity, quote }] }, input, '2026-12-24')!
     expect(count(20, '2 crates of 10 laptops').form.items).toMatchObject([{ quantity: 20 }])
-    const { form, questions } = count(10, '10 laptops')
-    expect(form.items).toMatchObject([{ capability: 'laptop', quantity: null }])
-    expect(questions).toContainEqual(expect.objectContaining({ code: 'quantity', capability: 'laptop', found: ['20', '10'] }))
+    // "10 laptops" is cut out of a longer count, so it contradicts nothing.
+    expect(count(10, '10 laptops').form.items).toMatchObject([{ quantity: 20 }])
     // A number its own quote does not state contradicts nothing.
     expect(count(12, '10 laptops').form.items).toMatchObject([{ quantity: 20 }])
   })

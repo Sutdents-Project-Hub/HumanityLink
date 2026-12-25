@@ -65,10 +65,16 @@ test('multiplies exact packs and leaves the rest alone', () => {
 
 test.each([
   '202‑555‑0147', '555/012/3456', '555.012.3456', '(555) 012 3456', '０９１２３４５６７８', '09 12 34 56 78', '+254 712 345 678', '０２ー２３４５ー６７８９', '电话 5550123', 'tel: 555 0123', '٠٩١٢٣٤٥٦٧٨',
+  '聯絡電話 0912\n345678。', 'Phone 0912\r\n345 678', '電話\n0912345678', 'Call 20250101', '0912,345,678', '0912、345、678', '+44 20\n7946 0958', 'zero nine one two three four five six', '電話：零九一二三四五六七八', '0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣',
 ])('finds the phone number in %s', text => expect(personalDetails(`We need 12 laptops. ${text}`)).toEqual(['phone']))
 
-test.each(['ana@example.org', 'ANA＠EXAMPLE．ORG', 'ana (at) example (dot) org', '信箱：小明@例子.台灣'])('finds the address in %s', text => expect(personalDetails(`We need 12 laptops. ${text}`)).toEqual(['email']))
+test.each(['ana@example.org', 'ANA＠EXAMPLE．ORG', 'ana (at) example (dot) org', '信箱：小明@例子.台灣',
+  'Email me at user20250101@example.org.', 'user2025-01-01@example.org', 'ana@2027-01-15.example.org', 'ana\n@example.org', 'ana@\nexample.org', 'ana@example\n.org', 'ana@example.\norg', 'ana[at]example[dot]org', 'ana at example dot org', 'ana12:30@example.org',
+  // Names on messaging services lead to a person as well.
+  '需要兩台筆電，LINE ID: happy2025', 'line:happy2025', 'IG @school_2025', 'Telegram: @ana_k', '微信号：abc123', 'Instagram account is ana.k',
+])('finds the address in %s', text => expect(personalDetails(`We need 12 laptops. ${text}`)).toEqual(['email']))
 
 test.each([
   'before 2027-01-15', '15.01.2027', '2027/1/5-2027/2/5', '9:00-17:00', '09:00–17:00', '2 to 4 pm', '1,200 laptops', '10-20 laptops for 100-120 people', '2026-2027', '2027年1月15日到2月20日', '下午1:00-3:00', '12000 people, 1000 laptops', '100-240V 50/60Hz',
+  'by 20270115', '20270115-20270201', '30 students\n12 laptops\n2027-02-10', 'in 2027\n1500 laptops', '0900-1700, 0930-1200', 'Open @ 9:00.\nWe need 3 rooms', 'one, two or three rooms', '一二三四五年級', 'a line of 20 people', 'we can post on Facebook', 'Laptops @ our school', '排成一條線：20 人',
 ])('takes %s for no phone number', text => expect(personalDetails(text)).toEqual([]))

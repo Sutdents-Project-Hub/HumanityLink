@@ -7,8 +7,11 @@ const local = fileURLToPath(new URL('../.env.local', import.meta.url))
 if (existsSync(local)) process.loadEnvFile(local)
 export const apiKey = process.env.OPENAI_API_KEY || undefined
 export const model = process.env.OPENAI_MODEL || defaultModel
+/** `--set="new 2"` reads one labelled set. */
+export const onlySet = process.argv.find(arg => arg.startsWith('--set='))?.slice(6)
 /** Every labelled sentence instead of the five fixed ones. */
-export const everything = process.argv.includes('--all')
+export const everything = process.argv.includes('--all') || onlySet !== undefined
+export const chosen = <T>(sets: Record<string, T>) => Object.fromEntries(Object.entries(sets).filter(([name]) => onlySet === undefined || name === onlySet))
 /** `--needs` or `--offers` runs one part only. */
 export const only = ['needs', 'offers'].find(part => process.argv.includes(`--${part}`))
 /** `--repeat=5` reads the fixed sentences five times, to see whether the answers are steady. */

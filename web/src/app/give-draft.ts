@@ -1,6 +1,7 @@
 import type { Capability } from '../engine'
 import { findPlaces } from '../engine/knowledge/gazetteer'
 import { toTraditional } from '../engine/search/characters'
+import { standingOf } from './standing'
 import { conditional, holdsBack, pieceAt, pieces, plainly, remarks, statement } from '../engine/search/reserve'
 
 /** Words that turned out to be an offer, handed from the ask page to the give page once. */
@@ -15,6 +16,9 @@ export const ships = (capability: Capability | null) => capability !== null && [
 export const speaks = (capability: Capability | null) => capability !== null && ['teaching', 'interpreter', 'local-companion', 'home-help'].includes(capability)
 /** One is the normal amount for a place, a person or a connection, so nobody has to type it. */
 export const single = (capability: Capability | null) => capability !== null && !ships(capability) && capability !== 'teaching'
+/** The count to start from: what was read, or one. A count the words leave in doubt stays open, because "one" would hide the question. */
+export const startingQuantity = (capability: Capability | null, read: number | null, questions: readonly { field: string; code?: string }[]) =>
+  read ?? (single(capability) && !questions.some(({ field, code }) => field === 'quantity' && code !== undefined && code !== 'missing' && code !== 'learners-needed' && !standingOf(code)) ? 1 : null)
 
 const across = String.raw`(?:\babroad\b|\boverseas\b|\bworldwide\b|\banywhere\b|\binternational(?:ly)?\b|\beverywhere\b|\b(?:other|any|all|every|most|many|some|foreign) countr(?:y|ies)\b|國外|海外|(?:其他|任何|每個|所有|各|部分|有些|多數|大部分)國家?|跨國|國內外|世界各地|全世界|全球)`
 const sending = String.raw`(?:\b(?:ships?|shipping|sends?|sending|deliver(?:s|ing|y)?|mail(?:s|ing)?|post(?:s|ing)?)\b|寄送?|運(?!動)送?|配送|送到)`

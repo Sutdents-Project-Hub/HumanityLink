@@ -6,7 +6,7 @@ import { needTitle } from '../app/copy'
 import { writeAsk } from '../app/ask'
 import type { OfferDetails, SiteFacts } from '../app/engine-api'
 import { engine } from '../app/engine-client'
-import { chargerIn, clearHandedOver, handedOver, mayReach, saysOnline, ships, single, speaks } from '../app/give-draft'
+import { chargerIn, clearHandedOver, handedOver, mayReach, saysOnline, ships, speaks, startingQuantity } from '../app/give-draft'
 import { notAnOffer, questionText, type OpenBox } from '../app/offer-questions'
 import { modelLabel, readByText, readOfferText, type ReadBy } from '../app/reader'
 import { renderLine } from '../app/render'
@@ -142,7 +142,7 @@ export default function GivePage() {
       const country = form.country ?? (context && (!ships(what) || namesTown(words, context.need.place)) ? context.need.place.country as OfferForm['country'] : null)
       const charger = chargerIn(words)
       setReadBy(by); setQuestions(doubts); setPlug(charger.plug); setRange(charger.range); setTried(false)
-      setFields({ ...form, capability: what, country, quantity: form.quantity ?? (single(what) ? 1 : null) })
+      setFields({ ...form, capability: what, country, quantity: startingQuantity(what, form.quantity, doubts) })
       const named = ships(what) ? undefined : waitingNow.find(gap => gap.capability === what && gap.need.place.country === country && namesTown(words, gap.need.place))
       const spot = context && context.need.place.country === country ? context.need : named?.need
       setNear(spot)
@@ -308,7 +308,7 @@ export default function GivePage() {
             )}
             <div className="form-grid">
               <label>{t('give.field.cap')}
-                <select value={capability ?? ''} onChange={event => { const next = (event.target.value || null) as Capability | null; setVetted(false); setFields({ ...fields, capability: next, quantity: fields.quantity ?? (single(next) ? 1 : null) }) }} {...state('capability')}>
+                <select value={capability ?? ''} onChange={event => { const next = (event.target.value || null) as Capability | null; setVetted(false); setFields({ ...fields, capability: next, quantity: startingQuantity(next, fields.quantity, questions) }) }} {...state('capability')}>
                   <option value="">{t('give.unsure')}</option>
                   {allCapabilities.map(item => <option key={item} value={item}>{capTitle(item)}</option>)}
                 </select>

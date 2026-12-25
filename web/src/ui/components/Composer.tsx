@@ -26,7 +26,8 @@ export function Composer({ onSubmitted }: { onSubmitted?: () => void }) {
   const [nudged, setNudged] = useState(false)
   const go = (text: string) => {
     if (!text.trim()) { setNudged(true); box.current?.focus(); return }
-    submitAsk(text)
+    // Only a model that the notice on this page names may get the words.
+    submitAsk(text, model ?? null)
     onSubmitted?.()
     navigate('/ask')
   }

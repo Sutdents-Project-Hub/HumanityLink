@@ -73,6 +73,8 @@ export async function readNeedText(text: string, model: string | null, signal: A
       reason = body.reason
       if (body.mode === 'model' && typeof body.model === 'string') {
         const joined = await engine.acceptNeed(body.reading, text, day)
+        // The model doubts that the request still stands. The person answers that first, and only then sees what the rules read.
+        if (joined.issues.some(issue => standingOf(issue.code))) return { draft: { ...joined, held: draft }, by: { kind: 'model', model: body.model, withRules: true } }
         return { draft: joined, by: joinedBy(body.model, joined) }
       }
     }
@@ -93,6 +95,8 @@ export async function readOfferText(text: string, model: string | null, signal: 
       if (body.error === 'personal-details') return { draft: { ...draft, personal: true }, by: { kind: 'rules', fellBack: false } }
       if (response.ok && body.mode === 'model' && typeof body.model === 'string') {
         const joined = await engine.acceptOffer(body, text)
+        const doubt = joined.questions.find(question => standingOf(question.code))
+        if (doubt) return { draft: { ...draft, questions: [doubt, ...draft.questions] }, by: { kind: 'model', model: body.model, withRules: true } }
         return { draft: joined, by: joinedBy(body.model, joined) }
       }
       reason = body.reason

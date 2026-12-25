@@ -16,7 +16,7 @@ import { useI18n } from '../i18n'
 import { arrangeSlots, PuzzlePicture } from '../ui/art/PuzzlePicture'
 import { PieceSpinner } from '../ui/art/extras'
 import { Chip } from '../ui/components/Blocks'
-import { Composer, useModel } from '../ui/components/Composer'
+import { Composer } from '../ui/components/Composer'
 import { MarkedWords, NeedCard } from '../ui/components/NeedCard'
 import { NeedEditor, type Editing } from '../ui/components/NeedEditors'
 import { StandingQuestion } from '../ui/components/StandingQuestion'
@@ -26,14 +26,14 @@ import { PageTitle, useDocumentTitle } from '../ui/components/Shell'
 export default function AskPage() {
   const { t } = useI18n()
   const draft = useAsk()
-  const model = useModel('/api/read-need')
   const [failed, setFailed] = useState(false)
   const controller = useRef<AbortController | undefined>(undefined)
   useDocumentTitle(t('ask.title'))
 
-  // `model` stays undefined until the server says who will read, so nothing is sent before that is known.
+  // What the page said when the button was pressed decides who reads. A model that answers later has to wait for the next request.
+  const model = draft.told ?? null
   useEffect(() => {
-    if (!draft.wanted || model === undefined) return
+    if (!draft.wanted) return
     const own = new AbortController()
     controller.current = own
     setFailed(false)

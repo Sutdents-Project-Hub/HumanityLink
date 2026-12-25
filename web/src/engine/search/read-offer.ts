@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import { countryCodes, places } from '../knowledge/countries.js'
 import { capabilitySchema, offerSchema, placeSchema, type Capability } from '../model.js'
+import { beforeInstructions } from './instructions.js'
 import { readPlace } from './offer-place.js'
 import { clean, findAmounts, openEnded, partlyWorking, unique } from './offer-text.js'
 import { readThings } from './offer-things.js'
 import { readReady } from './offer-time.js'
 import { personalDetails } from './personal.js'
 import { unpack } from './packs.js'
-import { live, type Standing, without } from './standing.js'
+import { live, type Standing, standings, without } from './standing.js'
 
 const country = z.enum(countryCodes)
 export const offerTextSchema = z.string().trim().min(1).max(1500)
@@ -35,7 +36,7 @@ export interface OfferReading {
 }
 
 /** Checks questions that arrive from outside, such as a server's answer. */
-export const offerQuestionsSchema = z.array(z.object({ field: z.enum(formFields), code: z.literal('several'), found: z.array(z.string().max(80)).max(4) })).max(formFields.length)
+export const offerQuestionsSchema = z.array(z.object({ field: z.enum(formFields), code: z.enum(['several', ...standings]), found: z.array(z.string().max(80)).max(4).optional() })).max(formFields.length)
 
 export const electricalFields = ['plug', 'minVoltage', 'maxVoltage'] as const
 export type ElectricalField = (typeof electricalFields)[number]
@@ -48,9 +49,10 @@ export const missingElectrical = (capability: Capability | null, details: Partia
  * A wrong value can hide a gap in the plan, while an empty one costs a single answer.
  */
 export function readOfferDetails(input: unknown): OfferReading {
-  const spelled = unpack(clean(offerTextSchema.parse(input)))
+  const whole = unpack(clean(offerTextSchema.parse(input)))
+  const spelled = beforeInstructions(whole)
   // First decide what is a real, current offer by the writer. Only then read fields, and only from those clauses.
-  const { text, voided } = live(spelled, 'offer')
+  const { text, voided } = live(whole, 'offer')
   const form: OfferForm = { capability: null, quantity: null, country: null, readyInDays: null }
   const doubts: Partial<Record<OfferField, Omit<OfferQuestion, 'field'>>> = {}
   const amounts = findAmounts(text)

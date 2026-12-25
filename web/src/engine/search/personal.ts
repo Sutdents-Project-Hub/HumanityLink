@@ -10,16 +10,19 @@ function digitValue(digit: string) {
 
 /** One spelling for every digit, dash, dot, slash, bracket and space, so 202‑555‑0147 and ２０２／５５５／０１４７ look alike. */
 const plain = (input: string) => input.normalize('NFKC').replace(/[\p{Pd}\u2212\u30fc]/gu, '-').replace(/[\u00b7\u2022\u2027\u30fb\u2024\u22c5]/gu, '.').replace(/[\u2044\u2215\u29f8\\|]/gu, '/')
-  .replace(/[[{]/g, '(').replace(/[\]}]/g, ')').replace(/[^\S\n]+/gu, ' ').replace(/[^\P{C}\n]/gu, '').replace(/(?!\d)\p{Nd}/gu, digitValue)
+  .replace(/[[{]/g, '(').replace(/[\]}]/g, ')').replace(/[^\S\n]+/gu, ' ').replace(/[^\P{C}\n]|[\ufe0f\u20e3]/gu, '').replace(/(?!\d)\p{Nd}/gu, digitValue)
 
 const between = ' ?(?:-|~|to|until|and|到|至) ?'
 const alone = (source: string, before = '\\d[-/.]?') => new RegExp(`(?<!${before})(?:${source})(?![-/.]?\\d)`, 'giu')
 const year = '(?:19|20)\\d\\d'
 const monthNumber = '(?:0?[1-9]|1[0-2])'
 const day = '(?:0?[1-9]|[12]\\d|3[01])'
-const date = `(?:${year} ?[-/.] ?${monthNumber} ?[-/.] ?${day}|${day} ?[-/.] ?${day} ?[-/.] ?${year}|20\\d\\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01]))`
+const date = `(?:${year} ?[-/.] ?${monthNumber} ?[-/.] ?${day}|${day} ?[-/.] ?${day} ?[-/.] ?${year})`
+const compactDate = '20\\d\\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])'
 /** A full date or a clock time, whatever word stands before it. */
 const datesAndTimes = [alone(`${date}(?:${between}${date})?`), /\d{1,2}:\d{2}(?::\d{2})?/g]
+/** Eight digits such as 20270115 are a date, but not right after a word such as "call". */
+const compactDates = alone(`${compactDate}(?:${between}${compactDate})?`)
 /** These hold as many digits as a phone number does, and an area code in front settles that they are one. */
 const areaCode = '[\\d)][-/. ]?'
 const periods = [
@@ -27,22 +30,38 @@ const periods = [
   alone(`(?:[01]\\d|2[0-4])(?:00|15|30|45)${between}(?:[01]\\d|2[0-4])(?:00|15|30|45)`, areaCode),
   alone(`${year} ?[-/~] ?${year}`, areaCode),
   // "In 2027 1500 laptops": the year is not part of the count.
-  new RegExp(`(?<!${areaCode})${year}(?= \\d{1,4} ?\\p{L})`, 'gu'),
+  new RegExp(`(?<!${areaCode})${year}(?=\\s\\d{1,4} ?\\p{L})`, 'gu'),
 ]
-const called = /(?:(?<![a-z])(?:phone|tel(?:ephone)?|call|ring|text|sms|whats ?app|mobile|cell|fax|dial|contact|reach)(?![a-z])|電話|电话|手機|手机|專線|专线|來電|来电|撥打?|拨打?|打給|打给|傳真|传真|聯絡|联络|联系)[^\d\n]{0,24}$/iu
-const run = /\+?\(?\d(?:[ ().\-/_]*\d)+/g
+const called = /(?:(?<![a-z])(?:phone|tel(?:ephone)?|call|ring|text|sms|whats ?app|mobile|cell|fax|dial|contact|reach)(?![a-z])|電話|电话|手機|手机|專線|专线|來電|来电|撥打?|拨打?|打給|打给|傳真|传真|聯絡|联络|联系)[^\d]{0,24}$/iu
+/** One number, also when a line break stands in it. */
+const run = /\+?\(?\d(?:[\s().\-/_]*\d)+/g
+/** A number that starts with 0 or + is no quantity, so commas and colons may stand in it too. */
+const trunk = /(?:\+|(?<![\d.,:/-]))\(?(?:0|(?<=\+\(?)\d)(?:[\s().\-_,;、]*\d)+/g
+/** Digits written as words, one after the other. */
+const spelled = /(?:(?<![a-z])(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)(?![a-z])[\s,.-]*){7,}|(?:[零〇○一二三四五六七八九][\s,、.-]*){8,}/iu
+/** An address with nothing between its parts but "@" and a dot. Line breaks are taken out before this looks. */
+const joinedAddress = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.\p{L}{2,}/iu
+const address = /[^\s@<>(),;:]+\s?(?:@|\(\s?at\s?\))\s?[^\s@<>(),;:]+(?:\.|\s?\(\s?dot\s?\)\s?)\p{L}{2,}|[^\s@<>(),;:]+\s(?:at|@)\s[^\s@<>(),;:]+\sdot\s\p{L}{2,}/iu
+
+/** A name on a messaging service: "@school_taipei", "LINE ID: happy2025", 微信:abc123. The word "line" alone is none. */
+const handle = /(?<![\p{L}\d._%+-])@[a-z\d_][\w.-]{2,}|(?<![a-z])(?:line|wechat|weixin|telegram|instagram|ig|facebook|fb|messenger|skype|signal|kakao(?:talk)?|zalo|viber|discord|snapchat)(?![a-z])\s?(?:(?:id|account|user(?:name)?|handle|帳號|账号)(?![a-z])\s?(?:is|是|:|=)?|:)\s?[a-z\d_][\w.-]{2,}|(?:微信|賴|加賴|加line|帳號|账号)\s?(?:id|號|号|是|:)+\s?[a-z\d_][\w.-]{2,}/iu
 
 /**
- * Finds phone numbers and email addresses before any text leaves. A number counts as a phone number when it has eight digits or more,
- * seven in the usual 555-0123 form, or six after a word such as "call". Dates, times and quantities do not count.
+ * Finds phone numbers, email addresses and names on messaging services before any text leaves. A number counts as a phone number when it has eight digits or more,
+ * seven in the usual 555-0123 form, or six after a word such as "call". Dates, times and quantities do not count, but an address or a
+ * number that only looks like one does, also across a line break. When in doubt the text is refused: that costs a rewrite, not a leak.
  */
 export function personalDetails(input: string): ('email' | 'phone')[] {
   const without = (text: string, patterns: RegExp[]) => patterns.reduce((left, pattern) => left.replace(pattern, ' ; '), text)
-  const text = without(plain(input), datesAndTimes)
+  const whole = plain(input)
+  const timed = without(whole, datesAndTimes)
+  const text = timed.replace(compactDates, (hit, ...rest) => called.test(timed.slice(0, rest.at(-2) as number)) ? hit : ' ; ')
   const found: ('email' | 'phone')[] = []
-  if (/[^\s@<>(),;:]+ ?(?:@|\( ?at ?\)) ?[^\s@<>(),;:]+(?:\.| ?\( ?dot ?\) ?)\p{L}{2,}/iu.test(text)) found.push('email')
+  // Addresses are looked for before dates are taken out, because digits such as 20250101 can be part of one.
+  if (address.test(whole) || joinedAddress.test(whole.replace(/ *\n */g, '')) || handle.test(whole)) found.push('email')
   const digits = (hit: string) => hit.replace(/\D/g, '').length
-  if ([...text.matchAll(run)].some(hit => digits(hit[0]) >= 6 && called.test(text.slice(0, hit.index))) ||
-    [...without(text, periods).matchAll(run)].some(([hit]) => digits(hit) >= 8 || (digits(hit) === 7 && /\d{3}[-. /]\d{4}/.test(hit)))) found.push('phone')
+  const counts = without(text, periods)
+  if (spelled.test(whole) || [...counts.matchAll(trunk)].some(([hit]) => digits(hit) >= 8) || [...text.matchAll(run)].some(hit => digits(hit[0]) >= 6 && called.test(text.slice(0, hit.index))) ||
+    [...counts.matchAll(run)].some(([hit]) => digits(hit) >= 8 || (digits(hit) === 7 && /\d{3}[-. /]\d{4}/.test(hit)))) found.push('phone')
   return found
 }

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 // Both published entries, called the way the platform calls them. The upstream is a fake function and the key is not a real one.
+const standing = { value: 'live', quote: '' }
 const entries = [
-  ['read-need', () => import('../api/read-need'), 'We need 12 laptops in Nairobi, Kenya', { country: null, city: null, people: null, audience: null, by: null, hours: null, languages: null, power: null, internet: null, items: [] }],
-  ['read-offer', () => import('../api/read-offer'), 'We have 12 laptops in Taipei', { capability: null, quantity: null, country: null, readyInDays: null }],
+  ['read-need', () => import('../api/read-need'), 'We need 12 laptops in Nairobi, Kenya', { status: standing, country: null, city: null, people: null, audience: null, by: null, hours: null, languages: null, power: null, internet: null, items: [] }],
+  ['read-offer', () => import('../api/read-offer'), 'We have 12 laptops in Taipei', { status: standing, capability: null, quantity: null, country: null, readyInDays: null }],
 ] as const
 let calls = 0
 let status = 'completed'

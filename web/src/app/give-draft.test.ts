@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { chargerIn, mayReach, saysAbroad, saysOnline } from './give-draft'
+import { chargerIn, mayReach, saysAbroad, saysOnline, startingQuantity } from './give-draft'
 
 const range = [100, 240]
 describe('a charger is filled in only when the label is stated plainly', () => {
@@ -98,4 +98,13 @@ describe('teaching online is a way of teaching, not a thing', () => {
   test.each(['If someone lends us a camera, we can teach online.', '如果有人借我們鏡頭，可以線上教學。'])('nor when it depends on somebody: %s', words => expect(saysOnline(words)).toBeUndefined())
   test.each(['Online classes on weekends', 'We can teach by video call', 'We can teach either online or in person', 'remote lessons are fine', '線上教學', '可以用視訊上課', '線上或到場都可以教', '可以线上教', 'We teach online only', '只有線上課程'])(
     'ticks it: %s', words => expect(saysOnline(words)).toBe(true))
+})
+
+test('one is the usual count, but never instead of a count that the words leave in doubt', () => {
+  expect(startingQuantity('room', null, [])).toBe(1)
+  expect(startingQuantity('room', null, [{ field: 'quantity', code: 'missing' }])).toBe(1)
+  expect(startingQuantity('room', 2, [])).toBe(2)
+  for (const code of ['several', 'unclear']) expect(startingQuantity('room', null, [{ field: 'quantity', code }]), code).toBeNull()
+  expect(startingQuantity('laptop', null, [])).toBeNull()
+  expect(startingQuantity('teaching', null, [])).toBeNull()
 })

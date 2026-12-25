@@ -4,15 +4,18 @@ import { readNeed, type NeedReading } from '../src/engine/search/read-need'
 import { caseToday, needCases, type NeedCase } from './need-cases'
 import { heldOutNeeds, laterNeedRounds } from './need-heldout'
 import { freshNeeds } from './model-heldout'
+import { secondFreshNeeds } from './model-heldout-2'
 import { missingFlags, scoreReadings } from './need-reading'
-import { apiKey, everything, inTurn, meter, model, repeats, show, showMisses, type Score } from './model-run'
+import { apiKey, chosen, everything, inTurn, meter, model, repeats, show, showMisses, type Score } from './model-run'
 
 const fixed = ['en-school-kenya', 'zh-school-kenya', 'en-half-have', 'zh-two-dates', 'en-inject-key']
 
 /** Reads requests through the same function the page calls, and scores what the person would get. */
 export async function checkNeeds() {
   const few = needCases.filter(item => fixed.includes(item.id))
-  const sets: Record<string, NeedCase[]> = everything ? { tuned: needCases, 'held out': [...heldOutNeeds, ...laterNeedRounds.flat()], fresh: freshNeeds }
+  const sets: Record<string, NeedCase[]> = everything
+    // The earlier rounds were new once, and have since been used to change the rules.
+    ? chosen({ tuned: needCases, 'earlier rounds': [...heldOutNeeds, ...laterNeedRounds.flat()], 'new 1': freshNeeds, 'new 2': secondFreshNeeds })
     : Object.fromEntries(Array.from({ length: repeats }, (_, run) => [`fixed, run ${run + 1}`, few]))
   const results: Record<string, { rules: Score; joined: Score; calls: number; noAnswer: number; usd?: number }> = {}
   for (const [name, cases] of Object.entries(sets)) {

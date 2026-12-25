@@ -95,6 +95,27 @@ test.describe('an offer', () => {
     await expect(page.getByText('The model could not read this')).toHaveCount(0)
   })
 
+  test('a number of rooms in doubt stays open and is not turned into one', async ({ page }) => {
+    await fakeApi(page, 'read-offer', { body: { ...answer({ ...filled, capability: 'room', quantity: null }), questions: [{ field: 'quantity', code: 'several', found: ['2', '3'] }] } })
+    await page.goto('/give')
+    await box(page).fill('We have 2 rooms in Taipei, or 3 rooms on weekends, ready in two weeks.')
+    await read(page).click()
+    await expect(page.locator('.confirm')).toContainText(/2.*3/)
+    await expect(page.getByLabel('How many')).toHaveValue('')
+    await expect(page.getByLabel('How many')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  test('when the model doubts that the offer stands, the person is asked first and then sees what the rules read', async ({ page }) => {
+    await fakeApi(page, 'read-offer', { body: { ...answer({ capability: null, quantity: null, country: null, readyInDays: null }), questions: [{ field: 'capability', code: 'not-current' }] } })
+    await page.goto('/give')
+    await box(page).fill(text)
+    await read(page).click()
+    await expect(page.getByRole('heading', { name: 'Can you still give this?' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Offer this' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Yes, we still can' }).click()
+    await expect(page.getByLabel('How many')).toHaveValue('40')
+  })
+
   test('waiting is shown and can be cancelled', async ({ page }) => {
     await fakeApi(page, 'read-offer', { delayMs: 8000, body: answer(filled) })
     await page.goto('/give')
@@ -149,6 +170,19 @@ test.describe('a request', () => {
     await expect.poll(async () => Object.values((await savedState(page)).asks ?? {}).map(ask => ask.withRules)).toEqual([true])
   })
 
+  test('when the model doubts that the request stands, the person is asked first and then sees what the rules read', async ({ page }) => {
+    const empty = { country: null, city: null, people: null, audience: null, by: null, hours: null, languages: [], power: null, internet: null, items: [] }
+    await fakeApi(page, 'read-need', { body: { mode: 'model', model, reading: { form: empty, issues: [{ field: 'items', code: 'not-own' }], quotes: {}, byRules: [] } } })
+    await page.goto('/ask')
+    await box(page).fill(words)
+    await page.getByRole('button', { name: 'Find the gaps' }).click()
+    const panel = page.locator('.ask-panel')
+    await expect(panel.getByRole('heading')).toHaveText('Is this your own request, or did you hear about it?')
+    await expect(page.locator('.read-tiles')).not.toContainText('Kisumu')
+    await panel.getByRole('button', { name: 'It is ours' }).click()
+    await expect(page.locator('.read-tiles')).toContainText('Kisumu')
+  })
+
   test('contact details and offers never leave the browser', async ({ page }) => {
     const posts = await fakeApi(page, 'read-need', { body: { mode: 'model', model, reading } })
     await page.goto('/ask')
@@ -183,6 +217,29 @@ test.describe('a request', () => {
     await expect(box(page)).toHaveValue(words)
   })
 })
+
+// The words may only leave when the notice was on the page at the moment of the press.
+for (const [endpoint, path, button, field] of [['read-need', '/', 'Find the gaps', 'What do you need?'], ['read-offer', '/give', 'Fill it in for me', 'We can give']] as const) {
+  test(`${endpoint}: a model that answers after the press gets nothing, and the rules read`, async ({ page }) => {
+    const posts: string[] = []
+    let answerGet = () => {}
+    const late = new Promise<void>(resolve => { answerGet = resolve })
+    await page.route(`**/api/${endpoint}`, async route => {
+      if (route.request().method() === 'POST') { posts.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }) }
+      await late
+      return route.fulfill({ json: { model } })
+    })
+    await page.goto(path)
+    await page.getByRole('textbox', { name: field }).fill(endpoint === 'read-need' ? example('abroad').text.en : text)
+    await expect(page.getByText(/OpenAI/)).toHaveCount(0)
+    await page.getByRole('button', { name: button }).click()
+    answerGet()
+    await expect(page.getByText('Read by built-in rules')).toBeVisible()
+    await expect(page.getByText('The model could not read this')).toHaveCount(0)
+    await page.waitForTimeout(500)
+    expect(posts).toEqual([])
+  })
+}
 
 for (const lang of ['en', 'zh'] as const) {
   test(`axe 390 ${lang}: a model is on, waiting and answered`, async ({ page }) => {

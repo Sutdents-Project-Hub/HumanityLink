@@ -20,7 +20,11 @@ export interface OfferDraft { form: OfferForm; questions: OfferQuestion[]; perso
  * What a reader found in someone's own words, and the words each value came from. `unused` is what they mention and the card does not hold.
  * After a model read them, `byRules` names the values that came from the built-in rules alone.
  */
-export interface NeedDraft { form: NeedForm; issues: NeedIssue[]; quotes: Quotes; unused?: Unused; byRules?: string[] }
+export interface NeedDraft {
+  form: NeedForm; issues: NeedIssue[]; quotes: Quotes; unused?: Unused; byRules?: string[]
+  /** What the rules read, while a model doubts that the request still stands. It comes back when the person says it does. */
+  held?: NeedDraft
+}
 export interface SiteFacts { zone: string; voltage: number; plugs: string[]; referenceCity: string; severalZones: boolean }
 
 /** Everything the interface asks of the planner. All of it runs in a Web Worker. */
