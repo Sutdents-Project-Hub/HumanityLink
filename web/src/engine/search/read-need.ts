@@ -80,6 +80,8 @@ const otherPlace = /校區|[本分總]校|分[部會]|總[部會]|據點|村|部
 const countElsewhere = rx(`(?:(?<han>[^\\d。;!?\\n]{0,24}?)(?<n1>${number})\\s*[個位名](?=\\s*(?:[,.。;!?]|$|左右|在|也|來))|(?:[,;.]|(?<![a-z])(?:and|but|while|whereas|plus))(?<en>[a-z', ]{0,50}? )(?<n2>(?!one(?![a-z]))${number})(?: more| others)?(?=\\s*(?:[.,;!)]|$)| (?:are |is |come |go )?(?:in|at|from|to(?! \\d)|near) (?<tail>[^,.;!?\\d]{0,40})))`)
 const notPeople = /筆電|電腦|投影機|螢幕|轉接|變壓|發電機|老師|教師|講師|志工|教室|場地|請假|缺席|其中|裡面|每|平均|一[班組梯場批次]|星期|禮拜|月|(?<![a-z])(?:laptops?|computers?|projectors?|screens?|adapt[eo]rs?|teachers?|volunteers?|rooms?|ages?|aged|between|from|until|grades?|years?|costs?|need|needs|want|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?![a-z])/iu
 
+const turnedOut = rx(`(?:(?<![a-z])(?:thought|expected|planned|hoped|assumed|supposed|were told|counted on)(?![a-z])|以為|預計|預期|原本|本來|原先|估計|打算)[^.。;!?\\n]{0,30}?(?<a>${number})[^;!?\\n]{0,30}?(?:(?<![a-z])(?:turn(?:ed|s) out|in the end|in fact|in reality|ended up|actually|but)(?![a-z])|結果|最後|後來|實際|其實|但)[^.。;!?\\n]{0,24}?(?<b>${number})`)
+
 const learnVerb = '(?:want|wants|wanting|would like|hope|hopes|wish|eager|ready|need|needs) to (?:learn|study)|to learn too|(?:想要?|希望|想要能|要)(?:學|学|上(?!網課|線上|遠距).{1,6}課)'
 
 export function readPeople(text: string): Values<number> & { learners: boolean; places: { start: number; end: number }[] } {
@@ -133,6 +135,12 @@ export function readPeople(text: string): Values<number> & { learners: boolean; 
   if (/attend|join|com(?:e|ing)|tak(?:e|ing) part|participat|sign(?:ed)? up|參加|報名|出席|會來/iu.test(text)) for (const hit of text.matchAll(rx(`(${number}) (?:of (?:them|these|us) )?(?:will |are |can |want to |would |have |of )*(?:attend(?:ing)?|join(?:ing)?|com(?:e|ing)|tak(?:e|ing) part|participat(?:e|ing)|sign(?:ed)? up)(?![a-z])|(?:參加|報名|出席|會來)的?(?:人|學生)?(?:是|有|只有|共)?\\s*(${number})\\s*[個位名人]`))) {
     const value = toNumber(hit[1] ?? hit[2])
     if (values.some(count => count !== value)) flag('several', hit[0])
+  }
+  // "We thought 25 people, it turned out to be 17" and 原本以為有 25 個人，結果是 17 個 give two numbers, and the last one is the real one.
+  for (const hit of text.matchAll(turnedOut)) {
+    const { a, b } = hit.groups!
+    const rest = text.slice(hit.index + hit[0].length)
+    if (values.includes(toNumber(a)) && toNumber(b) !== toNumber(a) && ![countsGoods, countsDays, countsHours].some(pattern => pattern.test(rest))) issue ??= { field: 'people', code: 'several', found: [b, a] }
   }
   // 15 位媽媽想學中文 and "14 of us want to learn": whoever wants to learn is counted, whatever they are called.
   for (const hit of text.matchAll(rx(`(${number})\\s*[位名個](?![月小星禮])[^,.。;!?\\d]{0,8}?(?:想要?|希望|要)(?:來|能)?(?:學|上[^,.。;!?]{1,6}課)|(${number}) of us(?![a-z])`))) {
@@ -234,11 +242,11 @@ const anyDate = `(?:${dateSource.replace(/\(\?<\w+>/gu, '(?:')})`
 /** "The 30th", 30日. 30日內 is a number of days. */
 const loneDay = `(?:the )?\\d{1,2}(?:st|nd|rd|th)(?![a-z])|(?:${zhNumber})\\s*[日號](?!\\s*[之以]?[內后後])`
 const someWeekday = '(?:(?:next |this |the )*(?:mon|tues|wednes|thurs|fri|satur|sun)day|next (?:week|month))(?![a-z])|(?:[這本下]個?)?(?:[週周]|星期|禮拜)[一二三四五六日天末]|下個?(?:月|星期|禮拜)|下[週周]'
-const inclusiveBefore = /(?:\b(?:by|(?:wait|open|applications?|apply)(?: open)? (?:until|till)|no later than|not later than|on or before|deadline(?: is|:)?|due(?: on| by)?|latest|(?:to|we|must|should|will|classes|lessons|training) (?:start|begin)(?: on)?|starting(?: on)?|needed on)(?: the)?|最晚|最遲|截止日?[是為:]?|期限[是為:]?|(?:等|最晚|最遲|期限|截止)到)\s*$/iu
+const inclusiveBefore = /(?:\b(?:by|(?:wait|open|applications?|apply)(?: open)? (?:until|till)|no later than|not later than|on or before|deadline(?: is|:)?|due(?: on| by)?|latest|(?:to|we|must|should|will|classes|lessons|training) (?:start|begin)(?: on)?|starting(?: on)?|needed on)(?: the)?|最晚|最遲|最慢|截止日?[是為:]?|期限[是為:]?|(?:等|最晚|最遲|期限|截止)到)\s*$/iu
 /** "Until 5 February" may be when something ends or when it first can happen. */
 const untilBefore = /(?:(?<![a-z])(?:until|till)(?: the)?|到)\s*$/iu
 const strictBefore = /\b(?:before|ahead of|prior to)(?: the)?\s*$/iu
-const lowerBound = /\b(?:after|since|not until|not before|no earlier than|earliest|only from|available from|from)(?: the)?\s*$/iu
+const lowerBound = /\b(?:after|since|not until|not before|no earlier than|earliest|only from|available from|from)(?: the)?\s*$|最[早快]\s*$/iu
 
 /** A day before which something must not happen, or cannot. It is no last day. */
 const notBefore = /(?:(?:n't|not|never|cannot|no one|nobody|closed|away|unavailable|busy|shut|on holiday|on vacation|avoid|too early)(?![a-z])[^.;!?]{0,60}|(?<![a-z])not )$/iu
@@ -272,11 +280,11 @@ export function readDeadline(text: string, today: string): Values<string> {
     const before = text.slice(0, hit.index)
     // 1/8（五）前
     const after = text.slice(hit.index + hit[0].length).replace(/^\s*\((?:[週周]|星期)?[一二三四五六日天]\)/u, '')
-    const later = /^\s*(?:之後|以後|後|起|onwards|or later)/iu.test(after) || (lowerBound.test(before) && !inclusiveBefore.test(before.replace(/not until\s*$/iu, '')))
+    const later = /^\s*(?:之後|以後|後|起|onwards|or later|at the earliest)/iu.test(after) || (lowerBound.test(before) && !inclusiveBefore.test(before.replace(/not until\s*$/iu, '')))
     // "A week before 20 January" is not the day before it.
     if (/(?:days?|weeks?|months?|fortnight) (?:before|ahead of|prior to)(?: the)?\s*$/iu.test(before) || /^\s*(?:之|以)?前\s*(?:\d+|[一二兩三四五六七八九十]+|幾)\s*個?(?:天|日|週|周|星期|禮拜|月)/u.test(after)) { flag('unclear', `${/\S+ \S+ \S+\s*$/.exec(before)?.[0] ?? ''}${hit[0]}`); continue }
     const strict = strictBefore.test(before) && !/on or before(?: the)?\s*$/iu.test(before) || /^\s*(?:之前|前)/u.test(after)
-    const inclusive = inclusiveBefore.test(before) || /^\s*(?:以前|以內|截止|為止|(?:就|要|想)?(?:開始|開課|要用|要到|需要|到貨|送到|抵達|到達))/u.test(after)
+    const inclusive = inclusiveBefore.test(before) || /^\s*(?:at the latest|以前|以內|截止|為止|(?:就|要|想)?(?:開始|開課|要用|要到|需要|到貨|送到|抵達|到達))/u.test(after)
     // "It ended before 5 March last year" is history.
     if (/(?:去年|前年|上次|上一次|曾經|last (?:year|time)|previously)[^.。!?\n]*$/iu.test(before)) continue
     const clause = /[^.。;!?\n]*$/u.exec(before)![0].replace(/^.*(?:,|(?<![a-z])(?:but|so|and)(?![a-z]))(?=[^,]*$)/iu, '')
@@ -577,6 +585,8 @@ const blurs = ['doubt', 'part', 'time', 'corrected'] as const
 /** "The office has wifi, our classroom has none": the yes is about another place. */
 const noneHere = /(?<![a-z])(?:has|have|got|with) (?:none|nothing)(?![a-z])|(?<![a-z])(?:do|does)(?:n't| not)(?: have (?:any|it|one|that))?\s*(?:[.,;!]|$)|(?:教室|學校|中心|社區|這裡|這邊|我們|村裡|村子)(?:這邊|這裡|裡)?(?:則|卻|就|完全|都|還)*(?:沒有|沒)(?=[,.。;!]|$)/iu
 const institution = /(?<![a-z])(?:schools?|classrooms?|cent(?:er|re)s?|librar(?:y|ies)|clinics?|clubs?|halls?|church|shelters?|office)(?![a-z])|學校|教室|中心|圖書館|診所|社團|教會|國小|國中|高中|辦公室/iu
+/** "It is not that we lack power" and 不是沒有電 deny a lack. That is no plain yes. */
+const deniedLack = /(?:n't|(?<![a-z])(?:not|never))(?![a-z])[^,.;!?]{0,24}(?<![a-z])(?:lack|without|missing|no)(?![a-z])|(?:不是|並非|不會|不算|不能說)(?:說|完全|真的|都|我們)*(?:沒|缺)/iu
 const steady = /^\s*(?:supply |connection |access )?(?:is|are|works?|很|都|也|是)?\s*(?:very |quite |totally )?(?:fine|ok(?:ay)?|good|reliable|stable|available|working|well|fast|穩定|沒問題|正常|很快|好的(?=[,.。;!]|$))/iu
 
 /** The kinds of help these words name, with the count beside each. "Laptop chargers" name none. */
@@ -857,7 +867,7 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       const share = !wants && holdsBack(segment, 'part')
       // 鄰居同意的話，我們有網路: not theirs to count on yet.
       const depends = !wants && conditional(clausesOf, pieceAt(clausesOf, event.start))
-      if (lacksGood || only || share || depends || taken || flickers.test(after) || told || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
+      if (lacksGood || only || share || depends || stance === 'lack' && deniedLack.test(segment) || taken || flickers.test(after) || told || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
         status[thing].push((taken ? text.slice(event.start, later.end) : told ? event.text + rest : segment).trim().slice(0, 60))
         continue
       }

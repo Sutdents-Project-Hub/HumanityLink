@@ -36,5 +36,7 @@ test.each([
   `${en} We need 4 laptops within 3 weeks, for 2 hours a day, 3 times a week.`, `${en} We need 4 laptops at 12 Main Street, 2 km from the station.`, `${en} We need 4 laptops for 3 classes in 2 villages.`, `${en} We need 4 laptops. The project has 5 members and 3 goats.`,
   `${en} We speak 3 languages and need 4 laptops by 24 January, from 9 to 12 every weekend.`, `${en} We need 4 laptops for our interesting projects. The teacher teaches in grade 6.`, `${en} We need 4 laptops with 16 GB, 220 volts, 500 dollars at most.`,
   `${en} We need 4 laptops. The Computa Trainar School helps us.`, `${en} We need 4 laptops, the 14 people share 2 rooms.`,
-  `${zh}需要8台筆電，每週3次，一次2個小時。`, `${zh}需要8台筆電，投影片我們自己做。`, `${zh}需要8台筆電，給3個班用。`, `${zh}需要8台筆電，我們有兩條狗。`, `${zh}需要8台筆電，多兩台少兩台都行。`,
+  `${zh}需要8台筆電，每週3次，一次2個小時。`, `${zh}需要8台筆電，投影片我們自己做。`, `${zh}需要8台筆電，給3個班用。`, `${zh}需要8台筆電，我們有兩條狗。`, `${zh}需要8台筆電，多兩台少兩台都行。`, `${zh}需要8台筆電，充電方便就好。`, `${en} We need 4 laptops, between 10 and 13 h.`,
 ])('ordinary words are not questioned: %s', text => expect(read(text).left).toEqual([]))
+
+it('lists a second count without the words behind it', () => expect(read(`${zh}需要8台筆電，一次給 5 台充電方便。`).left).toEqual(['5 台']))

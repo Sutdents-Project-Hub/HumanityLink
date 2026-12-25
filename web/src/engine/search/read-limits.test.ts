@@ -186,3 +186,16 @@ describe('something there is a way to get is not missing', () => {
     [`${zh}沒有網路、投影機。`, { laptop: 8, screen: null }, []], [`${zh}沒有網路，也沒有投影機。`, { laptop: 8, screen: null }, []], [`${en} We have no internet, projector or room.`, { laptop: 8, screen: null }, ['room']],
   ])('a "no" stops where the next thing has its own verb: %s', (text, items, also) => { expect(read(text)).toMatchObject({ internet: false, items, also }); expect(read(text).items).toEqual(items) })
 })
+
+describe('a no, a doubt or a second number that reaches further than one word', () => {
+  test.each([
+    ['不是每間教室都有電。需要 5 台筆電。', 'power'], ['並不是所有教室都有網路。需要 5 台筆電。', 'internet'], ['不一定有網路。需要 5 台筆電。', 'internet'], ['不是沒有電，是插座壞了。需要 5 台筆電。', 'power'],
+    ['Not every classroom has power. We need 5 laptops.', 'power'], ["We don't always have internet. We need 5 laptops.", 'internet'], ['It is not that we lack power, the sockets are broken. We need 5 laptops.', 'power'], ['We are not without internet. We need 5 laptops.', 'internet'],
+  ])('is asked about: %s', (text, field) => expect(read(text)).toMatchObject({ [field]: null, asks: { [field]: { code: 'unclear' } } }))
+  test.each([['每間教室都有電。需要 5 台筆電。', true], ['Every classroom has power. We need 5 laptops.', true], ['We do not have power or internet. We need 5 laptops.', false]])('a plain one is not: %s', (text, power) => expect(read(text).power).toBe(power))
+  test.each([
+    ['We thought 25 people, it turned out to be 17. We need 4 laptops.', ['17', '25']], ['We planned for 30 kids, in the end it is 22. We need 4 laptops.', ['22', '30']], ['原本以為有 25 個人，結果是 17 個。需要 4 台筆電。', ['17', '25']], ['預計 30 個孩子，最後只有 22 個。需要 4 台筆電。', ['22', '30']],
+  ])('asks how many came, not how many were expected: %s', (text, found) => expect(read(text)).toMatchObject({ people: null, asks: { people: { code: 'several', found } } }))
+  test.each([['We expect 25 people. We need 4 laptops.', 25], ['預計 30 個孩子參加，需要 4 台筆電。', 30], ['We planned for 30 kids, but in the end we need 22 laptops.', 30]])('an expected number alone is the number: %s', (text, people) => expect(read(text).people).toBe(people))
+  test.each(['5 laptops by 1 February at the earliest and 20 February at the latest.', '最快 2 月 1 日，最慢 2 月 20 日，要 5 台筆電。', '最早 2 月 1 日，最晚 2 月 20 日，要 5 台筆電。'])('the earliest day is no last day: %s', text => expect(read(text).by).toBe('2027-02-20'))
+})
