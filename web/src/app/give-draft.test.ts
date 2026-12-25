@@ -72,6 +72,10 @@ describe('where help can be sent', () => {
     '可以寄到國外，三天內寄出', '國外也能寄，沒問題', '可寄送海外，但不能寄液體', '可以從台灣寄到海外', '國內外都可以寄',
   ])('takes a plain yes as a yes: %s', words => { expect(saysAbroad(words)).toBe(true); expect(reach(words)).toBe(all.join()) })
 
+  test.each(['We ship abroad, but not batteries. 6 laptops in Taipei.', 'We can ship to Kenya, but not anything with a battery.', 'We ship worldwide, except batteries', '可以寄國外，但電池類的不能寄。', '可以寄肯亞，不過有電池的不行'])(
+    'leaves it open when the laptops may be ruled out: %s', words => expect(reach(words)).toBe(''))
+  it('takes the state of the batteries for no limit on delivery', () => expect(reach('6 laptops, the batteries are not new. We ship to Kenya.')).toBe('KEN'))
+
   describe('a condition somebody else has to meet', () => {
     test.each([
       'We can ship to Colombia only if the school pays.', 'If a sponsor pays, we can ship to Colombia.', 'We only ship to Colombia, provided someone covers the postage.', 'We can ship to Colombia. Only if the school pays, though.',

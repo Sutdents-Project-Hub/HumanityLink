@@ -58,8 +58,10 @@ const asExample = /\b(?:such as|like|including|for example|e\.g|even)\b|例如|�
 const region = /\b(?:africa|asia|europe|eu|americas?|middle east|pacific|oceania|caribbean|scandinavia|regions?|continents?|neighbou?ring|nearby|zones?|war|some places|certain places)\b|(?:非|亞|歐|美|大洋)洲|中東|東南亞|東北亞|歐盟|戰區|鄰近|附近|周邊|地區|某些地方|有些地方/iu
 const trouble = /\b(?:trouble|problems?|issues?|difficult|hard|delay(?:s|ed)?|risky|stuck)\b|麻煩|困難|很難|卡關|退回/iu
 const agreed = /\b(?:fine|ok(?:ay)?|possible|welcome|works?|easy|really|too|also|no problem)\b|可以|[也都](?:行|能|可)|沒問題/iu
-/** "Not liquids" is about what is in the parcel. */
-const contents = /\b(?:liquids?|batter(?:y|ies)|food|furniture|desks?|chairs?|projectors?|printers?|on (?:week|sun|satur)\w+)\b|液體|電池|食物|食品|家具|桌椅|投影機|印表機/iu
+/** "Not liquids" is about other parcels. */
+const contents = /\b(?:liquids?|food|furniture|desks?|chairs?|projectors?|printers?|on (?:week|sun|satur)\w+)\b|液體|食物|食品|家具|桌椅|投影機|印表機/iu
+/** "Abroad, but not batteries" may rule out the laptops. */
+const powered = /\bbatter(?:y|ies)\b|電池/iu
 
 interface Reach { abroad?: boolean; only?: string[]; except: string[] }
 /**
@@ -78,7 +80,8 @@ function shippingIn(input: string): Reach {
   let speaking = false
   /** What a list of names goes on with: "not to Colombia, Kenya or Malawi", "abroad: Kenya, Malawi". */
   let list: 'allowed' | 'except' | undefined
-  for (const [index, { text: piece, start, end }] of split.entries()) {
+  for (const [index, { text: piece, start, end, opening }] of split.entries()) {
+    if (speaking && opening === 'pause' && powered.test(piece) && holdsBack(piece, 'denied', 'part')) { open = true; continue }
     const places = findPlaces(piece)
     const ships = new RegExp(sending, 'iu').test(piece)
     const far = shipping.test(piece)
