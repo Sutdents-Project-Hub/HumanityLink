@@ -211,9 +211,10 @@ export function live(input: string, kind: Kind): Live {
         const lead = source.slice(own.start, hit.index)
         reason({ start: ownVoice.test(lead) ? hit.index : own.start, end: next?.start ?? Math.max(own.end, sentence.end) })
       } else {
-        reason(rule.reach === 'sentence' ? { start: Math.min(own.start, within(parts.sentences, hit.index).start), end: Math.max(own.end, within(parts.sentences, last).end) } : own)
-        // "Those 6 laptops were collected" speaks for itself. "All collected" speaks of what came before.
-        const rest = source.slice(own.start, hit.index) + ' ' + source.slice(last + 1, own.end)
+        const span = rule.reach === 'sentence' ? { start: Math.min(own.start, within(parts.sentences, hit.index).start), end: Math.max(own.end, within(parts.sentences, last).end) } : own
+        reason(span)
+        // "Those 6 laptops were collected" and "if they agree, we have internet" speak for themselves. "All collected" speaks of what came before.
+        const rest = source.slice(span.start, hit.index) + ' ' + source.slice(last + 1, span.end)
         if (!nouns.test(rest) || /^(?:the|our|my|this|that) (?:need|request|offer|order|appeal|post)/i.test(hit[0])) for (const clause of parts.clauses) if (clause.end <= own.start && stated(clause)) reason(clause)
       }
     }

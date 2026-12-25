@@ -9,9 +9,10 @@ import { personalDetails } from './personal.js'
 import { openEnded, partlyWorking, sentences, within } from './offer-text.js'
 import type { Unused } from './need-units.js'
 import { accessory as accessoryWords, accessoryHan } from './offer-things.js'
-import { holdsBack, names, pieceAt, pieces, remarks } from './reserve.js'
+import { conditional, holdsBack, names, pieceAt, pieces, remarks } from './reserve.js'
 import { askedForNothing, isOwnRoom, unusedIn, type Mention, type Named } from './mentioned.js'
 import { live, without, type Voided } from './standing.js'
+import { toTraditional } from './characters.js'
 
 export { personalDetails }
 
@@ -825,7 +826,9 @@ function readItems(text: string, people: ReturnType<typeof readPeople>, hasConte
       const told = wants && !events.some(other => 'cue' in other && other.cue === 'need' && other.start >= from && other.end <= event.start) && (shaky.test(rest) || holdsBack(rest, 'denied', 'past', 'only'))
       // "No electricity in two of the villages" says nothing about the whole.
       const share = !wants && holdsBack(segment, 'part')
-      if (lacksGood || only || share || taken || flickers.test(after) || told || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
+      // 鄰居同意的話，我們有網路: not theirs to count on yet.
+      const depends = !wants && conditional(clausesOf, pieceAt(clausesOf, event.start))
+      if (lacksGood || only || share || depends || taken || flickers.test(after) || told || (!wants && shaky.test(segment)) || ((['have', 'none'].includes(stance) || answer !== undefined) && holdsBack(segment, 'past', 'doubt', 'corrected'))) {
         status[thing].push((taken ? text.slice(event.start, later.end) : told ? event.text + rest : segment).trim().slice(0, 60))
         continue
       }
@@ -1080,6 +1083,20 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
     return finishReading(emptyNeedForm(), [{ field: 'items', code: first?.code ?? 'not-current', found: [first?.found ?? refused[0]] }], today)
   }
   // What was cancelled or met is over, but it still tells where the people are.
+  // "We have internet if the neighbours agree" and "if they agree, we also need a projector" are taken out. They still say that nobody
+  // can count on the internet yet, and what may be wanted. Both are for the person to settle.
+  const named: Named = { text, words: spelled, mentions, extras }
+  for (const { start, end } of voided.filter(part => part.code === 'not-current')) {
+    const words = toTraditional(spelled.slice(start, end))
+    const clauses = pieces(words)
+    const said = readItems(words, people, false)
+    for (const issue of said.issues) if ((issue.field === 'power' && power === null || issue.field === 'internet' && internet === null) && !itemIssues.some(({ field }) => field === issue.field)) itemIssues.push(issue)
+    if (!clauses.some((_, index) => conditional(clauses, index))) continue
+    const moved = <T extends { start: number; end: number }>(spans: T[]) => spans.map(span => ({ ...span, start: span.start + start, end: span.end + start }))
+    named.text = named.text.slice(0, start) + words + named.text.slice(end)
+    named.mentions = [...named.mentions, ...moved(said.mentions)]
+    named.extras = [...named.extras, ...moved(said.extras)]
+  }
   const place = readPlace(without(spelled, voided.filter(part => part.code !== 'not-current' || findPlaces(text).length > 0)))
   const form: NeedForm = {
     country: agreed('country', place.country, issues),
@@ -1090,5 +1107,5 @@ export function readNeed(input: unknown, options: { today?: string } = {}): Need
     hours: agreed('hours', rehoured(text), issues, ([start, end]) => `${start}:00–${end}:00`),
     languages: relearned(text, issues), power, internet, items,
   }
-  return finishReading(form, [...issues, ...itemIssues], today, { text, words: spelled, mentions, extras })
+  return finishReading(form, [...issues, ...itemIssues], today, named)
 }

@@ -172,6 +172,7 @@ export function remarks(text: string, end: number, own: Subject[], list = pieces
   const rest = list.slice(pieceAt(list, Math.max(0, end - 1)) + 1)
   for (const [index, piece] of rest.entries()) {
     if (lead.test(piece.text)) { waiting += ` ${piece.text}`; continue }
+    if (!about(piece, own) && aboutPeoplesTime(piece.text)) break
     const mine = about(piece, own)
     if (mine && request.test(piece.text) && !improvement.test(piece.text)) break
     if (!mine) {

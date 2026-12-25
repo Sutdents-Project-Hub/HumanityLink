@@ -192,6 +192,16 @@ describe('a second thing in the same request', () => {
   })
 })
 
+describe('a condition on one thing', () => {
+  test.each([
+    ['We are 12 adults in Kisumu, Kenya, within 4 weeks. We need 5 laptops. If the school agrees, we also need 3 projectors.', { laptop: 5 }, [{ capability: 'screen', found: ['3'] }]],
+    ['We are 12 adults in Kisumu, Kenya, within 4 weeks. We need 5 laptops if the board approves. We also need a teacher.', { teaching: null }, [{ capability: 'laptop', found: ['5'] }]],
+    ['我們在肯亞基蘇木，有15個大人，30天內需要8台筆電。如果學校同意，還要一間教室。', { laptop: 8 }, [{ capability: 'room', found: ['1'] }]],
+    ['We are 12 adults in Kisumu, Kenya, within 4 weeks. We need 5 laptops. We no longer need the projector.', { laptop: 5 }, []],
+  ])('leaves the rest of the request, and hands that one back: %s', (text, items, left) => { expect(card(text)).toMatchObject({ items, unused: { items: left } }) })
+  test.each(['We need 5 laptops for 12 adults in Kisumu. Only if the board approves.', '我們在基蘇木需要8台筆電。如果董事會同意才需要。'])('holds the whole request when nothing else is named: %s', text => expect(card(text).items).toEqual({}))
+})
+
 describe('counts nobody used', () => {
   test.each([
     ['We are 3 teachers in Lilongwe with 60 pupils. Could we get 10 laptops?', ['3 teachers']],

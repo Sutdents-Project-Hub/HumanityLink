@@ -106,6 +106,8 @@ test.each([
   ['power', `${en} We have power, except on Fridays.`], ['power', `${en} There is electricity but it goes off a lot.`], ['power', `${en} Power is on only from 6 to 9 pm.`],
   ['internet', `${en} We need 3 laptops. We have wifi, though not in the classroom.`], ['internet', `${en} We used to have internet.`], ['internet', `${en} We have electricity and wifi. Neither works after 6pm.`],
   ['power', `${zh}有電，下雨就會停。`], ['power', `${zh}電一天只來兩小時。`], ['internet', `${zh}有網路但要錢。`], ['internet', `${zh}有網路，但教室收不到。`], ['power', `${zh}学校有电，但是白天不能用。`], ['power', `${zh}有電，也有網路，但都不穩。`],
+  ['power', `${en} We have power and internet. It only works on weekends.`], ['internet', `${en} We have internet, but only on weekends.`], ['power', `${zh}有電，只有週末才有。`],
+  ['internet', `${en} We need 3 laptops. If the neighbours agree, we have internet.`], ['internet', `${zh}鄰居同意的話，我們有網路。`], ['power', `${zh}如果發電機沒壞，我們有電。`],
 ] as const)('asks about %s that is stopped, limited or shared: %s', (field, text) => {
   const { form, issues } = read(text)
   expect(form[field]).toBeNull()
@@ -115,6 +117,8 @@ test.each([
 test.each([
   [`${en} We have electricity and wifi, both work well.`, true, true], [`${en} We have power now. The roof is broken.`, true, null], [`${en} There is power, no problem with that.`, true, null], [`${en} We have no internet, but we do have power.`, true, false],
   [`${zh}有電有網路，學生週末不能來。`, true, true], [`${zh}有電，隨時可以用。`, true, null], [`${zh}有電，但沒有教室。`, true, null], [`${zh}沒有網路，但有電。`, true, false],
+  [`${en} We have power and internet. Only weekends work for us.`, true, true], [`${en} We have power and internet, only weekends work for us.`, true, true], [`${zh}有電和網路。只有週末大家能來。`, true, true], [`${zh}有電，平日大家要上班。`, true, null],
+  [`${en} If you can help, we have power and internet.`, true, true], [`${zh}如果可以，需要 5 台筆電，有電。`, true, null],
 ])('takes a plain statement about power and internet: %s', (text, power, internet) => expect(read(text).form).toMatchObject({ power, internet }))
 
 test.each([
