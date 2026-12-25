@@ -1,7 +1,7 @@
 import type { Capability } from '../engine'
 import { findPlaces } from '../engine/knowledge/gazetteer'
 import { toTraditional } from '../engine/search/characters'
-import { holdsBack, pieceAt, pieces, plainly, remarks } from '../engine/search/reserve'
+import { conditional, holdsBack, pieceAt, pieces, plainly, remarks, statement } from '../engine/search/reserve'
 
 /** Words that turned out to be an offer, handed from the ask page to the give page once. */
 let words = ''
@@ -34,7 +34,7 @@ const elsewise = /\b(?:was|were|book(?:ing)?|register|sign up|enrol+|apply|pay|o
 /** Days say when, not whether. */
 const someDays = /\b(?:on |every )*(?:week(?:end|day)s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:morn|even)ings?|afternoons?|nights?)\b|平日|週末|假日|(?:[週周]|星期|禮拜)[一二三四五六日天]|每[天日週]|早上|上午|下午|晚上/giu
 /** Sending is on condition that somebody else pays. */
-const atCost = /對方|到付|自付|你們?(?:要|需)?[出付]|收件|\b(?:you|they|recipients?|receivers?|schools?) (?:must |would |will |need to |have to |can )?(?:pays?|covers?)\b|\bpaid by\b|\bat your\b/iu
+const atCost = /(?:對方|你們?|學校|收件|受贈|需求方|單位)[^,，。;；]{0,6}(?:付|出(?!發)|負擔|支付)|到付|自付|自行負擔|對方|收件|\b(?:you|they|recipients?|receivers?|(?:the )?schools?|partners?|somebody|someone) (?:must |would |will |should |needs? to |ha(?:ve|s) to |can )?(?:pays?|covers?)\b|\bpaid by\b|\bat your\b/iu
 const spelled = (input: string) => toTraditional(input.normalize('NFKC'))
 
 export function saysOnline(input: string): boolean | undefined {
@@ -43,7 +43,7 @@ export function saysOnline(input: string): boolean | undefined {
   const method = new RegExp(distance, 'iu')
   if (inPersonOnly.test(text) || list.some(piece => holdsBack(piece.text, 'denied') && method.test(piece.text))) return false
   // "Online lessons, but only sometimes" is no plain yes. The person ticks the box.
-  return list.some(piece => lessonsOnline.test(piece.text) && !elsewise.test(piece.text) && !holdsBack((piece.text + remarks(text, piece.end, ['lesson'], list).text).replace(someDays, ' ').replace(onlyOnline, ' '))) || undefined
+  return list.some((piece, index) => lessonsOnline.test(piece.text) && !elsewise.test(piece.text) && !conditional(list, index) && !holdsBack((piece.text + remarks(text, piece.end, ['lesson'], list).text).replace(someDays, ' ').replace(onlyOnline, ' '))) || undefined
 }
 
 // ---------------------------------------------------------------- where it can go
@@ -66,7 +66,6 @@ interface Reach { abroad?: boolean; only?: string[]; except: string[] }
  * Where goods can be sent, as far as the words settle it. Countries that are ruled out are named. A condition, a doubt or a limit
  * that names no country we know leaves `abroad` empty, so the person chooses.
  */
-const condition = /\b(?:if|unless|(?:as|so) long as|provid(?:ed|ing)|assuming|on condition)\b|只要|除非|如果|要是|若是?|前提/iu
 const exempt = /\b(?:any|every)(?:where|place| ?country| ?countries)?\b[^,.;]{0,30}?\b(?:(?:that|which)(?: is| are)?n['’]?t|(?:that|which)(?: is| are)? not|not (?:on|under|in|at|affected))\b|(?:任何|所有|每個|各)[^,，。;；]{0,6}[沒没不非未][^,，。;；]{1,10}的(?:國家|地方|地區)/iu
 function shippingIn(input: string): Reach {
   const text = spelled(input)
@@ -77,10 +76,9 @@ function shippingIn(input: string): Reach {
   let allowed: string[] | undefined
   let [yes, no, open] = [false, false, false]
   let speaking = false
-  let limits = false
   /** What a list of names goes on with: "not to Colombia, Kenya or Malawi", "abroad: Kenya, Malawi". */
   let list: 'allowed' | 'except' | undefined
-  for (const { text: piece, start, end } of split) {
+  for (const [index, { text: piece, start, end }] of split.entries()) {
     const places = findPlaces(piece)
     const ships = new RegExp(sending, 'iu').test(piece)
     const far = shipping.test(piece)
@@ -97,8 +95,7 @@ function shippingIn(input: string): Reach {
     // A clause without its own verb goes on about delivery: "but not to Colombia", 哥倫比亞除外.
     const about = ships || (delivers && places.length > 0 && holdsBack(piece, 'denied')) || (speaking || everywhere) && (places.length > 0 || region.test(piece) || everywhere)
     speaking ||= ships
-    // 只要不是戰區，國外都可以寄: the limit comes first.
-    if (!about) { limits = new RegExp(`^\\s*(?:${condition.source})(?!.{0,2}需要)`, 'iu').test(words); continue }
+    if (!about) continue
     // "Customs in Malawi always give us trouble"
     if (places.length && trouble.test(words)) { open = true; continue }
     const targets = places.filter(place => !origin.test(piece.slice(0, place.start)) || inside.test(piece.slice(0, place.start)))
@@ -109,11 +106,15 @@ function shippingIn(input: string): Reach {
       if (targets.length) { except.push(...countries); list = 'except'; if (/(?:以外|之外|除了).*(?:的|都|其他)/u.test(piece) && ships) yes = true }
       else if (region.test(piece)) continue
       // "Anywhere, as long as it is not under sanctions" and 任何沒被制裁的國家 limit a yes. Nobody said no.
-      else if ((far || everywhere) && (condition.test(piece) || exempt.test(piece))) open = true
+      else if ((far || everywhere) && (conditional(split, index) || exempt.test(piece))) open = true
       else if (far || everywhere) no = true
       else if (ships && !contents.test(piece)) open = true
       continue
     }
+    // "Only if the school pays", 如果有人付錢，我們只寄肯亞: whether the condition is met is for the person to say.
+    const [, last] = statement(split, index)
+    const after = split[last + 1]?.text ?? ''
+    if (conditional(split, index) || atCost.test(after) && !findPlaces(after).length) { if (targets.length) except.push(...countries); else open = true; continue }
     const limited = only.test(words) || inside.test(piece)
     if (limited && targets.length) { list = 'allowed'; allowed = [...allowed ?? [], ...countries]; continue }
     if (region.test(piece) || (limited && !/^\s*\w*\s*$/u.test(piece)) || holdsBack(piece, 'doubt', 'past', 'part', 'time', 'corrected') || atCost.test(piece)) { open = true; continue }
@@ -125,7 +126,6 @@ function shippingIn(input: string): Reach {
       continue
     }
     yes ||= far
-    open ||= limits && far
     // "But only if it weighs under 5 kg". Clauses that name a place are judged on their own, and "nowhere else" repeats the limit.
     const later = remarks(body, end, ['shipping'], split).end
     if (split.some(next => next.start >= end && next.end <= later && !findPlaces(next.text).length && !region.test(next.text) && !contents.test(next.text) && !/\b(?:else|others?)\b|其[他它餘]/iu.test(next.text) && holdsBack(next.text, 'denied', 'doubt', 'past', 'part', 'time'))) open = true

@@ -71,6 +71,18 @@ describe('where help can be sent', () => {
     'If needed, we can ship abroad', '如果有需要，國外也可以寄',
     '可以寄到國外，三天內寄出', '國外也能寄，沒問題', '可寄送海外，但不能寄液體', '可以從台灣寄到海外', '國內外都可以寄',
   ])('takes a plain yes as a yes: %s', words => { expect(saysAbroad(words)).toBe(true); expect(reach(words)).toBe(all.join()) })
+
+  describe('a condition somebody else has to meet', () => {
+    test.each([
+      'We can ship to Colombia only if the school pays.', 'If a sponsor pays, we can ship to Colombia.', 'We only ship to Colombia, provided someone covers the postage.', 'We can ship to Colombia. Only if the school pays, though.',
+      'We can ship to Colombia, but only when the school has paid.', 'We can ship to Colombia and Kenya once our board approves.', 'Unless the school pays, we cannot ship to Colombia.',
+      '如果有人願意付錢，我們只寄哥倫比亞。', '有人付運費的話，可以寄到哥倫比亞。', '只寄哥倫比亞，前提是學校付運費。', '對方付錢我們才寄哥倫比亞。', '可以寄哥倫比亞和肯亞，但要有人出錢。', '可以寄國外，如果學校付運費。', '我們可以寄國外。前提是郵資由學校負擔。',
+    ])('ticks no country: %s', words => { expect(reach(words)).toBe(''); expect(saysAbroad(words)).toBeUndefined() })
+    test.each([
+      ['We can ship to Colombia.', 'COL'], ['We can ship to Colombia if needed.', 'COL'], ['If you need them there, we can ship to Colombia.', 'COL'], ['We can ship to Colombia, and we pay the postage.', 'COL'], ['We can ship to Kenya. We can ship to Colombia only if the school pays.', 'KEN'],
+      ['我們只要寄哥倫比亞就好。', 'COL'], ['有需要的話可以寄到哥倫比亞。', 'COL'], ['我們願意免費寄到哥倫比亞。', 'COL'],
+    ])('still ticks where a plain yes goes: %s', (words, countries) => expect(reach(words)).toBe(countries))
+  })
 })
 
 describe('teaching online is a way of teaching, not a thing', () => {
@@ -78,6 +90,7 @@ describe('teaching online is a way of teaching, not a thing', () => {
     '台北可以教20人，今天就能開始，使用線上教材，在教室授課。', 'We use online materials in class.', 'Our lessons use online videos, taught in our classroom', 'We teach online safety in person', 'Lesson videos are online', 'Book our class online',
     'We could maybe teach online', 'online teaching possible, but only sometimes', '用線上影片輔助教學，在教室上課', '教學影片放在線上', '線上報名，現場上課', '教大家線上購物', '以前有線上教課',
   ])('does not tick it: %s', words => expect(saysOnline(words)).toBeUndefined())
+  test.each(['If someone lends us a camera, we can teach online.', '如果有人借我們鏡頭，可以線上教學。'])('nor when it depends on somebody: %s', words => expect(saysOnline(words)).toBeUndefined())
   test.each(['Online classes on weekends', 'We can teach by video call', 'We can teach either online or in person', 'remote lessons are fine', '線上教學', '可以用視訊上課', '線上或到場都可以教', '可以线上教', 'We teach online only', '只有線上課程'])(
     'ticks it: %s', words => expect(saysOnline(words)).toBe(true))
 })
