@@ -54,19 +54,23 @@ const together = /^\s*(?:and |but )?(?:both|neither|they|all|none|these)(?![a-z]
 /** Things people name with their own noun in front, so "it" in the same clause may still mean the value. */
 const solid: Subject[] = ['power', 'internet', 'plug', 'goods']
 
-export interface Piece { start: number; end: number; text: string; opening: 'sentence' | 'pause' }
+/** `turn` marks a clause that comes after "but": what was said before it does not reach over. */
+export interface Piece { start: number; end: number; text: string; opening: 'sentence' | 'pause'; turn?: true }
 const border = /(?:[。！!；;\n]|\.(?=\s|$|\p{Script=Han}))+|[?？]+|[,，、](?!\d{3}(?!\d))|:(?!\d)|(?<![a-z])(?:but|however|though|although|yet|whereas|while|because|since|so)(?![a-z])|但是?|可是|不過|只是(?!在)|然而|卻|因為|所以/giu
+const contrast = /but|however|though|yet|whereas|while|但|可是|不過|只是|然而|卻/iu
 /** Clauses with their place in the text. A question mark stays with its clause, because it is a doubt. */
 export function pieces(text: string): Piece[] {
   const found: Piece[] = []
   let start = 0
   let opening: Piece['opening'] = 'sentence'
-  const add = (end: number) => { if (text.slice(start, end).trim()) found.push({ start, end, text: text.slice(start, end), opening }) }
+  let turn = false
+  const add = (end: number) => { if (text.slice(start, end).trim()) { found.push({ start, end, text: text.slice(start, end), opening, ...turn && { turn } }); turn = false } }
   for (const hit of text.matchAll(border)) {
     const asked = /[?？]/.test(hit[0])
     const had = found.length
     add(hit.index + (asked ? hit[0].length : 0))
     start = hit.index + hit[0].length
+    turn ||= contrast.test(hit[0])
     if (asked || /^[。！!；;\n.]/.test(hit[0])) opening = 'sentence'
     else if (found.length > had || opening !== 'sentence' || !found.length) opening = 'pause'
   }
@@ -76,6 +80,68 @@ export function pieces(text: string): Piece[] {
 export const pieceAt = (list: Piece[], at: number) => list.findIndex(piece => at >= piece.start && at < piece.end)
 
 const filler = "(?:(?:and|also|then|well|unfortunately|sadly|now|right now|at the moment|currently|still|even|please note|note that|really|oh|oops|sorry|actually|no|wait|yes|yeah)(?![a-z])[\\s,]*)*"
+
+// ---------------------------------------------------------------- what a condition, a reason or a time is about
+
+/** "If you need them" and 有需要的話 are manners. */
+const courtesy = new RegExp(`${word("(?:if|when(?:ever)?|as long as) (?:(?:you|they|someone|somebody|anyone|anybody|people|the (?:school|children|kids|class|family)|there is|that|this|it)(?: (?:is|are|still|really|would|can|a|any))* )?(?:needs?|needed|wants?|wanted|likes?|wish(?:es)?|prefer(?:s|red)?|helps?|useful|use (?:them|it)|necessary|required|possible)")}|(?:如果|若是?|要是|假如|只要)?[^,，。;；如若要只]{0,6}(?:有需要|需要|用得[到上著]|想要|方便|有幫助)的話|(?:如果|若是?|要是|假如|只要)[^,，。;；]{0,6}(?:需要|用得[到上著]|想要|方便|有幫助)|^\\s*(?:(?:如果|若|要是)可以(?:的話)?|可以的話)\\s*$`, 'giu')
+const leading = /^\s*(?:(?:and|or|only|also|but|just|even|then|so|是|不過|但|而且)(?![a-z])\s*)*/iu
+const condition = new RegExp(`${word("if|unless|(?:as|so) long as|provid(?:ed|ing)(?! (?:by|to|with|for|the|us|you|them))|assuming|on (?:the )?condition|subject to|contingent|depend(?:s|ing) on|in case|(?:when(?:ever)?|once|after) [^,.;!?]{0,40}?(?:pays?|paid|payment|agrees?|approves?|approval|covers?|sponsors?|funding|money)")}|除非|如果|要是|假如|倘若|若(?!干)|萬一|前提|的話|取決於?|視[^,，。;；]{1,10}而定|^\\s*只要(?!\\s*[寄送運到\\d一二兩三四五六七八九十])|只要(?!\\s*[寄送運到\\d一二兩三四五六七八九十])(?=[^,，。;；]*[就都才])|要(?:先)?有(?:人|單位)(?:願意|肯|能|先)*(?:付|出[錢運]|贊助|負擔|補助|支付)|(?:付|出錢|負擔|同意|答應|核准|批准|補助|贊助|有錢|有經費)[^,，。;；]{0,8}[才再]`, 'iu')
+/** A sentence that only adds a condition to the one before: "Only if the school pays." */
+const afterthought = new RegExp(`^\\s*(?:and |but )?(?:${word("only (?:if|when|once|after)|unless|(?:as|so) long as|provid(?:ed|ing)|assuming|on (?:the )?condition|subject to|depending on")}|if(?![a-z])|前提|除非|只要|要(?:先)?有(?:人|單位)(?!.*才)|(?:如果|要是|若)[^,，。;；]*(?:才|的話)\\s*$)`, 'iu')
+const opensIf = /^\s*(?:and |but )?(?:if(?![a-z])|如果|要是|若)/iu
+const conditionIn = (words: string) => condition.exec(plainly(words.replace(courtesy, found => ' '.repeat(found.length))))
+/** A clause that opens with its condition says when the rest holds. "Internet if it does not rain" says it of the internet alone. */
+const reaches = (words: string, own: string) => {
+  const hit = conditionIn(words)
+  return !!hit && (!/[a-z\p{Script=Han}]/iu.test(words.slice(0, hit.index).replace(leading, '')) || !solid.some(key => names(words, key) && !names(own, key)))
+}
+/** From the first to the last clause of the statement that a clause belongs to. It ends with the sentence, or at a "but". */
+export function statement(list: Piece[], index: number): [number, number] {
+  let [from, to] = [index, index]
+  while (from > 0 && list[from].opening !== 'sentence' && !list[from].turn) from--
+  while (list[to + 1] && list[to + 1].opening !== 'sentence' && !list[to + 1].turn) to++
+  return [from, to]
+}
+/**
+ * Whether what a clause says holds only under a condition. The condition can stand in the clause, before it (如果有人付錢，我們只寄肯亞),
+ * after it, or in a sentence of its own that says nothing else.
+ */
+export function conditional(list: Piece[], index: number): boolean {
+  const [from, to] = statement(list, index)
+  if (conditionIn(list[index].text) || list.slice(from, to + 1).some(piece => reaches(piece.text, list[index].text))) return true
+  const next = list[to + 1]
+  // "If it rains, call us" is a statement of its own.
+  return !!next && afterthought.test(next.text) && !!conditionIn(next.text) && (!opensIf.test(next.text) || statement(list, to + 1)[1] === to + 1)
+}
+
+const daysAndHours = `${word('week(?:end|day)s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:morn|even)ings?|afternoons?|nights?|noon|midday')}|[平假]日|週末|(?:[週周]|星期|禮拜)[一二三四五六日天末]|早上|上午|中午|下午|傍晚|晚上|白天`
+const somebody = "(?:we|i|they|he|she|you|everyone|everybody|people|(?:the|our|my|all|most|both)(?: of)?(?: the| our| my)? (?:kids?|child(?:ren)?|students?|pupils?|learners?|class|group|team|members|residents|parents|adults|seniors|teachers?|volunteers?|women|mothers|farmers|workers))"
+/** "We are only free at night", "only weekends work for us", 大家只有週末能來 say when people have time, whatever was named just before. */
+const havingTime = new RegExp([
+  word(`${somebody}(?:'re|'m| are| is| am| can| could| will| all| only| just| mostly| usually| both| have| has)* (?:free|available|off|come|meet|attend|join|make it|gather|time)`),
+  word('for (?:me|us|them|everyone|everybody|most of (?:us|them)|(?:the|our|my) (?:kids|children|students|pupils|learners|class|group|team|parents|adults|seniors|teachers?|volunteers?))'),
+  '有空|沒空|有時間|沒時間|[能會來]來|可以來|來得了|到得了|放假|休假|下班|放學|上班|上課',
+].join('|'), 'iu')
+const named = new RegExp(daysAndHours, 'iu')
+const ofThings = new RegExp(`^\\s*${filler}(?:it|this|that|它)(?![a-z])`, 'iu')
+export const aboutPeoplesTime = (words: string) => named.test(words) && havingTime.test(words) && !ofThings.test(words)
+
+/** Not at work, not at school: the time somebody has. */
+const timeOff = new RegExp(`${word("(?:off|not at|out of|finished|done with|home from|free from|n['’]?t at) (?:work|duty|school)|(?:don['’]?t|do not|doesn['’]?t|does not|never) have (?:to (?:work|go to (?:work|school))|work|school)|(?:have |has |got |with )?no (?:work|school)|(?:the |a |our |my )?days? off")}|(?:不|沒|毋)(?:用|必|需要?|有|要)?(?:去)?(?:上班|工作|上學)|放[假學]|休假|下班|排休`, 'giu')
+export const hasTimeOff = (words: string) => words.search(timeOff) >= 0
+/** "When we are off work", "since the school is shut then": says when or why, and is not the statement itself. */
+const aside = new RegExp(`(?<![a-z])(?:when(?:ever)?|while|because|since|as)(?= (?:we|i|they|he|she|it|there|the|our|my|nobody|no one|everyone|everybody|people|school|work|classes|all|most|parents|adults|kids|children)(?![a-z]))[^,.;!?\\n]*`, 'giu')
+/**
+ * The words that decide what is said about a day: without the time off that explains it, and without a side clause unless the day stands
+ * only there. Positions stay the same.
+ */
+export function mainWords(words: string, day: RegExp): string {
+  const blank = (found: string) => ' '.repeat(found.length)
+  const main = words.replace(aside, blank)
+  return (day.test(main) ? main : words).replace(timeOff, blank)
+}
+
 const pronoun = new RegExp(`^\\s*${filler}(?:they|it|its|these|those|that|this|which|both|neither|none|all of (?:them|it|these|those))(?![a-z])|^\\s*(?:而且|並且|也|就|都|還|目前|現在|最近|不巧|可惜|其實)*(?:它|這|那|全部|兩[個種者]都?)`, 'iu')
 /** Said on its own, this belongs to what comes next. */
 const lead = /^\s*(?:sorry|actually|oops|oh|no|wait|well|correction|抱歉|不好意思|對不起|不對|更正|等等|喔|啊)\s*$/iu
