@@ -105,6 +105,22 @@ for (const lang of ['en', 'zh'] as const) {
   })
 }
 
+test('the page never says a request is complete before it has been checked', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = []
+    Object.assign(window, { seen })
+    new MutationObserver(() => {
+      const kind = document.querySelector('.ask-panel')?.getAttribute('data-kind')
+      if (kind && seen.at(-1) !== kind) seen.push(kind)
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-kind'] })
+  })
+  await page.goto('/ask')
+  await page.locator('.composer textarea').fill('We need 6 laptops in Kisumu.')
+  await page.locator('.composer .btn-ink').click()
+  await expect(panel(page)).toHaveAttribute('data-kind', 'question')
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['checking', 'question'])
+})
+
 test('text with contact details stops before anything is read or saved', async ({ page }) => {
   await page.goto('/ask')
   await box(page).fill('My class in Nairobi needs 5 laptops. Call me on +254 712 345 678.')

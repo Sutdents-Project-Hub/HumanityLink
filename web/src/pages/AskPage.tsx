@@ -105,7 +105,7 @@ function Card() {
   const standing = editing ? undefined : standingOf(question?.code)
   const target: Editing | undefined = editing ?? (question && question.field !== 'text' ? { field: question.field, capability: question.capability } : undefined)
   const about = editing ? checked?.questions.find(item => item.field === editing.field && item.capability === editing.capability) : question
-  const kind = stop ? 'stop' : standing ? 'standing' : target ? 'question' : offer ? 'offer' : 'ready'
+  const kind = stop ? 'stop' : standing ? 'standing' : target ? 'question' : offer ? 'offer' : checked ? 'ready' : 'checking'
   const done = () => { setEditing(undefined); setAnswered(count => count + 1) }
   // After an answer the next question takes focus, so the keyboard never has to hunt for it.
   const heading = target && !standing ? `${target.field}:${target.capability ?? ''}` : kind
@@ -182,11 +182,12 @@ function Card() {
               )}
             </>
           )}
+          {kind === 'checking' && <div className="ask-reading" role="status"><PieceSpinner className="block-spinner" /><p id="ask-panel-title">{t('ask.reading')}</p></div>}
           {kind === 'ready' && (
             <>
               <h2 id="ask-panel-title" ref={panel} tabIndex={-1}>{t('ask.ready')}</h2>
               <span className="ask-preview"><PuzzlePicture slots={preview} audience={form.audience ?? 'general'} /></span>
-              <button type="button" className="btn btn-primary btn-lg" data-primary disabled={!ready || busy || !checked} onClick={() => void confirm()}>{t('ask.confirm')} <ArrowRight aria-hidden="true" /></button>
+              <button type="button" className="btn btn-primary btn-lg" data-primary disabled={!ready || busy} onClick={() => void confirm()}>{t('ask.confirm')} <ArrowRight aria-hidden="true" /></button>
               {tried && notice?.kind === 'error' && <p className="error-text" role="alert">{t('ask.error', { reason: notice.reason })}</p>}
             </>
           )}
