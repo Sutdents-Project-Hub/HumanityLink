@@ -1,9 +1,9 @@
 {
-  "reader": "ff31b0cd841bd2a2",
+  "reader": "bbf7b8c2ac7ae959",
   "today": "2026-12-24",
   "tuned": {
     "cases": 252,
-    "allCorrect": 221,
+    "allCorrect": 222,
     "fields": {
       "country": {
         "correct": 252,
@@ -69,16 +69,16 @@
         "read": 12
       },
       "items": {
-        "correct": 230,
-        "blank": 22,
+        "correct": 231,
+        "blank": 21,
         "wrong": 0,
         "stated": 167,
-        "read": 145
+        "read": 146
       }
     },
     "total": {
-      "correct": 2478,
-      "blank": 42,
+      "correct": 2479,
+      "blank": 41,
       "wrong": 0
     },
     "misses": [
@@ -255,15 +255,6 @@
         "kind": "blank",
         "expected": 35,
         "got": null
-      },
-      {
-        "id": "zh-round2-j2",
-        "field": "items",
-        "kind": "blank",
-        "expected": {
-          "screen": null
-        },
-        "got": {}
       },
       {
         "id": "zh-round2-j8",
