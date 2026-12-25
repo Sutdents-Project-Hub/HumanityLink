@@ -226,6 +226,16 @@ describe('a thing the rules do not know becomes a question, never a filled box',
   })
 })
 
+describe('a thing the rules do not know', () => {
+  test.each([['We are an office in Osaka with 14 refurbished notebooks we no longer use. We can ship them in 4 days.', 'refurbished notebooks', 14], ['公司汰換下來的 14 台翻新機在大阪，四天後可以寄出。', '14 台翻新機', 14]])('is suggested when no word of giving stands beside it: %s', async (text, quote, count) => {
+    expect((await offer(text, { capability: said('laptop', quote), quantity: said(count, quote) })).questions).toContainEqual(expect.objectContaining({ field: 'capability', code: 'perhaps', found: expect.arrayContaining(['laptop']) }))
+  })
+  test.each([['We need 14 refurbished notebooks in Osaka.', '14 refurbished notebooks'], ['Can anyone give us 14 refurbished notebooks?', '14 refurbished notebooks']])('is not suggested to somebody who asks for it: %s', async (text, quote) => {
+    const { questions } = await offer(text, { capability: said('laptop', quote), quantity: said(14, quote) })
+    expect((questions ?? []).some(({ code }) => code === 'perhaps')).toBe(false)
+  })
+})
+
 describe('the last independent review', () => {
   test.each([
     '我們需要兩台筆電。電話：0912、345、678。', '我們需要兩台筆電。電話：0912，345，678。', '我們有兩台筆電。請加我的 LINE，ID 是 maya_demo。',

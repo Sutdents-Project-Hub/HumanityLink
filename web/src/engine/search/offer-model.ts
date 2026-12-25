@@ -47,6 +47,7 @@ const whenWords = /(?<![a-z])(?:now|today|tomorrow|immediately|any ?time|right a
 const learners = /(?<![a-z])(?:students?|pupils?|learners?|trainees?|children|kids?|adults?|teens?|teenagers?|seniors?|people|persons?|women|men|girls|boys|beginners?|places?|seats?|staff|farmers?|parents?)(?![a-z])|學生|學員|初學者|小朋友|孩子|小孩|兒童|長輩|長者|大人|成人|人|名額/iu
 
 const giving = /(?<![a-z])(?:donat\w+|giv(?:e|ing)|lend(?:ing)?|offer(?:ing)?|provid(?:e|ing)|shar(?:e|ing)|send(?:ing)?|ship(?:ping)?|pass(?:ing)? on|teach(?:ing)?|run(?:ning)?|host(?:ing)?|help(?:ing)?|borrow (?:our|my|it|them))(?![a-z])|捐|送|借給|出借|外借|提供|分享|教|給/iu
+const having = /(?<![a-z])(?:have|has|got|with|own|there(?:'s| is| are)|free|spare|unused|left over|no longer (?:use|need)|replac(?:ed|ing))(?![a-z])|有|多出|多餘|閒置|不用了|用不到|汰換|淘汰|換下/iu
 /** People a class can have, counted right there: "25 beginners", 25 位學員. */
 const learnerCount = /^\s*(?:(?!(?:for|with|who|and|or|of)(?![a-z]))[a-z-]+ ){0,3}$|^\s*(?:位|個|名)?[^\d,.。;!?]{0,6}$/iu
 const teachers = /^\s*(?:people|persons?|adults?|women|men|staff|parents?|seniors?|人|位|大人|長輩)[^,.;!?。]{0,20}?(?:teach|tutor|train|can|could|will|教|授課)/iu
@@ -93,10 +94,10 @@ export function acceptOfferReading(value: unknown, input: string): JoinedOffer |
     const at = { start: start + thing.start, end: start + thing.end }
     return askedFor(text, at) && !giving.test(text.slice(sentenceAt(text, at).start, at.start))
   })
-  /** The sentence gives something away and does not ask for this. */
+  /** The message gives something away, or this sentence says that the thing is there, and nobody asks for it. */
   const given = (place: Span) => {
     const { start, end } = sentenceAt(text, place)
-    return giving.test(text.slice(start, end)) && !askedFor(text, place)
+    return (giving.test(text) || having.test(text.slice(start, end))) && !askedFor(text, place)
   }
   /** The model's number, when it stands right before the thing: "25 refurbished notebooks". */
   const countBefore = (thing: Span) => {
