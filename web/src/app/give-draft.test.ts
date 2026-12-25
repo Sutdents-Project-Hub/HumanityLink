@@ -80,7 +80,7 @@ describe('where help can be sent', () => {
     ])('ticks no country: %s', words => { expect(reach(words)).toBe(''); expect(saysAbroad(words)).toBeUndefined() })
     test.each([
       ['We can ship to Colombia.', 'COL'], ['We can ship to Colombia if needed.', 'COL'], ['If you need them there, we can ship to Colombia.', 'COL'], ['We can ship to Colombia, and we pay the postage.', 'COL'], ['We can ship to Kenya. We can ship to Colombia only if the school pays.', 'KEN'],
-      ['我們只要寄哥倫比亞就好。', 'COL'], ['有需要的話可以寄到哥倫比亞。', 'COL'], ['我們願意免費寄到哥倫比亞。', 'COL'],
+      ['We ship to the Philippines and Kenya. Colombia, only if someone there receives the parcel.', 'KEN,PHL'], ['我們只要寄哥倫比亞就好。', 'COL'], ['有需要的話可以寄到哥倫比亞。', 'COL'], ['我們願意免費寄到哥倫比亞。', 'COL'],
     ])('still ticks where a plain yes goes: %s', (words, countries) => expect(reach(words)).toBe(countries))
   })
 })

@@ -85,7 +85,8 @@ function shippingIn(input: string): Reach {
     const words = plainly(piece)
     const everywhere = new RegExp(across, 'iu').test(piece)
     if (list === undefined && yes && /[:：]\s*$/.test(body.slice(0, start))) list = 'allowed'
-    if (list && places.length && !/[a-z]{4}|\p{Script=Han}{2}/iu.test(places.reduceRight((rest, place) => rest.slice(0, place.start) + rest.slice(place.end), piece))) {
+    // "Kenya and Malawi. Colombia, only if someone there signs" ends the list.
+    if (list && places.length && !conditional(split, index) && !/[a-z]{4}|\p{Script=Han}{2}/iu.test(places.reduceRight((rest, place) => rest.slice(0, place.start) + rest.slice(place.end), piece))) {
       const codes = places.flatMap(place => place.country ?? [])
       if (list === 'except') except.push(...codes)
       else allowed = [...allowed ?? [], ...codes]
