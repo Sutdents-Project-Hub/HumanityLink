@@ -125,6 +125,8 @@ Each cell holds fully correct sentences, then fields correct / left to ask / wro
 
 **The model helps little.** With the current checks it adds at most two fully correct sentences per set, nothing on the new offers, and is worse on the earlier needs. An independent review showed that an invented answer could put wrong values on the card: a number of people as a number of laptops, a resource that is asked for as one that is there. The checks now judge every quote in its full sentence ([architecture](architecture.md#what-a-model-may-change)). That also costs right values: the older version with looser checks had 226 tuned needs fully correct and 2 wrong fields, the current one 223 and none.
 
+**Where it does help.** Later the same day the model was allowed to suggest what an unknown thing in an offer is, as a question. It fills no field, so the table stays as it is. We wrote ten offers and looked at the answers once. It suggested the right kind for all five things the rules have no word for (refurbished notebooks, beamers, a mifi, Lenovo Yogas, 翻新機), with the right count where one was written, and suggested nothing for whiteboards, bicycles and paper notebooks. The rules read the other two. Ten sentences are an example, not a measurement.
+
 **Where it is worse.**
 
 - The model also says whether a message still stands, and the page then asks before it shows the card. Three requests that our labels count as live are asked about that way: a friend's in India, a neighbour's in Busan, and "I am writing a story about a school in Kenya". One tap brings back what the rules read. In these sets it found no dead request that the rules had missed.
