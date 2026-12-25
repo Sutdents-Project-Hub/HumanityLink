@@ -9,6 +9,7 @@ import { SceneTile } from '../art/extras'
 import { Pins } from '../art/gaps'
 import { Flag } from './Flag'
 import { DayStrip, type Editing } from './NeedEditors'
+import { quantityText } from './Pieces'
 
 /** Which tile a field belongs to, so words and tiles share one colour. */
 const tones: Record<string, number> = { country: 1, city: 1, people: 2, audience: 2, by: 3, hours: 4, weekends: 4, weekdays: 4, languages: 5, power: 6, internet: 6 }
@@ -63,7 +64,8 @@ function Supply({ on, icon, off }: { on: boolean | null; icon: ReactNode; off: R
 
 /** "What we read": one tile per thing the plan uses. Pressing a tile changes it. */
 export function NeedCard({ draft, site, editing, onEdit }: { draft: AskDraft; site?: SiteFacts; editing?: Editing; onEdit: (target: Editing) => void }) {
-  const { t, cap, fmt } = useI18n()
+  const i18n = useI18n()
+  const { t, fmt } = i18n
   const { form, quotes } = draft.reading!
   const flagFor = (field: NeedField, empty: boolean, key: string = field) =>
     draft.estimates.includes(key) ? 'estimate' as const : draft.unknown.includes(field) ? 'unknown' as const : empty ? 'missing' as const : undefined
@@ -83,7 +85,7 @@ export function NeedCard({ draft, site, editing, onEdit }: { draft: AskDraft; si
         quote={quotes.people ?? quotes.audience} quoteKey="people" flag={flagFor('people', form.people === null || !form.audience)} {...edit(form.people === null ? 'people' : 'audience')} />
       {form.items.map(item => (
         <Tile key={item.capability} art={<SceneTile capability={item.capability} />} label={t('ask.what')}
-          value={item.quantity !== null && item.quantity > 1 ? `${cap(item.capability)} ×${fmt.n(item.quantity)}` : cap(item.capability)}
+          value={quantityText(i18n, item.capability, item.quantity ?? 1)}
           quote={quotes[`item:${item.capability}`]} quoteKey={`item:${item.capability}`} flag={flagFor('items', item.quantity === null, `item:${item.capability}`)}
           active={editing?.field === 'items' && editing.capability === item.capability} onEdit={() => onEdit({ field: 'items', capability: item.capability })} />
       ))}

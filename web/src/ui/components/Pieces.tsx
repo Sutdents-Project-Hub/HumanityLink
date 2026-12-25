@@ -35,7 +35,9 @@ export function TownName({ place }: { place: Town }) {
   return <span className="town"><Flag country={place.country} /> {fmt.city(place.city, place.country)}</span>
 }
 
-export const quantityText = ({ capTitle, fmt }: I18n, capability: string, quantity: number) => quantity > 1 ? `${capTitle(capability)} ×${fmt.n(quantity)}` : capTitle(capability)
+/** "Laptops ×24", but "Teaching for 100": a class is counted in learners, and "×100" reads like a hundred classes. */
+export const quantityText = ({ capTitle, fmt, t }: Pick<I18n, 'capTitle' | 'fmt' | 't'>, capability: string, quantity: number) =>
+  quantity <= 1 ? capTitle(capability) : capability === 'teaching' ? t('cap.teaching.for', { n: fmt.n(quantity) }) : `${capTitle(capability)} ×${fmt.n(quantity)}`
 
 interface ListProps { slots: ViewSlot[]; run: Run; need: Need; askedOrgs: ReadonlySet<string>; delivered: ReadonlySet<string>; onSelect: (id: string) => void }
 

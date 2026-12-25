@@ -90,6 +90,7 @@ export const zh: Record<string, string> = {
   // Capabilities
   'cap.laptop': '筆電',
   'cap.teaching': '教學',
+  'cap.teaching.for': '教 {n} 個人',
   'cap.room': '教室',
   'cap.plug-adapter': '轉接插頭',
   'cap.voltage-converter': '變壓器',

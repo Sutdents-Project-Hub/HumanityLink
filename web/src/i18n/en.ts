@@ -94,6 +94,7 @@ export const en = {
   // Capabilities
   'cap.laptop': 'laptops',
   'cap.teaching': 'teaching',
+  'cap.teaching.for': 'Teaching for {n}',
   'cap.room': 'room',
   'cap.plug-adapter': 'plug adapters',
   'cap.voltage-converter': 'voltage converters',
