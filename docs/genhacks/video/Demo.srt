@@ -87,73 +87,81 @@ And there it is.
 Eleven pieces, from eight partners, and this time the plan works.
 
 23
-00:01:14,060 --> 00:01:18,352
+00:01:14,020 --> 00:01:19,020
 Each partner gets their own link, and it only shows their part.
 
 24
-00:01:18,352 --> 00:01:22,017
+00:01:19,020 --> 00:01:22,550
 Boston opens it, says yes, and they're in.
 
 25
-00:01:22,017 --> 00:01:26,332
+00:01:22,550 --> 00:01:25,760
 Okay, but what if Boston cancels? Let's try it.
 
 26
-00:01:26,332 --> 00:01:32,179
+00:01:25,760 --> 00:01:29,860
 One piece falls out, Toronto steps in, and nobody else has to change a thing.
 
 27
-00:01:32,471 --> 00:01:36,113
+00:01:30,080 --> 00:01:32,450
 You can ask for help in your own words, too.
 
 28
-00:01:36,113 --> 00:01:42,377
-GPT-6 Luna reads your sentence, and the page shows you which words it used.
+00:01:32,450 --> 00:01:35,360
+GPT-6 Luna reads your sentence,
 
 29
-00:01:42,377 --> 00:01:44,906
-And reading is all the AI model does.
+00:01:35,360 --> 00:01:38,470
+and the page shows you which words it used.
 
 30
-00:01:44,906 --> 00:01:49,848
-The planning and checking are regular code, so you can follow every step.
+00:01:38,470 --> 00:01:41,970
+And reading is all the AI model does.
 
 31
-00:01:50,155 --> 00:01:52,243
-So does it make a difference?
+00:01:41,970 --> 00:01:44,760
+The planning and checking are regular code,
 
 32
-00:01:52,243 --> 00:01:55,816
-We tested it in two hundred simulated worlds.
+00:01:44,760 --> 00:01:46,830
+so you can just follow every step.
 
 33
-00:01:55,816 --> 00:01:58,925
-If you just match each request with the closest offer,
+00:01:47,030 --> 00:01:48,980
+So does it make a difference?
 
 34
-00:01:58,925 --> 00:02:03,147
-seven out of ten plans that look complete would fail.
+00:01:48,980 --> 00:01:52,720
+We tested it in two hundred simulated worlds.
 
 35
-00:02:03,147 --> 00:02:08,251
-With HumanityLink, about two and a half times as many needs were fully met.
+00:01:52,720 --> 00:01:57,420
+If you just match each request with the closest offer,
 
 36
-00:02:08,531 --> 00:02:11,431
-The organizations in our demo are made up.
+00:01:57,420 --> 00:02:01,190
+seven out of ten plans that look complete would fail.
 
 37
-00:02:11,431 --> 00:02:15,978
-In real life, someone local has to check every partner.
+00:02:01,190 --> 00:02:05,750
+With HumanityLink, about two and a half times as many needs were fully met.
 
 38
-00:02:15,978 --> 00:02:19,063
-But people who want to help are already out there.
+00:02:06,040 --> 00:02:09,010
+The organizations in our demo are made up.
 
 39
-00:02:19,063 --> 00:02:21,221
-We just help the pieces fit.
+00:02:09,010 --> 00:02:14,430
+In real life, someone local has to check every partner.
 
 40
-00:02:21,221 --> 00:02:23,155
+00:02:14,430 --> 00:02:18,180
+But people who want to help are already out there.
+
+41
+00:02:18,180 --> 00:02:21,380
+We just help the pieces fit.
+
+42
+00:02:21,380 --> 00:02:23,370
 This is HumanityLink.

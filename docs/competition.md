@@ -53,6 +53,6 @@ Check the current rules on [Devpost](https://genhacks-open.devpost.com/rules) be
 
 The [project story](devpost.md) includes the track, methods, results, limitations, team roles, tool credits and gallery. The [technical report](genhacks/Technical_Report.pdf) gives the supporting evidence.
 
-The [demo film](genhacks/video/Demo.mp4) runs 2:24 at 1080p. [English captions](genhacks/video/Demo.srt) and the [edited narration](genhacks/video/Narration.m4a) follow the same timeline. The first four parts use the recorded dialogue. The partner walkthrough and results use the existing English preview narration.
+The [demo film](genhacks/video/Demo.mp4) runs 2:24 at 1080p. [English captions](genhacks/video/Demo.srt) and the [edited narration](genhacks/video/Narration.m4a) follow the same timeline. All eight parts use the recorded English narration.
 
 The project description distinguishes recorded tests from example data. Devpost handles individual team membership and the embedded video link. The repository contains the source and the downloadable film.
