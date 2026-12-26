@@ -22,7 +22,7 @@ A school near Mzuzu, Malawi has no computers. In this story, no partner has all 
 
 1. **Press "See how it gets solved".** The need is a picture with empty puzzle pieces, and it starts to fill.
 2. **Watch the plan being sent back.** The first plan looks complete and fails. The laptops from Taipei are an older model: their plugs do not fit, and their chargers only take 100–120 V. A picture shows why. Then the pieces nobody asked for appear in yellow.
-3. **Ask the partners.** Every partner gets a private link with only their own part. Open one and answer as them. Their piece turns solid in the plan.
+3. **Ask the partners.** Every partner gets their own link, which shows only their part. Open one and answer as them. Their piece turns solid in the plan.
 4. **Press "Someone dropped out".** Only that partner's piece falls out and is replaced. If nobody can fill it, the page says what would finish the plan and which pieces wait for it. A partner who left can be asked again.
 
 ![A plan being sent back because a plug does not fit the socket](docs/images/team.png)
@@ -41,8 +41,8 @@ Then try your own:
 | Feature | What it does |
 | --- | --- |
 | Hidden pieces | Rules open the pieces nobody asked for: plug adapters, a voltage converter, an interpreter, a parcel receiver, a vetted local adult |
-| A reviewer that says no | Separate code recalculates every plan from the raw data and sends it back with reasons, up to five times |
-| Private partner links | Each partner sees only their own piece and answers in one tap. The link works without a server |
+| A reviewer that says no | Separate code recalculates every plan from the raw data and sends it back with reasons, for up to five tries |
+| A link for each partner | Each partner sees only their own piece and answers in one tap. The link works without a server |
 | Drop-out repair | When a partner leaves, only their pieces are planned again. Confirmed partners stay |
 | Your own words | Ask or give in a sentence. The page marks the words it used, asks about the rest, and a person confirms the card |
 | Built for everyone | English and Traditional Chinese, phone to desktop, keyboard only, no account and no API key |
@@ -55,7 +55,7 @@ One static Vite, React and TypeScript app under `web/`. There is no database and
 flowchart LR
   UI["Interface<br/>React pages"] <--> ENGINE["Engine in a Web Worker<br/>Need finder, Resource finder,<br/>Planner, Reviewer, Follow-up"]
   ENGINE --- STORE[("Local storage<br/>in this browser")]
-  UI -->|"private link, no server"| PARTNER["A partner's browser"]
+  UI -->|"own link, no server"| PARTNER["A partner's browser"]
   UI -.->|"optional, with a server key"| API["Server function<br/>/api/read-need, /api/read-offer"]
   API -.-> MODEL["OpenAI Responses API<br/>gpt-6-luna"]
 ```
