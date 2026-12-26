@@ -4,6 +4,8 @@
 
 A GenHacks 2026 project in the Open track. Everything in the public demo is **simulated**: the organizations, offers, replies and deliveries are invented, and nobody is contacted. Country shapes, plug types, voltages and indicators are real data.
 
+[Watch the demo · 2:24](docs/genhacks/video/Demo.mp4) · [Read the story](docs/devpost.md) · [Technical report](docs/genhacks/Technical_Report.pdf) · [English captions](docs/genhacks/video/Demo.srt)
+
 ![The first screen: the claim, a puzzle of a computer class with pieces from several countries, and a box to ask for help](docs/images/world.png)
 
 ## Problem

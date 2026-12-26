@@ -1,0 +1,159 @@
+1
+00:00:00,500 --> 00:00:04,980
+Okay, so there's a school in Malawi that wants to start a computer class.
+
+2
+00:00:04,980 --> 00:00:07,040
+We found laptops, a teacher, and a room.
+
+3
+00:00:07,040 --> 00:00:09,440
+So we're done, right? Not yet.
+
+4
+00:00:09,440 --> 00:00:11,960
+Take a look at the plug. Oh no.
+
+5
+00:00:11,960 --> 00:00:12,800
+It doesn't fit.
+
+6
+00:00:13,118 --> 00:00:14,518
+And this really happens.
+
+7
+00:00:14,518 --> 00:00:18,278
+A school in Zimbabwe got at least a hundred computers,
+
+8
+00:00:18,278 --> 00:00:21,758
+and years later they were still sitting there,
+
+9
+00:00:21,758 --> 00:00:24,158
+because the school had no electricity.
+
+10
+00:00:24,158 --> 00:00:27,805
+So "ready" doesn't mean it's done, right?
+
+11
+00:00:28,075 --> 00:00:30,295
+That's why we made HumanityLink.
+
+12
+00:00:30,295 --> 00:00:35,935
+The school asks for three things, and each one is an empty puzzle piece.
+
+13
+00:00:35,935 --> 00:00:39,575
+A planner fills them in, and it looks finished.
+
+14
+00:00:39,575 --> 00:00:42,435
+Then a reviewer goes looking for trouble.
+
+15
+00:00:42,435 --> 00:00:46,755
+The plugs don't fit. The voltage would burn the chargers.
+
+16
+00:00:46,755 --> 00:00:51,355
+The teacher and the students don't even share a language.
+
+17
+00:00:51,355 --> 00:00:54,515
+Eight problems, so the plan goes back.
+
+18
+00:00:54,890 --> 00:01:00,150
+So now it looks for the things nobody thought to ask for.
+
+19
+00:01:00,150 --> 00:01:02,850
+Internet, power, plug adapters, an interpreter,
+
+20
+00:01:02,850 --> 00:01:06,650
+someone to pick up the parcels, and a trusted adult in the room.
+
+21
+00:01:06,650 --> 00:01:07,570
+And there it is.
+
+22
+00:01:07,570 --> 00:01:13,530
+Eleven pieces, from eight partners, and this time the plan works.
+
+23
+00:01:14,060 --> 00:01:18,352
+Each partner gets their own link, and it only shows their part.
+
+24
+00:01:18,352 --> 00:01:22,017
+Boston opens it, says yes, and they're in.
+
+25
+00:01:22,017 --> 00:01:26,332
+Okay, but what if Boston cancels? Let's try it.
+
+26
+00:01:26,332 --> 00:01:32,179
+One piece falls out, Toronto steps in, and nobody else has to change a thing.
+
+27
+00:01:32,471 --> 00:01:36,113
+You can ask for help in your own words, too.
+
+28
+00:01:36,113 --> 00:01:42,377
+GPT-6 Luna reads your sentence, and the page shows you which words it used.
+
+29
+00:01:42,377 --> 00:01:44,906
+And reading is all the AI model does.
+
+30
+00:01:44,906 --> 00:01:49,848
+The planning and checking are regular code, so you can follow every step.
+
+31
+00:01:50,155 --> 00:01:52,243
+So does it make a difference?
+
+32
+00:01:52,243 --> 00:01:55,816
+We tested it in two hundred simulated worlds.
+
+33
+00:01:55,816 --> 00:01:58,925
+If you just match each request with the closest offer,
+
+34
+00:01:58,925 --> 00:02:03,147
+seven out of ten plans that look complete would fail.
+
+35
+00:02:03,147 --> 00:02:08,251
+With HumanityLink, about two and a half times as many needs were fully met.
+
+36
+00:02:08,531 --> 00:02:11,431
+The organizations in our demo are made up.
+
+37
+00:02:11,431 --> 00:02:15,978
+In real life, someone local has to check every partner.
+
+38
+00:02:15,978 --> 00:02:19,063
+But people who want to help are already out there.
+
+39
+00:02:19,063 --> 00:02:21,221
+We just help the pieces fit.
+
+40
+00:02:21,221 --> 00:02:23,155
+This is HumanityLink.
